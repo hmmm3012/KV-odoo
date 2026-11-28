@@ -20,6 +20,7 @@ MODULE=""
 ALL=0
 KEEP_DB=0
 SKIP_RUNTIME=0
+CUSTOM_ROOT=""
 declare -a GATE_NAMES=()
 declare -a GATE_RESULTS=()
 TMPDB=""
@@ -29,8 +30,9 @@ LOG=""
 usage() {
   cat <<'EOF'
 Usage: scripts/agent-verify.sh <module> | --all
-  --skip-runtime   only static gates (ruff, compile, XML, xpath, invariants)
-  --keep-db        do not drop the temp database after a failed or successful run
+  --skip-runtime       only static gates (ruff, compile, XML, xpath, invariants)
+  --keep-db            do not drop the temp database after a failed or successful run
+  --custom-root PATH   custom addons directory for xpath_check (default: <repo>/custom)
 EOF
 }
 
@@ -59,6 +61,10 @@ while [[ $# -gt 0 ]]; do
     --all) ALL=1; shift ;;
     --skip-runtime) SKIP_RUNTIME=1; shift ;;
     --keep-db) KEEP_DB=1; shift ;;
+    --custom-root)
+      CUSTOM_ROOT="$2"
+      shift 2
+      ;;
     -h|--help) usage; exit 0 ;;
     *)
       if [[ -z "$MODULE" && "$1" != --* ]]; then
@@ -72,11 +78,19 @@ done
 
 exec </dev/null
 
+if [[ -z "$CUSTOM_ROOT" ]]; then
+  CUSTOM_ROOT="$REPO/custom"
+fi
+if [[ ! -d "$CUSTOM_ROOT" ]]; then
+  echo "Custom addons root not found: $CUSTOM_ROOT" >&2
+  exit 2
+fi
+
 if [[ "$ALL" -eq 1 ]]; then
   rc=0
   for m in hr_attendance_portal hr_employee_kv hr_department_access kv_hr_contract; do
     echo "========== $m =========="
-    if ! "$0" "$m" ${SKIP_RUNTIME:+--skip-runtime} ${KEEP_DB:+--keep-db}; then
+    if ! "$0" "$m" --custom-root "$CUSTOM_ROOT" ${SKIP_RUNTIME:+--skip-runtime} ${KEEP_DB:+--keep-db}; then
       rc=1
     fi
   done
@@ -86,8 +100,8 @@ fi
 if [[ -z "$MODULE" ]]; then
   usage; exit 2
 fi
-if [[ ! -d "$REPO/custom/$MODULE" ]]; then
-  echo "Unknown custom module: $MODULE (expected $REPO/custom/$MODULE)" >&2
+if [[ ! -d "$CUSTOM_ROOT/$MODULE" ]]; then
+  echo "Unknown custom module: $MODULE (expected $CUSTOM_ROOT/$MODULE)" >&2
   exit 2
 fi
 
@@ -147,24 +161,25 @@ run_gate "Odoo 19 invariants" python3 "$REPO/scripts/check-odoo19-invariants.py"
 
 # --- xpath (lxml on host, else inside the already-running test container, read-only) ---
 xpath_check() {
-  local args=(--all-custom)
+  local xpath_custom_mount=/tmp/kv-harness-custom
   # Limit to this module's views when possible: still need combined stack, but only report this module?
   # Check all custom views: a change in one module can break another inherit. Fast enough.
   if python3 -c 'from lxml import etree' >/dev/null 2>&1; then
-    python3 "$REPO/scripts/xpath_check.py" --all-custom
+    python3 "$REPO/scripts/xpath_check.py" --custom-root "$CUSTOM_ROOT" --all-custom
     return
   fi
   if ! docker ps --format '{{.Names}}' | grep -qx 'kv-odoo-19-test-odoo-1'; then
     echo "lxml is not on the host and kv-odoo-19-test-odoo-1 is not running; cannot run xpath_check." >&2
     return 1
   fi
-  # Copy script+module list into a temp path in the container without restarting it,
+  # Copy script+module list and checkout custom tree into the container without restarting it,
   # then run read-only (no database flag).
-  docker exec kv-odoo-19-test-odoo-1 mkdir -p /tmp/kv-harness-scripts
+  docker exec kv-odoo-19-test-odoo-1 mkdir -p /tmp/kv-harness-scripts "$xpath_custom_mount"
   docker cp "$REPO/scripts/xpath_check.py" kv-odoo-19-test-odoo-1:/tmp/kv-harness-scripts/xpath_check.py
   docker cp "$REPO/scripts/installed-modules-19.txt" kv-odoo-19-test-odoo-1:/tmp/kv-harness-scripts/installed-modules-19.txt
+  docker cp "$CUSTOM_ROOT/." kv-odoo-19-test-odoo-1:"$xpath_custom_mount/"
   docker exec kv-odoo-19-test-odoo-1 python3 /tmp/kv-harness-scripts/xpath_check.py \
-    --addons-root /opt/odoo --custom-root /opt/odoo-custom --all-custom
+    --addons-root /opt/odoo --custom-root "$xpath_custom_mount" --all-custom
 }
 run_gate "xpath_check (73-module stack)" xpath_check || STATIC_FAIL=1
 

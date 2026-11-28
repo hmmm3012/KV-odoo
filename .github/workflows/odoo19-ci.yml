@@ -45,4 +45,4 @@ jobs:
           test -x ./scripts/agent-verify.sh
           ./scripts/agent-reset-testdb.sh --print-status
       - name: agent-verify all custom modules on temp DBs
-        run: ./scripts/agent-verify.sh --all
+        run: ./scripts/agent-verify.sh --all --custom-root "$GITHUB_WORKSPACE/custom"
