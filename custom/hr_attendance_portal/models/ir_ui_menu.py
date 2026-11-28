@@ -13,7 +13,7 @@ class IrUiMenu(models.Model):
     @api.model
     @tools.ormcache("frozenset(self.env.user._get_group_ids())", "debug")
     def _visible_menu_ids(self, debug=False):
-        visible = super()._visible_menu_ids(debug=debug)
+        visible = set(super()._visible_menu_ids(debug=debug))
         user = self.env.user
         if user._is_attendance_hr_menu():
             root = self.env.ref("hr_attendance.menu_hr_attendance_root", raise_if_not_found=False)
@@ -36,9 +36,9 @@ class IrUiMenu(models.Model):
                     ("parent_id", "=", root.id),
                 ])
                 visible -= set(children.ids) - allowed
-            return visible
+            return frozenset(visible)
         if not user._is_attendance_captain_only():
-            return visible
+            return frozenset(visible)
         xmlids = (
             "hr_attendance.menu_hr_attendance_root",
             "hr_attendance_portal.menu_site_captain_attendance",
@@ -57,7 +57,7 @@ class IrUiMenu(models.Model):
             menu = self.env.ref(xmlid, raise_if_not_found=False)
             if menu:
                 allowed.add(menu.id)
-        return visible & allowed
+        return frozenset(visible & allowed)
 
     @api.model
     def _sync_valid_attendance_label(self):
