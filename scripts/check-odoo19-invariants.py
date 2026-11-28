@@ -55,6 +55,21 @@ PROD_ALLOW_LINE = re.compile(
 )
 
 findings: list[str] = []
+warnings: list[str] = []
+
+ORMCACHE_DECORATOR = re.compile(r"@tools\.ormcache(?:_context)?\s*\(")
+GROUPS_ID = re.compile(r"\bgroups_id\b")
+SUPER_VISIBLE = re.compile(r"super\(\)\._visible_menu_ids\s*\(")
+SET_SUPER_VISIBLE = re.compile(
+    r"set\s*\(\s*super\(\)\._visible_menu_ids\s*\("
+)
+VISIBLE_MUTATION = re.compile(
+    r"""(?x)
+    ^\s*visible\s*[-+|]=
+    | \bvisible\.(?:add|discard|remove|update)\s*\(
+    | super\(\)\._visible_menu_ids\s*\([^)]*\)\s*\.(?:add|discard)
+    """
+)
 
 
 def add(path: Path, lineno: int, msg: str, hint: str):
@@ -64,6 +79,15 @@ def add(path: Path, lineno: int, msg: str, hint: str):
     except ValueError:
         pass
     findings.append(f"{rel}:{lineno}: {msg}\n    hint: {hint}")
+
+
+def warn(path: Path, lineno: int, msg: str, hint: str):
+    rel = path
+    try:
+        rel = path.relative_to(REPO)
+    except ValueError:
+        pass
+    warnings.append(f"{rel}:{lineno}: {msg}\n    hint: {hint}")
 
 
 def iter_files(roots: list[Path], suffixes: tuple[str, ...]):
@@ -119,6 +143,47 @@ def scan_python(path: Path):
             )
 
 
+def scan_menu_ir_ui(path: Path):
+    """Odoo 19 menu overrides: ormcache keys and frozenset safety."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    if "_visible_menu_ids" not in text and "ormcache" not in text:
+        return
+    lines = text.splitlines()
+    uses_set_wrapper = any(SET_SUPER_VISIBLE.search(line) for line in lines)
+    in_ormcache = False
+    for i, line in enumerate(lines, 1):
+        if ORMCACHE_DECORATOR.search(line):
+            in_ormcache = True
+        if in_ormcache and line.strip().startswith("def "):
+            in_ormcache = False
+        if in_ormcache and GROUPS_ID.search(line):
+            add(
+                path,
+                i,
+                "menu ormcache mentions groups_id",
+                "Odoo 19 uses env.user._get_group_ids(); ormcache keys must use "
+                'frozenset(self.env.user._get_group_ids()), not groups_id.',
+            )
+        if SUPER_VISIBLE.search(line) and not SET_SUPER_VISIBLE.search(line):
+            if re.search(r"=\s*super\(\)\._visible_menu_ids", line):
+                warn(
+                    path,
+                    i,
+                    "assigns super()._visible_menu_ids without set(...)",
+                    "super()._visible_menu_ids returns a frozenset; wrap with "
+                    "visible = set(super()._visible_menu_ids(debug=debug)) before mutating.",
+                )
+        if VISIBLE_MUTATION.search(line) and SUPER_VISIBLE.search(text):
+            if not uses_set_wrapper:
+                warn(
+                    path,
+                    i,
+                    "may mutate frozenset from _visible_menu_ids",
+                    "Copy super() into a set() before .add, -=, |=, or similar updates.",
+                )
+                break
+
+
 def scan_scripts(path: Path):
     text = path.read_text(encoding="utf-8", errors="replace")
     for i, line in enumerate(text.splitlines(), 1):
@@ -167,11 +232,16 @@ def main():
     py_roots = [REPO / "custom"]
     for p in iter_files(py_roots, (".py",)):
         scan_python(p)
+        if p.name == "ir_ui_menu.py":
+            scan_menu_ir_ui(p)
     script_roots = [REPO / "scripts", REPO / "init.sh", REPO / "Makefile"]
     for p in iter_files(script_roots, (".sh", ".py", ".mjs", ".sql", ".yml")):
         scan_scripts(p)
     scan_git()
 
+    if warnings:
+        print(f"check-odoo19-invariants: {len(warnings)} warning(s)", file=sys.stderr)
+        print("\n".join(warnings), file=sys.stderr)
     if findings:
         print(f"check-odoo19-invariants: {len(findings)} violation(s)")
         print("\n".join(findings))
