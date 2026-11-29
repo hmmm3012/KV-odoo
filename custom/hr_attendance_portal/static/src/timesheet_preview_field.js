@@ -110,14 +110,61 @@ function rowFromPoint(clientX, clientY, section) {
     return null;
 }
 
-function enableAllowanceEditor(root, { onSave, onOpenDay }) {
-    const grid = root.querySelector(".kv-allowance-grid");
+function parseAllowanceOptions(grid) {
+    try {
+        return JSON.parse(grid.dataset.allowanceOptions || "[]");
+    } catch {
+        return [];
+    }
+}
+
+function buildAllowanceSelect(name, options, value = "") {
+    const select = document.createElement("select");
+    select.className = "form-select form-select-sm";
+    select.setAttribute("aria-label", name);
+    const empty = document.createElement("option");
+    empty.value = "";
+    empty.textContent = "—";
+    select.appendChild(empty);
+    for (const option of options) {
+        const item = document.createElement("option");
+        item.value = option.value;
+        item.textContent = option.label;
+        if (option.value === value) {
+            item.selected = true;
+        }
+        select.appendChild(item);
+    }
+    return select;
+}
+
+function replaceAllowanceGrid(root, html) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(html, "text/html");
+    const next = doc.querySelector(".kv-allowance-grid");
+    const current = root.querySelector(".kv-allowance-grid");
+    if (next && current) {
+        current.replaceWith(document.importNode(next, true));
+    }
+}
+
+function enableAllowanceEditor(root, {
+    onSave,
+    onOpenDay,
+    onSearchEmployees,
+    onApplyDefaults,
+    onGetDefaultConfig,
+    onSaveDefaultConfig,
+}) {
     const summary = root.querySelector(".kv-allowance-summary");
-    if (!grid && !summary) {
+    if (!root.querySelector(".kv-allowance-grid") && !summary) {
         return () => {};
     }
 
     let saving = false;
+    let searchTimer = null;
+
+    const grid = () => root.querySelector(".kv-allowance-grid");
 
     const setStatus = (message, isError = false) => {
         const statusEl = root.querySelector(".kv-allowance-status");
@@ -126,6 +173,212 @@ function enableAllowanceEditor(root, { onSave, onOpenDay }) {
         }
         statusEl.textContent = message || "";
         statusEl.classList.toggle("is-error", Boolean(isError));
+    };
+
+    const hideSuggest = () => {
+        const host = grid()?.querySelector(".kv-allowance-suggest");
+        if (host) {
+            host.hidden = true;
+            host.replaceChildren();
+        }
+    };
+
+    const scrollToRow = (employeeId) => {
+        const row = grid()?.querySelector(
+            `.kv-allowance-row[data-employee-id="${employeeId}"]`
+        );
+        if (!row) {
+            return null;
+        }
+        row.scrollIntoView({ block: "nearest" });
+        row.querySelector("select")?.focus();
+        return row;
+    };
+
+    const ensureRow = (employee) => {
+        const currentGrid = grid();
+        if (!currentGrid) {
+            return null;
+        }
+        const existing = scrollToRow(employee.id);
+        if (existing) {
+            return existing;
+        }
+        const tbody = currentGrid.querySelector(".kv-allowance-table tbody");
+        if (!tbody) {
+            return null;
+        }
+        tbody.querySelector(".kv-allowance-empty-row")?.remove();
+        const row = document.createElement("tr");
+        row.className = "kv-allowance-row";
+        row.dataset.employeeId = String(employee.id);
+        const nameCell = document.createElement("td");
+        nameCell.className = "kv-allowance-name";
+        nameCell.textContent = employee.name;
+        const selectCell = document.createElement("td");
+        selectCell.appendChild(
+            buildAllowanceSelect(employee.name, parseAllowanceOptions(currentGrid))
+        );
+        row.appendChild(nameCell);
+        row.appendChild(selectCell);
+        tbody.appendChild(row);
+        row.scrollIntoView({ block: "nearest" });
+        row.querySelector("select")?.focus();
+        return row;
+    };
+
+    const renderSuggest = (items) => {
+        const host = grid()?.querySelector(".kv-allowance-suggest");
+        if (!host) {
+            return;
+        }
+        host.replaceChildren();
+        if (!items.length) {
+            host.hidden = true;
+            return;
+        }
+        for (const item of items) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "kv-allowance-suggest-item";
+            const code = item.emp_code ? ` (${item.emp_code})` : "";
+            button.textContent = `${item.name}${code}`;
+            button.dataset.employeeId = String(item.id);
+            button.dataset.employeeName = item.name;
+            host.appendChild(button);
+        }
+        host.hidden = false;
+    };
+
+    const openDefaultModal = async () => {
+        const currentGrid = grid();
+        const departmentId = Number(currentGrid?.dataset.departmentId || 0);
+        if (!departmentId || !onGetDefaultConfig) {
+            return;
+        }
+        const lines = await onGetDefaultConfig(departmentId);
+        const overlay = document.createElement("div");
+        overlay.className = "kv-allowance-modal-backdrop";
+        const modal = document.createElement("div");
+        modal.className = "kv-allowance-modal";
+        modal.innerHTML = "<h3>Cài mặc định bãi</h3>";
+        const table = document.createElement("table");
+        table.className = "kv-allowance-default-table";
+        const body = document.createElement("tbody");
+        const rowState = [];
+        for (const line of lines) {
+            const row = document.createElement("tr");
+            const typeCell = document.createElement("td");
+            typeCell.textContent = line.label;
+            const inputCell = document.createElement("td");
+            const input = document.createElement("input");
+            input.type = "search";
+            input.className = "form-control form-control-sm";
+            input.placeholder = "Tìm nhân viên…";
+            input.value = line.employee_name || "";
+            input.dataset.allowanceType = line.allowance_type;
+            input.dataset.employeeId = line.employee_id ? String(line.employee_id) : "";
+            inputCell.appendChild(input);
+            row.appendChild(typeCell);
+            row.appendChild(inputCell);
+            body.appendChild(row);
+            rowState.push({ line, input });
+        }
+        table.appendChild(body);
+        modal.appendChild(table);
+        const actions = document.createElement("div");
+        actions.className = "kv-allowance-modal-actions";
+        const saveBtn = document.createElement("button");
+        saveBtn.type = "button";
+        saveBtn.className = "btn btn-primary btn-sm";
+        saveBtn.textContent = "Lưu mặc định";
+        const cancelBtn = document.createElement("button");
+        cancelBtn.type = "button";
+        cancelBtn.className = "btn btn-secondary btn-sm";
+        cancelBtn.textContent = "Đóng";
+        actions.appendChild(saveBtn);
+        actions.appendChild(cancelBtn);
+        modal.appendChild(actions);
+        overlay.appendChild(modal);
+        root.appendChild(overlay);
+
+        const close = () => overlay.remove();
+
+        const modalSearch = async (input) => {
+            const term = input.value.trim();
+            if (term.length < 1) {
+                input.dataset.employeeId = "";
+                return;
+            }
+            const matches = await onSearchEmployees(departmentId, term);
+            const pick = matches.find(
+                (item) =>
+                    item.name === term ||
+                    `${item.name} (${item.emp_code})` === term ||
+                    item.emp_code === term
+            );
+            if (pick) {
+                input.dataset.employeeId = String(pick.id);
+                input.value = pick.name;
+            }
+        };
+
+        for (const { input } of rowState) {
+            input.addEventListener("change", () => modalSearch(input));
+            input.addEventListener("blur", () => modalSearch(input));
+        }
+
+        cancelBtn.addEventListener("click", close);
+        overlay.addEventListener("click", (event) => {
+            if (event.target === overlay) {
+                close();
+            }
+        });
+
+        saveBtn.addEventListener("click", async () => {
+            saveBtn.disabled = true;
+            try {
+                const payload = rowState.map(({ line, input }) => ({
+                    allowance_type: line.allowance_type,
+                    employee_id: Number(input.dataset.employeeId || 0) || false,
+                }));
+                await onSaveDefaultConfig(departmentId, payload);
+                setStatus("Đã lưu mặc định bãi");
+                close();
+            } catch (error) {
+                setStatus(
+                    error?.data?.message || error?.message || "Không lưu được mặc định.",
+                    true
+                );
+            } finally {
+                saveBtn.disabled = false;
+            }
+        });
+    };
+
+    const onInput = (event) => {
+        const search = event.target.closest(".kv-allowance-search");
+        if (!search || !onSearchEmployees) {
+            return;
+        }
+        const departmentId = Number(grid()?.dataset.departmentId || 0);
+        if (!departmentId) {
+            return;
+        }
+        const term = search.value.trim();
+        window.clearTimeout(searchTimer);
+        if (term.length < 1) {
+            hideSuggest();
+            return;
+        }
+        searchTimer = window.setTimeout(async () => {
+            try {
+                const items = await onSearchEmployees(departmentId, term);
+                renderSuggest(items);
+            } catch {
+                hideSuggest();
+            }
+        }, 220);
     };
 
     const onClick = async (event) => {
@@ -139,15 +392,78 @@ function enableAllowanceEditor(root, { onSave, onOpenDay }) {
             }
             return;
         }
+
+        const suggestItem = event.target.closest(".kv-allowance-suggest-item");
+        if (suggestItem) {
+            event.preventDefault();
+            ensureRow({
+                id: Number(suggestItem.dataset.employeeId),
+                name: suggestItem.dataset.employeeName,
+            });
+            const search = grid()?.querySelector(".kv-allowance-search");
+            if (search) {
+                search.value = "";
+            }
+            hideSuggest();
+            return;
+        }
+
+        const applyButton = event.target.closest(".kv-allowance-apply-defaults");
+        if (applyButton) {
+            event.preventDefault();
+            if (saving || !onApplyDefaults) {
+                return;
+            }
+            const currentGrid = grid();
+            const departmentId = Number(currentGrid?.dataset.departmentId || 0);
+            const date = currentGrid?.dataset.date;
+            if (!departmentId || !date) {
+                setStatus("Thiếu bãi xe hoặc ngày.", true);
+                return;
+            }
+            saving = true;
+            applyButton.disabled = true;
+            setStatus("Đang áp dụng mặc định…");
+            try {
+                const html = await onApplyDefaults({
+                    departmentId,
+                    date,
+                    dateFrom: currentGrid.dataset.dateFrom || false,
+                    dateTo: currentGrid.dataset.dateTo || false,
+                });
+                if (typeof html === "string" && html) {
+                    replaceAllowanceGrid(root, html);
+                }
+                setStatus("Đã áp dụng mặc định");
+            } catch (error) {
+                setStatus(
+                    error?.data?.message || error?.message || "Không áp dụng được mặc định.",
+                    true
+                );
+            } finally {
+                saving = false;
+                applyButton.disabled = false;
+            }
+            return;
+        }
+
+        const editDefaults = event.target.closest(".kv-allowance-edit-defaults");
+        if (editDefaults) {
+            event.preventDefault();
+            await openDefaultModal();
+            return;
+        }
+
         const saveButton = event.target.closest(".kv-allowance-save");
-        if (!saveButton || saving || !grid) {
+        const currentGrid = grid();
+        if (!saveButton || saving || !currentGrid) {
             return;
         }
         event.preventDefault();
         event.stopPropagation();
-        const departmentId = Number(grid.dataset.departmentId || 0);
-        const date = grid.dataset.date;
-        const lines = Array.from(grid.querySelectorAll(".kv-allowance-row")).map((row) => ({
+        const departmentId = Number(currentGrid.dataset.departmentId || 0);
+        const date = currentGrid.dataset.date;
+        const lines = Array.from(currentGrid.querySelectorAll(".kv-allowance-row")).map((row) => ({
             employee_id: Number(row.dataset.employeeId),
             allowance_type: row.querySelector("select")?.value || false,
         }));
@@ -163,8 +479,8 @@ function enableAllowanceEditor(root, { onSave, onOpenDay }) {
                 departmentId,
                 date,
                 lines,
-                dateFrom: grid.dataset.dateFrom || false,
-                dateTo: grid.dataset.dateTo || false,
+                dateFrom: currentGrid.dataset.dateFrom || false,
+                dateTo: currentGrid.dataset.dateTo || false,
             });
             setStatus("Đã lưu");
         } catch (error) {
@@ -175,8 +491,21 @@ function enableAllowanceEditor(root, { onSave, onOpenDay }) {
         }
     };
 
+    const onDocumentClick = (event) => {
+        if (!event.target.closest(".kv-allowance-search-wrap")) {
+            hideSuggest();
+        }
+    };
+
     root.addEventListener("click", onClick);
-    return () => root.removeEventListener("click", onClick);
+    root.addEventListener("input", onInput);
+    document.addEventListener("click", onDocumentClick);
+    return () => {
+        root.removeEventListener("click", onClick);
+        root.removeEventListener("input", onInput);
+        document.removeEventListener("click", onDocumentClick);
+        window.clearTimeout(searchTimer);
+    };
 }
 
 function enableRowReorder(root, { onReorder, onReset }) {
@@ -396,6 +725,36 @@ export class TimesheetPreviewField extends Component {
                                     payload.dateFrom,
                                     payload.dateTo,
                                 ]
+                            ),
+                        onSearchEmployees: (departmentId, term) =>
+                            this.orm.call(
+                                "hr.attendance.timesheet.wizard",
+                                "search_allowance_employees",
+                                [departmentId, term]
+                            ),
+                        onApplyDefaults: (payload) =>
+                            this.orm.call(
+                                "hr.attendance.timesheet.wizard",
+                                "apply_daily_allowance_defaults",
+                                [
+                                    payload.departmentId,
+                                    payload.date,
+                                    payload.dateFrom,
+                                    payload.dateTo,
+                                    true,
+                                ]
+                            ),
+                        onGetDefaultConfig: (departmentId) =>
+                            this.orm.call(
+                                "hr.attendance.timesheet.wizard",
+                                "get_allowance_default_config",
+                                [departmentId]
+                            ),
+                        onSaveDefaultConfig: (departmentId, lines) =>
+                            this.orm.call(
+                                "hr.attendance.timesheet.wizard",
+                                "save_allowance_defaults",
+                                [departmentId, lines]
                             ),
                         onOpenDay: async (date) => {
                             await this.props.record.update({ allowance_date: date });

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 
+import json
 import re
 import unicodedata
 from datetime import timedelta
@@ -684,6 +685,214 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
     def _allowance_model(self):
         return self.env["hr.attendance.daily.allowance"]
 
+    def _allowance_default_model(self):
+        return self.env["hr.attendance.daily.allowance.default"]
+
+    @api.model
+    def _allowance_site_department_ids(self, department):
+        probe = self.new({"department_id": department.id})
+        return set(probe._timesheet_departments().ids)
+
+    @api.model
+    def _allowance_eligible_employees(self, department):
+        department = department.sudo()
+        dept_ids = list(self._allowance_site_department_ids(department))
+        if not dept_ids:
+            return self.env["hr.employee"]
+        return self.env["hr.employee"].sudo().search([
+            ("department_id", "in", dept_ids),
+        ])
+
+    @api.model
+    def search_allowance_employees(self, department_id, term="", limit=15):
+        """Autocomplete for the day grid: employees at the selected lot."""
+        department = self._ensure_allowance_department(
+            self.env["hr.department"].browse(int(department_id))
+        )
+        term = (term or "").strip()
+        limit = min(max(int(limit or 15), 1), 30)
+        employees = self._allowance_eligible_employees(department)
+        if term:
+            folded_term = self._fold_ascii(term).lower()
+            matched = self.env["hr.employee"]
+            for employee in employees:
+                name = self._fold_ascii(employee.name or "").lower()
+                code = ""
+                if "emp_code" in employee._fields:
+                    code = self._fold_ascii(employee.emp_code or "").lower()
+                if folded_term in name or (code and folded_term in code):
+                    matched |= employee
+            employees = matched
+        employees = employees.sorted(
+            lambda employee: ((employee.name or "").casefold(), employee.id)
+        )[:limit]
+        return [
+            {
+                "id": employee.id,
+                "name": employee.sudo().name or "",
+                "emp_code": (employee.emp_code or "") if "emp_code" in employee._fields else "",
+            }
+            for employee in employees
+        ]
+
+    @api.model
+    def get_allowance_default_config(self, department_id):
+        department = self._ensure_allowance_department(
+            self.env["hr.department"].browse(int(department_id))
+        )
+        Allowance = self._allowance_model()
+        Default = self._allowance_default_model()
+        allowed = Allowance._allowed_type_keys(department)
+        labels = dict(Allowance._fields["allowance_type"].selection)
+        defaults = {
+            row.allowance_type: row
+            for row in Default.search([("department_id", "=", department.id)])
+        }
+        lines = []
+        for key in allowed:
+            row = defaults.get(key)
+            employee = row.employee_id if row else self.env["hr.employee"]
+            lines.append({
+                "allowance_type": key,
+                "label": labels.get(key, key),
+                "employee_id": employee.id or False,
+                "employee_name": employee.sudo().name or "",
+            })
+        return lines
+
+    @api.model
+    def save_allowance_defaults(self, department_id, lines):
+        department = self._ensure_allowance_department(
+            self.env["hr.department"].browse(int(department_id))
+        )
+        if not isinstance(lines, list):
+            raise UserError(self.env._("Danh sách mặc định không hợp lệ."))
+        Allowance = self._allowance_model()
+        Default = self._allowance_default_model().sudo()
+        allowed = set(Allowance._allowed_type_keys(department))
+        eligible = set(self._allowance_eligible_employees(department).ids)
+        existing = {
+            row.allowance_type: row
+            for row in Default.search([("department_id", "=", department.id)])
+        }
+        seen = set()
+        for line in lines:
+            if not isinstance(line, dict):
+                raise UserError(self.env._("Danh sách mặc định không hợp lệ."))
+            allowance_type = line.get("allowance_type")
+            if allowance_type not in allowed or allowance_type in seen:
+                continue
+            seen.add(allowance_type)
+            employee_id = int(line.get("employee_id") or 0)
+            current = existing.get(allowance_type)
+            if not employee_id:
+                if current:
+                    current.unlink()
+                continue
+            if employee_id not in eligible:
+                raise UserError(self.env._("Chọn nhân viên thuộc bãi này."))
+            Allowance._check_type_for_department(allowance_type, department)
+            values = {
+                "department_id": department.id,
+                "allowance_type": allowance_type,
+                "employee_id": employee_id,
+            }
+            if current:
+                current.write(values)
+            else:
+                Default.create(values)
+        for allowance_type, row in existing.items():
+            if allowance_type not in seen:
+                row.unlink()
+        return True
+
+    @api.model
+    def _apply_allowance_defaults(self, department, work_date, only_empty=True):
+        department = department.sudo()
+        Default = self._allowance_default_model().sudo()
+        Allowance = self._allowance_model().sudo()
+        defaults = Default.search([("department_id", "=", department.id)])
+        if not defaults:
+            return 0
+        eligible = set(self._allowance_eligible_employees(department).ids)
+        touched = 0
+        for row in defaults:
+            if row.employee_id.id not in eligible:
+                continue
+            Allowance._check_type_for_department(row.allowance_type, department)
+            current = Allowance.search([
+                ("department_id", "=", department.id),
+                ("date", "=", work_date),
+                ("employee_id", "=", row.employee_id.id),
+            ], limit=1)
+            if current:
+                if only_empty:
+                    continue
+                if current.allowance_type != row.allowance_type:
+                    current.allowance_type = row.allowance_type
+                    touched += 1
+            else:
+                Allowance.create({
+                    "employee_id": row.employee_id.id,
+                    "department_id": department.id,
+                    "date": work_date,
+                    "allowance_type": row.allowance_type,
+                })
+                touched += 1
+        return touched
+
+    @api.model
+    def apply_daily_allowance_defaults(
+        self, department_id, work_date, date_from=False, date_to=False, only_empty=True
+    ):
+        department = self._ensure_allowance_department(
+            self.env["hr.department"].browse(int(department_id))
+        )
+        work_date = fields.Date.to_date(work_date)
+        if not work_date:
+            raise UserError(self.env._("Chọn ngày cần ghi phụ cấp."))
+        self._apply_allowance_defaults(department, work_date, only_empty=bool(only_empty))
+        probe = self.new({
+            "department_id": department.id,
+            "date_from": fields.Date.to_date(date_from) if date_from else work_date,
+            "date_to": fields.Date.to_date(date_to) if date_to else work_date,
+            "allowance_date": work_date,
+        })
+        return str(probe._render_allowance_grid_html())
+
+    def _allowance_select_html(self, name, allowed, current_type, Allowance):
+        parts = [
+            '<select class="form-select form-select-sm" aria-label="%s">'
+            % html_escape(name),
+            '<option value="">—</option>',
+        ]
+        option_keys = list(allowed)
+        if current_type and current_type not in option_keys:
+            option_keys.append(current_type)
+        labels = dict(Allowance._fields["allowance_type"].selection)
+        for key in option_keys:
+            selected = ' selected="selected"' if key == current_type else ""
+            label = labels.get(key, key)
+            parts.append(
+                '<option value="%s"%s>%s</option>'
+                % (html_escape(key), selected, html_escape(label))
+            )
+        parts.append("</select>")
+        return "".join(parts)
+
+    def _allowance_row_html(self, employee, current_type, stale, allowed, Allowance):
+        name = employee.sudo().name or ""
+        parts = [
+            '<tr class="kv-allowance-row" data-employee-id="%s">' % int(employee.id),
+            '<td class="kv-allowance-name">%s' % html_escape(name),
+        ]
+        if stale:
+            parts.append(' <span class="kv-allowance-stale">Không còn giờ</span>')
+        parts.append("</td><td>")
+        parts.append(self._allowance_select_html(name, allowed, current_type, Allowance))
+        parts.append("</td></tr>")
+        return "".join(parts)
+
     def _render_allowance_grid_html(self):
         self.ensure_one()
         self._ensure_allowance_department(self.department_id)
@@ -699,60 +908,61 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             ("department_id", "=", self.department_id.id),
             ("date", "=", day),
         ])
+        if not existing:
+            self._apply_allowance_defaults(self.department_id, day, only_empty=True)
+            existing = Allowance.search([
+                ("department_id", "=", self.department_id.id),
+                ("date", "=", day),
+            ])
         by_employee = {record.employee_id.id: record for record in existing}
         employees = (worked | existing.employee_id).sorted(
             lambda employee: ((employee.sudo().name or "").casefold(), employee.id)
         )
         allowed = Allowance._allowed_type_keys(self.department_id)
+        labels = dict(Allowance._fields["allowance_type"].selection)
+        option_payload = html_escape(json.dumps([
+            {"value": key, "label": labels.get(key, key)} for key in allowed
+        ]))
         parts = [
-            '<div class="kv-allowance-grid" data-department-id="%s" data-date="%s" data-date-from="%s" data-date-to="%s">'
+            '<div class="kv-allowance-grid" data-department-id="%s" data-date="%s" '
+            'data-date-from="%s" data-date-to="%s" data-allowance-options="%s">'
             % (
                 int(self.department_id.id),
                 html_escape(fields.Date.to_string(day)),
                 html_escape(fields.Date.to_string(self.date_from)),
                 html_escape(fields.Date.to_string(self.date_to)),
+                option_payload,
             ),
             '<p class="kv-timesheet-hint">Một phụ cấp cho mỗi người trong ngày. Để trống nếu không có. Bấm Lưu một lần.</p>',
+            '<div class="kv-allowance-toolbar">',
+            '<div class="kv-allowance-search-wrap">',
+            '<input type="search" class="form-control form-control-sm kv-allowance-search" '
+            'placeholder="Tìm nhân viên tại bãi…" autocomplete="off" aria-label="Tìm nhân viên"/>',
+            '<div class="kv-allowance-suggest" hidden></div>',
+            '</div>',
+            '<button type="button" class="btn btn-secondary btn-sm kv-allowance-apply-defaults">'
+            "Áp dụng mặc định</button>",
+            '<button type="button" class="btn btn-link btn-sm kv-allowance-edit-defaults">'
+            "Cài mặc định bãi</button>",
+            "</div>",
         ]
+        parts.append('<table class="kv-allowance-table"><tbody>')
         if not employees:
             parts.append(
-                '<div class="alert alert-info mb-0">Không có nhân viên có giờ tại bãi này trong ngày %s.</div>'
-                % html_escape(day.strftime("%d/%m/%Y"))
+                '<tr class="kv-allowance-empty-row"><td colspan="2">'
+                "Chưa có nhân viên. Dùng ô tìm kiếm phía trên để thêm."
+                "</td></tr>"
             )
-            parts.append("</div>")
-            return Markup("".join(parts))
-        parts.append('<table class="kv-allowance-table"><tbody>')
-        for employee in employees:
-            current = by_employee.get(employee.id)
-            current_type = current.allowance_type if current else ""
-            stale = employee not in worked
-            name = employee.sudo().name or ""
-            parts.append(
-                '<tr class="kv-allowance-row" data-employee-id="%s">' % int(employee.id)
-            )
-            parts.append('<td class="kv-allowance-name">%s' % html_escape(name))
-            if stale:
+        else:
+            for employee in employees:
+                current = by_employee.get(employee.id)
+                current_type = current.allowance_type if current else ""
+                stale = employee not in worked
                 parts.append(
-                    ' <span class="kv-allowance-stale">Không còn giờ</span>'
+                    self._allowance_row_html(
+                        employee, current_type, stale, allowed, Allowance
+                    )
                 )
-            parts.append("</td><td>")
-            parts.append(
-                '<select class="form-select form-select-sm" aria-label="%s">'
-                % html_escape(name)
-            )
-            parts.append('<option value="">—</option>')
-            option_keys = list(allowed)
-            if current_type and current_type not in option_keys:
-                option_keys.append(current_type)
-            labels = dict(Allowance._fields["allowance_type"].selection)
-            for key in option_keys:
-                selected = ' selected="selected"' if key == current_type else ""
-                label = labels.get(key, key)
-                parts.append(
-                    '<option value="%s"%s>%s</option>'
-                    % (html_escape(key), selected, html_escape(label))
-                )
-            parts.append("</select></td></tr>")
         parts.extend([
             "</tbody></table>",
             '<div class="kv-allowance-actions">',
@@ -850,6 +1060,7 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             "allowance_date": work_date,
         })
         worked = probe._employees_with_hours_on(work_date)
+        eligible = set(self._allowance_eligible_employees(department).ids)
         Allowance = self.env["hr.attendance.daily.allowance"].sudo()
         existing = {
             record.employee_id.id: record
@@ -858,7 +1069,7 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
                 ("date", "=", work_date),
             ])
         }
-        allowed_ids = set(worked.ids) | set(existing)
+        allowed_ids = set(worked.ids) | set(existing) | eligible
         seen = set()
         for line in lines:
             if not isinstance(line, dict):
@@ -868,15 +1079,15 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
                 raise UserError(self.env._("Mỗi nhân viên chỉ một phụ cấp."))
             seen.add(employee_id)
             if employee_id not in allowed_ids:
-                raise UserError(self.env._("Chỉ ghi phụ cấp cho người có giờ trong ngày này."))
+                raise UserError(self.env._("Chọn nhân viên thuộc bãi này."))
             allowance_type = line.get("allowance_type") or False
             current = existing.get(employee_id)
             if not allowance_type:
                 if current:
                     current.unlink()
                 continue
-            if employee_id not in set(worked.ids):
-                raise UserError(self.env._("Chỉ ghi phụ cấp cho người có giờ trong ngày này."))
+            if employee_id not in eligible:
+                raise UserError(self.env._("Chọn nhân viên thuộc bãi này."))
             self.env["hr.attendance.daily.allowance"]._check_type_for_department(
                 allowance_type, department
             )

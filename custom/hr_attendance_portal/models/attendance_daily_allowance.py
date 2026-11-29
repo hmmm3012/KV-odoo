@@ -111,3 +111,48 @@ class HrAttendanceDailyAllowance(models.Model):
     def _constrain_type_for_department(self):
         for record in self:
             record._check_type_for_department(record.allowance_type, record.department_id)
+
+
+class HrAttendanceDailyAllowanceDefault(models.Model):
+    _name = "hr.attendance.daily.allowance.default"
+    _description = "Daily Allowance Default per Site and Type"
+    _order = "department_id, allowance_type"
+
+    department_id = fields.Many2one(
+        "hr.department",
+        string="Bãi xe",
+        required=True,
+        ondelete="cascade",
+        index=True,
+    )
+    company_id = fields.Many2one(
+        "res.company",
+        string="Công ty",
+        related="department_id.company_id",
+        store=True,
+        index=True,
+    )
+    allowance_type = fields.Selection(
+        ALLOWANCE_TYPES,
+        string="Phụ cấp",
+        required=True,
+    )
+    employee_id = fields.Many2one(
+        "hr.employee",
+        string="Nhân viên",
+        required=True,
+        ondelete="cascade",
+        index=True,
+    )
+
+    _department_type_uniq = models.Constraint(
+        "unique(department_id, allowance_type)",
+        "Each allowance type can only have one default employee per parking lot.",
+    )
+
+    @api.constrains("allowance_type", "department_id")
+    def _constrain_type_for_department(self):
+        for record in self:
+            self.env["hr.attendance.daily.allowance"]._check_type_for_department(
+                record.allowance_type, record.department_id
+            )
