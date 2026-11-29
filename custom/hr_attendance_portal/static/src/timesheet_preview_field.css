@@ -448,6 +448,19 @@
     vertical-align: middle;
 }
 
+.kv-allowance-default-type {
+    font-weight: 600;
+    white-space: nowrap;
+    width: 9rem;
+}
+
+.kv-allowance-default-add,
+.kv-allowance-default-remove {
+    padding-left: 0;
+    padding-right: 0;
+    font-size: 0.75rem;
+}
+
 .kv-allowance-modal-actions {
     display: flex;
     gap: 0.5rem;

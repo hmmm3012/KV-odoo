@@ -3,12 +3,14 @@
 import json
 import re
 import unicodedata
+from collections import defaultdict
 from datetime import timedelta
 from io import BytesIO
 
 from markupsafe import Markup
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
+from odoo.osv import expression
 from odoo.tools import float_compare, float_is_zero, float_round, html_escape
 import xlsxwriter  # Odoo 19: no longer re-exported by odoo.tools.misc
 
@@ -695,13 +697,29 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
 
     @api.model
     def _allowance_eligible_employees(self, department):
+        """Roster at the lot plus anyone who has punched at this workplace."""
         department = department.sudo()
         dept_ids = list(self._allowance_site_department_ids(department))
         if not dept_ids:
             return self.env["hr.employee"]
-        return self.env["hr.employee"].sudo().search([
-            ("department_id", "in", dept_ids),
-        ])
+        departments = self.env["hr.department"].browse(dept_ids)
+        location_ids = departments.mapped("attendance_location_id").ids
+        roster_domain = [("department_id", "in", dept_ids)]
+        site_domains = [
+            [
+                "|",
+                ("attendance_ids.in_department_id", "in", dept_ids),
+                ("attendance_ids.out_department_id", "in", dept_ids),
+            ],
+        ]
+        if location_ids:
+            site_domains.append([
+                "|",
+                ("attendance_ids.in_location_id", "in", location_ids),
+                ("attendance_ids.out_location_id", "in", location_ids),
+            ])
+        domain = expression.OR([roster_domain, *site_domains])
+        return self.env["hr.employee"].sudo().search(domain)
 
     @api.model
     def search_allowance_employees(self, department_id, term="", limit=15):
@@ -744,19 +762,26 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         Default = self._allowance_default_model()
         allowed = Allowance._allowed_type_keys(department)
         labels = dict(Allowance._fields["allowance_type"].selection)
-        defaults = {
-            row.allowance_type: row
-            for row in Default.search([("department_id", "=", department.id)])
-        }
+        rows_by_type = defaultdict(list)
+        for row in Default.search(
+            [("department_id", "=", department.id)],
+            order="allowance_type, employee_id",
+        ):
+            rows_by_type[row.allowance_type].append(row)
         lines = []
         for key in allowed:
-            row = defaults.get(key)
-            employee = row.employee_id if row else self.env["hr.employee"]
+            people = []
+            for row in rows_by_type.get(key, []):
+                people.append({
+                    "employee_id": row.employee_id.id,
+                    "employee_name": row.employee_id.sudo().name or "",
+                })
+            if not people:
+                people.append({"employee_id": False, "employee_name": ""})
             lines.append({
                 "allowance_type": key,
                 "label": labels.get(key, key),
-                "employee_id": employee.id or False,
-                "employee_name": employee.sudo().name or "",
+                "employees": people,
             })
         return lines
 
@@ -771,39 +796,40 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         Default = self._allowance_default_model().sudo()
         allowed = set(Allowance._allowed_type_keys(department))
         eligible = set(self._allowance_eligible_employees(department).ids)
-        existing = {
-            row.allowance_type: row
-            for row in Default.search([("department_id", "=", department.id)])
-        }
-        seen = set()
+        existing_rows = Default.search([("department_id", "=", department.id)])
+        existing_by_type = defaultdict(list)
+        for row in existing_rows:
+            existing_by_type[row.allowance_type].append(row)
+        wanted_by_type = defaultdict(list)
         for line in lines:
             if not isinstance(line, dict):
                 raise UserError(self.env._("Danh sách mặc định không hợp lệ."))
             allowance_type = line.get("allowance_type")
-            if allowance_type not in allowed or allowance_type in seen:
+            if allowance_type not in allowed:
                 continue
-            seen.add(allowance_type)
             employee_id = int(line.get("employee_id") or 0)
-            current = existing.get(allowance_type)
             if not employee_id:
-                if current:
-                    current.unlink()
                 continue
             if employee_id not in eligible:
                 raise UserError(self.env._("Chọn nhân viên thuộc bãi này."))
             Allowance._check_type_for_department(allowance_type, department)
-            values = {
-                "department_id": department.id,
-                "allowance_type": allowance_type,
-                "employee_id": employee_id,
-            }
-            if current:
-                current.write(values)
-            else:
-                Default.create(values)
-        for allowance_type, row in existing.items():
-            if allowance_type not in seen:
-                row.unlink()
+            if employee_id not in wanted_by_type[allowance_type]:
+                wanted_by_type[allowance_type].append(employee_id)
+        for allowance_type in allowed:
+            wanted_ids = wanted_by_type.get(allowance_type, [])
+            current_rows = existing_by_type.get(allowance_type, [])
+            current_by_employee = {row.employee_id.id: row for row in current_rows}
+            wanted_set = set(wanted_ids)
+            for employee_id in wanted_ids:
+                if employee_id not in current_by_employee:
+                    Default.create({
+                        "department_id": department.id,
+                        "allowance_type": allowance_type,
+                        "employee_id": employee_id,
+                    })
+            for row in current_rows:
+                if row.employee_id.id not in wanted_set:
+                    row.unlink()
         return True
 
     @api.model
@@ -904,16 +930,11 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             )
         Allowance = self._allowance_model()
         worked = self._employees_with_hours_on(day)
+        self._apply_allowance_defaults(self.department_id, day, only_empty=True)
         existing = Allowance.search([
             ("department_id", "=", self.department_id.id),
             ("date", "=", day),
         ])
-        if not existing:
-            self._apply_allowance_defaults(self.department_id, day, only_empty=True)
-            existing = Allowance.search([
-                ("department_id", "=", self.department_id.id),
-                ("date", "=", day),
-            ])
         by_employee = {record.employee_id.id: record for record in existing}
         employees = (worked | existing.employee_id).sorted(
             lambda employee: ((employee.sudo().name or "").casefold(), employee.id)
