@@ -13,16 +13,16 @@
                 </header>
                 <sheet>
                     <group>
-                        <group>
-                            <field name="department_id"/>
-                        </group>
-                        <group>
-                            <field name="date_from"/>
-                            <field name="date_to"/>
-                        </group>
+                        <field name="department_id"/>
                     </group>
                     <notebook>
                         <page string="Bảng công" name="timesheet">
+                            <group>
+                                <group>
+                                    <field name="date_from"/>
+                                    <field name="date_to"/>
+                                </group>
+                            </group>
                             <field name="preview_html" widget="kv_timesheet_preview" nolabel="1"/>
                         </page>
                         <page string="Phụ cấp" name="allowance">

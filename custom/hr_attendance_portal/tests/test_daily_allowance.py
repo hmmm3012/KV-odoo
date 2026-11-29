@@ -129,7 +129,7 @@ class TestDailyAllowance(AttendancePortalMixin, TransactionCase):
         self.assertIn("sidewalk", Allowance._allowed_type_keys(self.sgp))
         self.assertNotIn("gate_both", Allowance._allowed_type_keys(self.sgp))
 
-    def test_day_grid_lists_who_worked_and_saves_one_allowance(self):
+    def test_day_grid_saved_only_until_search_or_save(self):
         day = datetime(2026, 9, 1, 1, 0, 0)
         self._shift(self.employee, day, 4, self.department)
         self._shift(self.employee, day + timedelta(hours=5), 3, self.department)
@@ -139,16 +139,21 @@ class TestDailyAllowance(AttendancePortalMixin, TransactionCase):
         wizard = self._wizard(self.department)
         html = str(wizard._render_allowance_grid_html())
         self.assertNotIn("Một phụ cấp cho mỗi người trong ngày", html)
-        self.assertEqual(html.count('data-employee-id="%s"' % self.employee.id), 1)
+        self.assertNotIn('data-employee-id="%s"' % self.employee.id, html)
+        self.assertNotIn("Mai Official", html)
         self.assertNotIn("An Idle", html)
-        self.assertNotIn('value="sidewalk"', html)
-        self.assertNotIn('value="gate_both"', html)
-        self.assertIn("PC CO", html)
+        self.assertIn("Chưa có nhân viên", html)
 
-        summary = self._save(self.department, self.employee, "co", user=self.captain)
+        payload = self._save(self.department, self.employee, "co", user=self.captain)
+        self.assertIsInstance(payload, dict)
+        self.assertIn("summary_html", payload)
+        self.assertIn("grid_html", payload)
+        summary = payload["summary_html"]
         self.assertIn("kv-allowance-matrix", summary)
         self.assertIn("Mai Official", summary)
         self.assertIn("PC CO: 1 ngày", summary)
+        grid = payload["grid_html"]
+        self.assertEqual(grid.count('data-employee-id="%s"' % self.employee.id), 1)
         stored = self.env["hr.attendance.daily.allowance"].search([
             ("employee_id", "=", self.employee.id),
             ("department_id", "=", self.department.id),
@@ -187,12 +192,13 @@ class TestDailyAllowance(AttendancePortalMixin, TransactionCase):
         self._shift(self.employee, day + timedelta(days=1), 8, self.sgp)
         with self.assertRaises(UserError):
             self._save(self.sgp, self.employee, "gate_both", day="2026-09-02")
-        summary = self._save(self.sgp, self.employee, "sidewalk", day="2026-09-02")
+        payload = self._save(self.sgp, self.employee, "sidewalk", day="2026-09-02")
+        summary = payload["summary_html"]
         self.assertIn("PC vỉa hè", summary)
         self.assertIn('title="02/09/2026"', summary)
 
-        summary = self._save(self.department, self.idle, "co")
-        self.assertIn("An Idle", summary)
+        payload = self._save(self.department, self.idle, "co")
+        self.assertIn("An Idle", payload["summary_html"])
 
     def test_other_captain_cannot_save(self):
         day = datetime(2026, 9, 1, 1, 0, 0)
@@ -236,18 +242,31 @@ class TestDailyAllowance(AttendancePortalMixin, TransactionCase):
         ])
         grid = self._wizard(self.department, day)
         html = str(grid._render_allowance_grid_html())
-        self.assertIn("Mai Official", html)
-        self.assertIn("An Idle", html)
+        self.assertNotIn("Mai Official", html)
+        self.assertNotIn("An Idle", html)
         stored = self.env["hr.attendance.daily.allowance"].search([
             ("department_id", "=", self.department.id),
             ("date", "=", day),
         ])
-        self.assertEqual(len(stored), 2)
+        self.assertEqual(len(stored), 0)
+
+        preview = wizard.apply_daily_allowance_defaults(
+            self.department.id, day, "2026-09-01", "2026-09-30", True
+        )
+        self.assertIn("Mai Official", preview)
+        self.assertIn("An Idle", preview)
+        stored = self.env["hr.attendance.daily.allowance"].search([
+            ("department_id", "=", self.department.id),
+            ("date", "=", day),
+        ])
+        self.assertEqual(len(stored), 0)
 
         self._save(self.department, self.employee, "gate_in", day=day)
-        wizard.apply_daily_allowance_defaults(
-            self.department.id, day, "2026-09-01", "2026-09-04", True
+        preview = wizard.apply_daily_allowance_defaults(
+            self.department.id, day, "2026-09-01", "2026-09-30", True
         )
+        self.assertIn('value="gate_in"', preview)
+        self.assertNotIn('value="co" selected', preview)
         stored = self.env["hr.attendance.daily.allowance"].search([
             ("employee_id", "=", self.employee.id),
             ("date", "=", day),
@@ -288,7 +307,11 @@ class TestDailyAllowance(AttendancePortalMixin, TransactionCase):
             ("department_id", "=", self.department.id),
             ("date", "=", day),
         ])
-        self.assertEqual(len(stored), 3)
+        self.assertEqual(len(stored), 0)
+        preview = wizard.apply_daily_allowance_defaults(
+            self.department.id, day, "2026-09-01", "2026-09-30", True
+        )
+        self.assertEqual(preview.count("kv-allowance-row"), 3)
 
     def test_partial_day_still_applies_remaining_defaults(self):
         wizard = self.env["hr.attendance.timesheet.wizard"]
@@ -309,9 +332,33 @@ class TestDailyAllowance(AttendancePortalMixin, TransactionCase):
             ("department_id", "=", self.department.id),
             ("date", "=", day),
         ])
-        self.assertEqual(len(stored), 2)
-        idle_row = stored.filtered(lambda row: row.employee_id == self.idle)
-        self.assertEqual(idle_row.allowance_type, "gate_out")
+        self.assertEqual(len(stored), 1)
+        preview = wizard.apply_daily_allowance_defaults(
+            self.department.id, day, "2026-09-01", "2026-09-30", True
+        )
+        self.assertIn("An Idle", preview)
+        stored = self.env["hr.attendance.daily.allowance"].search([
+            ("department_id", "=", self.department.id),
+            ("date", "=", day),
+        ])
+        self.assertEqual(len(stored), 1)
+
+    def test_save_refresh_grid_omits_empty_rows(self):
+        wizard = self.env["hr.attendance.timesheet.wizard"]
+        day = "2026-09-07"
+        payload = wizard.with_user(self.captain).save_daily_allowances(
+            self.department.id,
+            day,
+            [
+                {"employee_id": self.employee.id, "allowance_type": "co"},
+                {"employee_id": self.idle.id, "allowance_type": False},
+            ],
+            "2026-09-01",
+            "2026-09-30",
+        )
+        grid = payload["grid_html"]
+        self.assertIn("Mai Official", grid)
+        self.assertNotIn("An Idle", grid)
 
     def test_search_finds_support_punch_at_lot(self):
         support = self.env["hr.employee"].create({
