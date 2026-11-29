@@ -354,10 +354,26 @@ function enableAllowanceEditor(root, {
             inputCell.appendChild(removeBtn);
             row.appendChild(typeCell || emptyTypeCell);
             row.appendChild(inputCell);
-            body.appendChild(row);
+            const typeKey = line.allowance_type;
+            const rowsOfType = body.querySelectorAll(
+                `tr[data-allowance-type="${CSS.escape(typeKey)}"]`
+            );
+            if (rowsOfType.length > 0) {
+                rowsOfType[rowsOfType.length - 1].after(row);
+            } else {
+                body.appendChild(row);
+            }
             const hideSuggest = bindEmployeeSuggest(wrap, input, departmentId);
             rowState.push({ line, input, hideSuggest });
             removeBtn.addEventListener("click", () => {
+                const sameTypeRows = body.querySelectorAll(
+                    `tr[data-allowance-type="${CSS.escape(typeKey)}"]`
+                );
+                if (sameTypeRows.length <= 1) {
+                    input.value = "";
+                    input.dataset.employeeId = "";
+                    return;
+                }
                 row.remove();
                 hideSuggest();
                 const idx = rowState.findIndex((entry) => entry.input === input);

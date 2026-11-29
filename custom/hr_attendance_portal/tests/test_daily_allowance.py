@@ -106,6 +106,7 @@ class TestDailyAllowance(AttendancePortalMixin, TransactionCase):
 
         wizard = self._wizard(self.department)
         html = str(wizard._render_allowance_grid_html())
+        self.assertNotIn("Một phụ cấp cho mỗi người trong ngày", html)
         self.assertEqual(html.count('data-employee-id="%s"' % self.employee.id), 1)
         self.assertNotIn("An Idle", html)
         self.assertNotIn('value="sidewalk"', html)
@@ -235,6 +236,12 @@ class TestDailyAllowance(AttendancePortalMixin, TransactionCase):
             {"allowance_type": "gate_out", "employee_id": self.idle.id},
         ])
         config = wizard.get_allowance_default_config(self.department.id)
+        allowed = self.env["hr.attendance.daily.allowance"]._allowed_type_keys(
+            self.department
+        )
+        self.assertEqual(len(config), len(allowed))
+        for line in config:
+            self.assertGreaterEqual(len(line["employees"]), 1)
         co = next(line for line in config if line["allowance_type"] == "co")
         self.assertEqual(len(co["employees"]), 2)
         self.assertEqual(
