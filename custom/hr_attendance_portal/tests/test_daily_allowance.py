@@ -67,6 +67,7 @@ class TestDailyAllowance(AttendancePortalMixin, TransactionCase):
             "department_id": department.id,
             "date_from": fields.Date.to_date("2026-09-01"),
             "date_to": fields.Date.to_date("2026-09-02"),
+            "allowance_month": fields.Date.to_date("2026-09-01"),
             "allowance_date": fields.Date.to_date(day),
         })
 
@@ -94,8 +95,24 @@ class TestDailyAllowance(AttendancePortalMixin, TransactionCase):
         summary = str(wizard._render_allowance_summary_html())
         self.assertIn("kv-allowance-matrix", summary)
         self.assertIn("Theo nhân viên", summary)
+        self.assertIn("kv-allowance-rollup-table", summary)
+        self.assertNotIn("Ma trận tháng", summary)
         self.assertIn("Mai Official", summary)
         self.assertIn("PC CO: 1 ngày", summary)
+
+    def test_allowance_month_spans_full_calendar_month(self):
+        wizard = self.env["hr.attendance.timesheet.wizard"].create({
+            "department_id": self.department.id,
+            "date_from": fields.Date.to_date("2026-09-15"),
+            "date_to": fields.Date.to_date("2026-09-16"),
+            "allowance_month": fields.Date.to_date("2026-09-01"),
+            "allowance_date": fields.Date.to_date("2026-09-01"),
+        })
+        period_from, period_to = wizard._allowance_period()
+        self.assertEqual(period_from, fields.Date.to_date("2026-09-01"))
+        self.assertEqual(period_to, fields.Date.to_date("2026-09-30"))
+        summary = str(wizard._render_allowance_summary_html())
+        self.assertEqual(summary.count("kv-allowance-matrix-day"), 30)
 
     def test_workplace_codes_match_short_name_and_full_name(self):
         Allowance = self.env["hr.attendance.daily.allowance"]
@@ -192,7 +209,7 @@ class TestDailyAllowance(AttendancePortalMixin, TransactionCase):
         })
         html = str(self._wizard(self.department)._render_allowance_grid_html())
         self.assertIn("An Idle", html)
-        self.assertIn("Không còn giờ", html)
+        self.assertIn("không có ca làm việc", html)
         self._save(self.department, self.idle, "gate_in", user=self.captain)
         stored = self.env["hr.attendance.daily.allowance"].search([
             ("employee_id", "=", self.idle.id),

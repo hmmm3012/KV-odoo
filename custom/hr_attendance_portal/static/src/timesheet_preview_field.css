@@ -552,28 +552,53 @@
     min-width: 7.5rem;
     max-width: 11rem;
     white-space: nowrap;
+    color: #1d2939;
+    background: #f8fafc;
 }
 
 .kv-allowance-matrix thead th {
     position: sticky;
     top: 0;
     z-index: 2;
-    background: #f9fafb;
+    background: #eef2f6;
     font-size: 0.75rem;
-    color: #475467;
+    color: #344054;
+    font-weight: 600;
+    border-bottom: 2px solid #d0d5dd;
 }
 
 .kv-allowance-matrix .kv-sticky-col {
     position: sticky;
     left: 0;
     z-index: 3;
-    background: #fff;
+    background: #f8fafc;
     box-shadow: 1px 0 0 #eaecf0;
 }
 
 .kv-allowance-matrix thead .kv-sticky-col {
     z-index: 4;
-    background: #f9fafb;
+    background: #eef2f6;
+}
+
+.kv-allowance-matrix-row-odd td:not(.kv-sticky-col) {
+    background: #fff;
+}
+
+.kv-allowance-matrix-row-even td:not(.kv-sticky-col) {
+    background: #fafbfc;
+}
+
+.kv-allowance-matrix-row-odd .kv-sticky-col {
+    background: #f8fafc;
+}
+
+.kv-allowance-matrix-row-even .kv-sticky-col {
+    background: #f2f4f7;
+}
+
+.kv-allowance-matrix-weekend {
+    background: #f5f8ff !important;
+    color: #475467;
 }
 
 .kv-allowance-matrix-cell {
@@ -586,13 +611,64 @@
 .kv-allowance-rollup-title {
     margin: 1rem 0 0.5rem;
     font-size: 1rem;
+    font-weight: 600;
+    color: #1d2939;
 }
 
-.kv-allowance-rollup {
-    margin: 0;
-    padding-left: 1.1rem;
-    font-size: 0.875rem;
-    line-height: 1.45;
+.kv-allowance-rollup-scroll {
+    width: 100%;
+    max-width: 100%;
+    overflow: auto;
+    border: 1px solid #eaecf0;
+    border-radius: 0.375rem;
+    margin-bottom: 0.5rem;
+}
+
+.kv-allowance-rollup-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+}
+
+.kv-allowance-rollup-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    text-align: left;
+    padding: 0.45rem 0.6rem;
+    background: #eef2f6;
+    color: #344054;
+    font-weight: 600;
+    border-bottom: 2px solid #d0d5dd;
+}
+
+.kv-allowance-rollup-table td {
+    padding: 0.4rem 0.6rem;
+    vertical-align: top;
+    border-bottom: 1px solid #eaecf0;
+}
+
+.kv-allowance-rollup-col-name {
+    width: 38%;
+    min-width: 9rem;
+}
+
+.kv-allowance-rollup-name {
+    font-weight: 600;
+    color: #1d2939;
+}
+
+.kv-allowance-rollup-detail {
+    color: #475467;
+}
+
+.kv-allowance-rollup-row-odd td {
+    background: #fff;
+}
+
+.kv-allowance-rollup-row-even td {
+    background: #fafbfc;
 }
 
 @media (max-width: 767.98px) {
