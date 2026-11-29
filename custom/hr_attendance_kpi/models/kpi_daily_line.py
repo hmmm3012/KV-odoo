@@ -87,7 +87,7 @@ class HrKpiDailyLine(models.Model):
         Sheet = self.env["hr.kpi.monthly.sheet"]
         if not Sheet._employee_belongs_to_department(employee_id, sheet.department_id):
             raise UserError(self.env._("Nhân viên không thuộc bãi xe đã chọn."))
-        line = sheet.employee_ids.filtered(lambda l: l.employee_id == employee)
+        line = sheet.employee_ids.filtered(lambda l: l.employee_id.id == employee_id)
         if line:
             return line[0]
         return self.env["hr.kpi.monthly.employee"].create({
