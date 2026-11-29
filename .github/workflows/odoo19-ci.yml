@@ -50,3 +50,17 @@ jobs:
           ./scripts/agent-reset-testdb.sh --print-status
       - name: agent-verify all custom modules on temp DBs
         run: ./scripts/agent-verify.sh --all --custom-root "$GITHUB_WORKSPACE/custom"
+      - name: Tier 1 HTTP harness self-test (mock)
+        run: ./scripts/test-http-harness-smoke.sh
+      - name: Optional staging web verify (Tier 1 + Tier 2 on live stack)
+        env:
+          STAGING_HARNESS_LOGIN: ${{ secrets.STAGING_HARNESS_LOGIN }}
+          STAGING_BASIC_AUTH_USER: ${{ secrets.STAGING_BASIC_AUTH_USER }}
+          STAGING_BASIC_AUTH_PASSWORD: ${{ secrets.STAGING_BASIC_AUTH_PASSWORD }}
+          STAGING_HARNESS_WEB: ${{ vars.STAGING_HARNESS_WEB }}
+        run: |
+          if [[ -z "${STAGING_HARNESS_LOGIN:-}" ]]; then
+            echo "SKIP (STAGING_HARNESS_LOGIN secret unset)"
+            exit 0
+          fi
+          ./scripts/staging-verify.sh --web

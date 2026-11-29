@@ -5,10 +5,17 @@ set -euo pipefail
 export PATH="$HOME/.local/bin:$PATH"
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=scripts/lib/http-harness-smoke.sh
+source "$REPO/scripts/lib/http-harness-smoke.sh"
+# shellcheck source=scripts/lib/refuse-legacy-base-url.sh
+source "$REPO/scripts/lib/refuse-legacy-base-url.sh"
+
 UPGRADE_DIR="${KV_ODOO19_UPGRADE_DIR:-/home/debian1/kv-odoo-19-upgrade}"
 COMPOSE_PROJECT="kv-odoo-19-test"
 DB="${STAGING_VERIFY_DB:-odoo_19_test}"
 MUTATING=0
+HTTP_SMOKE_ONLY=0
+RUN_WEB=0
 BASE_URL="${STAGING_BASE_URL:-http://127.0.0.1:8269}"
 fail=0
 
@@ -16,13 +23,22 @@ usage() {
   cat <<'EOF'
 Usage: scripts/staging-verify.sh [options]
 
-  -d, --db NAME     database (default: odoo_19_test)
+  -d, --db NAME     database (default: odoo_19_test; only test DB names allowed)
   --mutating        allowed only for odoo_19_staging_verify* clone DBs (B4)
+  --http-smoke      with --http-smoke-only: only Tier 1 HTTP (login + load_menus JSON)
+  --http-smoke-only skip odoo shell; only Tier 1 HTTP checks (+ /web/login when not http-only)
+  --web             run Tier 2 Playwright smoke (needs STAGING_HARNESS_WEB=1 or this flag)
+
+Environment (never commit values):
+  STAGING_HARNESS_LOGIN=user:password   Tier 1 authenticated load_menus (auto when set)
+  STAGING_BASIC_AUTH_USER / STAGING_BASIC_AUTH_PASSWORD  optional reverse proxy on https://odoo.psm.im
+  STAGING_HARNESS_WEB=1                 enable Tier 2 with --web
+  STAGING_BASE_URL                      default http://127.0.0.1:8269
 
 Read-only checks:
   - odoo shell: admin + site captain load_menus / _visible_menu_ids
   - curl GET /web/login -> 200
-  - when STAGING_HARNESS_LOGIN=user:password is set: POST login, GET load_menus -> 200
+  - Tier 1: POST login, GET load_menus -> 200 + JSON body
 
 Never runs module upgrades against odoo_19_test. Self-hosted stack kv-odoo-19-test required.
 EOF
@@ -31,7 +47,7 @@ EOF
 refuse_db() {
   local name="$1"
   case "$name" in
-    odoo|postgres|template0|template1|"")
+    odoo|postgres|template0|template1|odoo_staging|odoo_prod|production|"")
       echo "REFUSE: protected database '$name'" >&2
       exit 2
       ;;
@@ -40,18 +56,34 @@ refuse_db() {
     echo "REFUSE: invalid database name '$name'" >&2
     exit 2
   fi
+  if [[ "$name" != "odoo_19_test" && "$name" != odoo_19_staging_verify* ]]; then
+    echo "REFUSE: staging harness only allows odoo_19_test or odoo_19_staging_verify* (got '$name')" >&2
+    exit 2
+  fi
+}
+
+refuse_prod_url() {
+  refuse_legacy_base_url "$BASE_URL" || exit $?
 }
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -d|--db) DB="$2"; shift 2 ;;
     --mutating) MUTATING=1; shift ;;
+    --http-smoke-only) HTTP_SMOKE_ONLY=1; shift ;;
+    --http-smoke) shift ;; # accepted for CLI symmetry with e2e-smoke; Tier 1 runs when login env set
+    --web) RUN_WEB=1; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "unknown argument: $1" >&2; usage; exit 2 ;;
   esac
 done
 
+if [[ "${STAGING_HARNESS_WEB:-}" == "1" ]]; then
+  RUN_WEB=1
+fi
+
 refuse_db "$DB"
+refuse_prod_url
 
 if [[ "$MUTATING" -eq 1 && "$DB" != odoo_19_staging_verify* ]]; then
   echo "REFUSE: --mutating only for odoo_19_staging_verify* clone DBs" >&2
@@ -60,11 +92,12 @@ fi
 
 hdr() { printf '\n==> %s\n' "$*"; }
 
-hdr "Menu smoke in odoo shell (read-only, db=$DB)"
-set +e
-docker compose --project-directory "$UPGRADE_DIR" -p "$COMPOSE_PROJECT" \
-  exec -T odoo python3 /opt/odoo/odoo-bin shell -c /etc/odoo/odoo.conf \
-    -d "$DB" --no-http <<'PY'
+if [[ "$HTTP_SMOKE_ONLY" -eq 0 ]]; then
+  hdr "Menu smoke in odoo shell (read-only, db=$DB)"
+  set +e
+  docker compose --project-directory "$UPGRADE_DIR" -p "$COMPOSE_PROJECT" \
+    exec -T odoo python3 /opt/odoo/odoo-bin shell -c /etc/odoo/odoo.conf \
+      -d "$DB" --no-http <<'PY'
 def check_user(user):
     menu = env["ir.ui.menu"].with_user(user)
     visible = menu._visible_menu_ids(debug=False)
@@ -89,17 +122,24 @@ if captain:
 else:
     print("skip: no site captain user on database (menu paths checked for admin only)")
 PY
-shell_rc=$?
-set -e
-if [[ "$shell_rc" -ne 0 ]]; then
-  echo "FAIL  odoo shell menu smoke (exit $shell_rc)"
-  fail=1
+  shell_rc=$?
+  set -e
+  if [[ "$shell_rc" -ne 0 ]]; then
+    echo "FAIL  odoo shell menu smoke (exit $shell_rc)"
+    fail=1
+  else
+    echo "PASS  odoo shell menu smoke"
+  fi
 else
-  echo "PASS  odoo shell menu smoke"
+  echo "SKIP  odoo shell (--http-smoke-only)"
 fi
 
 hdr "HTTP /web/login"
-code=$(curl -sS -o /tmp/staging-verify-body -w "%{http_code}" --max-time 15 "$BASE_URL/web/login" || echo "000")
+curl_auth=()
+if readarray -d '' curl_auth < <(http_harness_curl_auth_args); then
+  :
+fi
+code=$(curl -sS "${curl_auth[@]}" -o /tmp/staging-verify-body -w "%{http_code}" --max-time 15 "$BASE_URL/web/login" || echo "000")
 if [[ "$code" == "200" ]]; then
   echo "PASS  $BASE_URL/web/login -> $code"
 else
@@ -107,39 +147,26 @@ else
   fail=1
 fi
 
-if [[ -n "${STAGING_HARNESS_LOGIN:-}" ]]; then
-  hdr "Authenticated load_menus (STAGING_HARNESS_LOGIN)"
-  harness_user="${STAGING_HARNESS_LOGIN%%:*}"
-  harness_pass="${STAGING_HARNESS_LOGIN#*:}"
-  if [[ "$harness_user" == "$STAGING_HARNESS_LOGIN" || -z "$harness_pass" ]]; then
-    echo "FAIL  STAGING_HARNESS_LOGIN must be user:password" >&2
+hdr "Tier 1 HTTP harness (login + load_menus JSON)"
+set +e
+http_harness_smoke "$BASE_URL"
+http_rc=$?
+set -e
+echo "$HARNESS_HTTP_MSG"
+if [[ "$http_rc" -eq 1 ]]; then
+  fail=1
+fi
+
+if [[ "$RUN_WEB" -eq 1 ]]; then
+  hdr "Tier 2 Playwright web smoke"
+  export STAGING_VERIFY_DB="$DB"
+  set +e
+  HARNESS_WEB_FORCE=1 "$REPO/scripts/staging-web-smoke.sh"
+  web_rc=$?
+  set -e
+  if [[ "$web_rc" -ne 0 ]]; then
     fail=1
-  else
-    cookie_jar="$(mktemp /tmp/staging-verify-cookie-XXXX)"
-    login_code=$(curl -sS -c "$cookie_jar" -b "$cookie_jar" -o /tmp/staging-verify-login-body \
-      -w "%{http_code}" --max-time 20 \
-      -X POST "$BASE_URL/web/login" \
-      --data-urlencode "login=$harness_user" \
-      --data-urlencode "password=$harness_pass" \
-      --data-urlencode "redirect=" || echo "000")
-    if [[ "$login_code" != "200" && "$login_code" != "303" ]]; then
-      echo "FAIL  POST /web/login -> $login_code"
-      fail=1
-    else
-      menus_code=$(curl -sS -c "$cookie_jar" -b "$cookie_jar" -o /tmp/staging-verify-menus-body \
-        -w "%{http_code}" --max-time 20 \
-        "$BASE_URL/web/webclient/load_menus/$(date +%s)" || echo "000")
-      if [[ "$menus_code" == "200" ]]; then
-        echo "PASS  GET /web/webclient/load_menus -> $menus_code"
-      else
-        echo "FAIL  GET /web/webclient/load_menus -> $menus_code (expected 200)"
-        fail=1
-      fi
-    fi
-    rm -f "$cookie_jar"
   fi
-else
-  echo "SKIP  STAGING_HARNESS_LOGIN unset (no authenticated load_menus HTTP check)"
 fi
 
 echo
