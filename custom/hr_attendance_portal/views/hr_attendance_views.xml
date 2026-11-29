@@ -93,6 +93,8 @@
             <xpath expr="//field[@name='check_out']" position="attributes">
                 <attribute name="readonly">1</attribute>
             </xpath>
+            <!-- Odoo 19 core OT rules notebook (Applied Rules, pay rate); portal uses wizards + proposed OT fields. -->
+            <xpath expr="//notebook[field[@name='linked_overtime_ids']]" position="replace"/>
             <xpath expr="//field[@name='overtime_status']" position="attributes">
                 <attribute name="invisible">1</attribute>
             </xpath>
