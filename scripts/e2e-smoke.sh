@@ -8,6 +8,8 @@ export PATH="$HOME/.local/bin:$PATH"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=scripts/lib/http-harness-smoke.sh
 source "$REPO/scripts/lib/http-harness-smoke.sh"
+# shellcheck source=scripts/lib/refuse-legacy-base-url.sh
+source "$REPO/scripts/lib/refuse-legacy-base-url.sh"
 
 BASE="${E2E_BASE_URL:-${STAGING_BASE_URL:-http://127.0.0.1:8269}}"
 HTTP_SMOKE=0
@@ -25,12 +27,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-case "$BASE" in
-  *8069*|*8169*|*hrmkienviet.ddns.net*)
-    echo "REFUSE: E2E base URL looks like production/staging-18 ($BASE)" >&2
-    exit 2
-    ;;
-esac
+refuse_legacy_base_url "$BASE" || exit $?
 
 check() {
   local url="$1" expect="${2:-200}"

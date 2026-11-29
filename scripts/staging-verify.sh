@@ -7,6 +7,8 @@ export PATH="$HOME/.local/bin:$PATH"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 # shellcheck source=scripts/lib/http-harness-smoke.sh
 source "$REPO/scripts/lib/http-harness-smoke.sh"
+# shellcheck source=scripts/lib/refuse-legacy-base-url.sh
+source "$REPO/scripts/lib/refuse-legacy-base-url.sh"
 
 UPGRADE_DIR="${KV_ODOO19_UPGRADE_DIR:-/home/debian1/kv-odoo-19-upgrade}"
 COMPOSE_PROJECT="kv-odoo-19-test"
@@ -61,12 +63,7 @@ refuse_db() {
 }
 
 refuse_prod_url() {
-  case "$BASE_URL" in
-    *8069*|*8169*|*hrmkienviet.ddns.net*)
-      echo "REFUSE: BASE_URL looks like production/staging-18 ($BASE_URL)" >&2
-      exit 2
-      ;;
-  esac
+  refuse_legacy_base_url "$BASE_URL" || exit $?
 }
 
 while [[ $# -gt 0 ]]; do
