@@ -28,9 +28,16 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
         if self.path == "/web/login":
+            body = (
+                b'<html><form action="/web/login" method="post">'
+                b'<input type="hidden" name="csrf_token" value="mock-csrf-token"/>'
+                b"</form></html>"
+            )
             self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            self.wfile.write(b"<html>login</html>")
+            self.wfile.write(body)
             return
         self.send_response(404)
         self.end_headers()
@@ -38,7 +45,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path == "/web/login":
             length = int(self.headers.get("Content-Length", 0))
-            self.rfile.read(length)
+            body = self.rfile.read(length).decode("utf-8", errors="replace")
+            if "csrf_token=mock-csrf-token" not in body:
+                self.send_response(400)
+                self.end_headers()
+                return
             self.send_response(303)
             self.send_header("Set-Cookie", "session_id=mock; Path=/")
             self.end_headers()
@@ -88,7 +99,17 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
+
     def do_GET(self):
+        if self.path == "/web/login":
+            body = (
+                b'<html><input type="hidden" name="csrf_token" value="mock-csrf-token"/></html>'
+            )
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path.startswith("/web/webclient/load_menus"):
             self.send_response(200)
             self.end_headers()
@@ -98,7 +119,13 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
     def do_POST(self):
         if self.path == "/web/login":
-            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            body = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode(
+                "utf-8", errors="replace"
+            )
+            if "csrf_token=mock-csrf-token" not in body:
+                self.send_response(400)
+                self.end_headers()
+                return
             self.send_response(303)
             self.send_header("Set-Cookie", "session_id=mock; Path=/")
             self.end_headers()
