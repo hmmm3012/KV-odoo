@@ -9,3 +9,4 @@ from . import test_attendance_timesheet
 from . import test_daily_allowance
 from . import test_department_structure
 from . import test_face_pipeline
+from . import test_webclient_menus

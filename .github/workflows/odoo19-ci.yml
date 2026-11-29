@@ -40,6 +40,10 @@ jobs:
     runs-on: [self-hosted, linux, kv-odoo19]
     steps:
       - uses: actions/checkout@v4
+      # Host lxml => xpath_check uses this repo's addons/ + odoo/ (same as job "static").
+      # Without it, agent-verify falls back to /opt/odoo inside the container and false positives.
+      - name: Install lxml for xpath_check on host
+        run: python3 -m pip install --user "lxml>=5.0"
       - name: Verify isolated environment
         run: |
           test -x ./scripts/agent-verify.sh
