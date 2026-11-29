@@ -109,13 +109,21 @@
                                 <field name="sheet_id" invisible="1"/>
                                 <field name="sheet_state" invisible="1"/>
                                 <field name="lock_deadline" invisible="1"/>
+                                <field name="lock_deadline_passed" invisible="1"/>
+                                <field name="captain_readonly" invisible="1"/>
                             </group>
                         </group>
                     </div>
                     <p class="o_hr_kpi_hub_deadline"
-                       invisible="not lock_deadline">
+                       invisible="not lock_deadline or lock_deadline_passed">
                         Hạn đội trưởng nhập KPI tháng này:
                         <field name="lock_deadline" readonly="1" class="oe_inline" nolabel="1"/>
+                    </p>
+                    <p class="o_hr_kpi_hub_deadline o_hr_kpi_hub_deadline--past"
+                       invisible="not lock_deadline or not lock_deadline_passed or sheet_state == 'locked'">
+                        Đã quá hạn nhập KPI (
+                        <field name="lock_deadline" readonly="1" class="oe_inline" nolabel="1"/>
+                        ). Chỉ nhân sự được chỉnh sửa.
                     </p>
                     <notebook>
                         <page string="Đánh giá hằng ngày" name="daily">
@@ -129,7 +137,7 @@
                                            decoration-danger="fail_count &gt; 0"/>
                                     <button name="action_open_day" type="object"
                                             string="Nhập KPI" class="btn-link" icon="fa-edit"
-                                            invisible="sheet_state == 'locked'"/>
+                                            invisible="captain_readonly"/>
                                 </list>
                             </field>
                         </page>
@@ -137,7 +145,7 @@
                             <field name="sheet_employee_ids" nolabel="1"
                                    class="o_hr_kpi_monthly_list"
                                    context="{'default_sheet_id': sheet_id}"
-                                   readonly="sheet_state == 'locked'">
+                                   readonly="captain_readonly">
                                 <list editable="bottom" create="false" delete="false"
                                       decoration-muted="total_deduction_percent == 0"
                                       decoration-danger="total_deduction_percent &gt;= 50">
@@ -153,6 +161,8 @@
                                     <field name="group_e_percent" string="E %" readonly="1" optional="hide"/>
                                     <field name="group_f_percent" string="F %" readonly="1" optional="hide"/>
                                     <field name="total_deduction_percent" string="Tổng % trừ" readonly="1"/>
+                                    <field name="kpi_remaining_percent" string="Còn lại %"
+                                           readonly="1" optional="show"/>
                                     <field name="note" optional="hide"/>
                                 </list>
                             </field>

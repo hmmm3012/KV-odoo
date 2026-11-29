@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
 
+from datetime import timedelta
+from unittest.mock import patch
+
 from dateutil.relativedelta import relativedelta
 
 from odoo.exceptions import AccessError, UserError
@@ -236,6 +239,31 @@ class TestHrAttendanceKpi(TransactionCase):
         kpi_menu = self.env.ref("hr_attendance_kpi.menu_hr_kpi_hub")
         visible = Menu._visible_menu_ids()
         self.assertIn(kpi_menu.id, visible)
+
+    def test_hub_captain_readonly_after_lock_deadline(self):
+        hub = self.env["hr.kpi.hub"].with_user(self.captain).create({
+            "department_id": self.department.id,
+            "month_date": self.month,
+        })
+        self.assertTrue(hub.lock_deadline)
+        past_day = hub.lock_deadline + timedelta(days=1)
+        with patch.object(fields.Date, "context_today", return_value=past_day):
+            hub.invalidate_recordset(["captain_readonly", "lock_deadline_passed"])
+            hub._compute_captain_edit_flags()
+        self.assertTrue(hub.lock_deadline_passed)
+        self.assertTrue(hub.captain_readonly)
+
+    def test_hub_hr_still_edits_before_lock_after_deadline(self):
+        hub = self.env["hr.kpi.hub"].with_user(self.hr_user).create({
+            "department_id": self.department.id,
+            "month_date": self.month,
+        })
+        past_day = hub.lock_deadline + timedelta(days=1)
+        with patch.object(fields.Date, "context_today", return_value=past_day):
+            hub.invalidate_recordset(["captain_readonly", "lock_deadline_passed"])
+            hub._compute_captain_edit_flags()
+        self.assertTrue(hub.lock_deadline_passed)
+        self.assertFalse(hub.captain_readonly)
 
     def test_captain_hub_syncs_department_members(self):
         """Site captain opening KPI must not read hr.employee.version_id (Odoo 19)."""
