@@ -19,7 +19,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        if self.path.startswith("/web/webclient/load_menus"):
+        if self.path == "/web/webclient/load_menus":
             body = json.dumps({"root": {"children": [], "id": "root"}}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -110,7 +110,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if self.path.startswith("/web/webclient/load_menus"):
+        if self.path == "/web/webclient/load_menus":
             self.send_response(200)
             self.end_headers()
             self.wfile.write(b"<!DOCTYPE html><html>error</html>")
@@ -149,6 +149,70 @@ else
   fi
 fi
 rm -f "$neg_py"
+
+# Negative: timestamped load_menus path (Odoo 19 returns 404; harness must use bare URL)
+echo
+echo "==> negative: timestamped load_menus path -> 404"
+ts_py="$(mktemp /tmp/harness-mock-ts-XXXX.py)"
+cat >"$ts_py" <<PY
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def do_GET(self):
+        if self.path == "/web/login":
+            body = (
+                b'<html><input type="hidden" name="csrf_token" value="mock-csrf-token"/></html>'
+            )
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if self.path == "/web/webclient/load_menus":
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'{"root": {"children": [], "id": "root"}}')
+            return
+        if self.path.startswith("/web/webclient/load_menus/"):
+            self.send_response(404)
+            self.end_headers()
+            return
+        self.send_response(404)
+        self.end_headers()
+
+    def do_POST(self):
+        if self.path == "/web/login":
+            body = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode(
+                "utf-8", errors="replace"
+            )
+            if "csrf_token=mock-csrf-token" not in body:
+                self.send_response(400)
+                self.end_headers()
+                return
+            self.send_response(303)
+            self.send_header("Set-Cookie", "session_id=mock; Path=/")
+            self.end_headers()
+            return
+        self.send_response(404)
+        self.end_headers()
+
+HTTPServer(("127.0.0.1", ${PORT}), Handler).serve_forever()
+PY
+kill "$mock_pid" 2>/dev/null || true
+python3 "$ts_py" &
+mock_pid=$!
+sleep 0.3
+if http_harness_smoke "$BASE"; then
+  echo "$HARNESS_HTTP_MSG"
+else
+  echo "FAIL  harness must GET bare /web/webclient/load_menus (timestamp suffix -> 404 on Odoo 19)"
+  echo "$HARNESS_HTTP_MSG"
+  fail=1
+fi
+rm -f "$ts_py"
 
 echo
 if [[ "$fail" -ne 0 ]]; then
