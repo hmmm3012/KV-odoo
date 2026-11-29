@@ -586,6 +586,14 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         }
 
     @api.model
+    def _allowance_given_name(self, full_name):
+        """Short display label for matrix cells (drop leading family name when possible)."""
+        parts = (full_name or "").strip().split()
+        if len(parts) >= 2:
+            return " ".join(parts[-2:])
+        return full_name or ""
+
+    @api.model
     def _format_hours(self, value):
         if float_is_zero(value, precision_digits=2):
             return ""
@@ -1002,10 +1010,31 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             ("date", ">=", self.date_from),
             ("date", "<=", self.date_to),
         ], order="date, employee_id")
-        allowed = Allowance._allowed_type_keys(self.department_id)
-        counts = {key: 0 for key in allowed}
+        allowed = list(Allowance._allowed_type_keys(self.department_id))
+        labels = dict(Allowance._fields["allowance_type"].selection)
+        extra_types = sorted({
+            record.allowance_type
+            for record in records
+            if record.allowance_type not in allowed
+        })
+        type_keys = allowed + extra_types
+
+        dates = []
+        day = self.date_from
+        while day <= self.date_to:
+            dates.append(day)
+            day += timedelta(days=1)
+
+        matrix = defaultdict(lambda: defaultdict(list))
+        rollup = defaultdict(lambda: defaultdict(int))
+        rollup_names = {}
         for record in records:
-            counts[record.allowance_type] = counts.get(record.allowance_type, 0) + 1
+            short = self._allowance_given_name(record.employee_id.sudo().name or "")
+            matrix[record.allowance_type][record.date].append(short)
+            employee_id = record.employee_id.id
+            rollup[employee_id][record.allowance_type] += 1
+            rollup_names[employee_id] = record.employee_id.sudo().name or ""
+
         parts = [
             '<div class="kv-allowance-summary" data-department-id="%s" data-date-from="%s" data-date-to="%s">'
             % (
@@ -1013,48 +1042,80 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
                 html_escape(fields.Date.to_string(self.date_from)),
                 html_escape(fields.Date.to_string(self.date_to)),
             ),
-            '<p class="kv-timesheet-hint">Xem lại trong khoảng đã lọc. Bấm Mở để sửa ngày đó trên tab Bảng công.</p>',
-            '<table class="kv-allowance-counts">',
-            "<thead><tr><th>Loại phụ cấp</th><th>Số lượt</th></tr></thead><tbody>",
+            '<p class="kv-timesheet-hint">Ma trận theo loại phụ cấp và ngày trong khoảng đã lọc. Sửa phụ cấp từng ngày ở phía trên.</p>',
+            '<h3 class="kv-allowance-detail-title">Ma trận tháng</h3>',
+            '<div class="kv-allowance-matrix-scroll" tabindex="0">',
+            '<table class="kv-allowance-matrix">',
+            "<thead><tr>",
+            '<th class="kv-allowance-matrix-type kv-sticky-col">Loại</th>',
         ]
-        labels = dict(Allowance._fields["allowance_type"].selection)
-        seen = []
-        for key in list(allowed) + [key for key in counts if key not in allowed]:
-            if key in seen:
-                continue
-            seen.append(key)
+        for work_date in dates:
             parts.append(
-                "<tr><td>%s</td><td class=\"kv-num\">%s</td></tr>"
-                % (html_escape(labels.get(key, key)), counts.get(key, 0))
-            )
-        parts.append("</tbody></table>")
-        parts.append('<h3 class="kv-allowance-detail-title">Chi tiết theo ngày</h3>')
-        if not records:
-            parts.append('<p class="kv-allowance-empty">Chưa ghi phụ cấp trong khoảng này.</p></div>')
-            return Markup("".join(parts))
-        grouped = {}
-        for record in records.sorted(
-            lambda item: (item.date, (item.employee_id.sudo().name or "").casefold(), item.id)
-        ):
-            grouped.setdefault(item_date := record.date, []).append(record)
-        for day, rows in grouped.items():
-            parts.append('<div class="kv-allowance-day">')
-            parts.append('<div class="kv-allowance-day-head">')
-            parts.append("<strong>%s</strong>" % html_escape(day.strftime("%d/%m/%Y")))
-            parts.append(
-                '<button type="button" class="btn btn-link btn-sm kv-allowance-open-day" data-date="%s">Mở</button>'
-                % html_escape(fields.Date.to_string(day))
-            )
-            parts.append("</div><ul>")
-            for record in rows:
-                parts.append(
-                    "<li>%s — %s</li>"
-                    % (
-                        html_escape(record.employee_id.sudo().name or ""),
-                        html_escape(labels.get(record.allowance_type, record.allowance_type)),
-                    )
+                '<th class="kv-allowance-matrix-day" title="%s">%s</th>'
+                % (
+                    html_escape(work_date.strftime("%d/%m/%Y")),
+                    html_escape(str(work_date.day)),
                 )
-            parts.append("</ul></div>")
+            )
+        parts.append("</tr></thead><tbody>")
+        if not type_keys:
+            parts.append(
+                '<tr><td colspan="%s" class="kv-allowance-empty">Không có loại phụ cấp tại bãi này.</td></tr>'
+                % (len(dates) + 1)
+            )
+        else:
+            for type_key in type_keys:
+                label = labels.get(type_key, type_key)
+                parts.append("<tr>")
+                parts.append(
+                    '<td class="kv-allowance-matrix-type kv-sticky-col">%s</td>'
+                    % html_escape(label)
+                )
+                for work_date in dates:
+                    names = sorted(
+                        matrix[type_key].get(work_date, []),
+                        key=lambda item: item.casefold(),
+                    )
+                    cell = ", ".join(names)
+                    parts.append(
+                        '<td class="kv-allowance-matrix-cell">%s</td>'
+                        % html_escape(cell)
+                    )
+                parts.append("</tr>")
+        parts.extend(["</tbody></table></div>"])
+
+        parts.append('<h3 class="kv-allowance-rollup-title">Theo nhân viên</h3>')
+        if not rollup:
+            parts.append('<p class="kv-allowance-empty">Chưa ghi phụ cấp trong khoảng này.</p>')
+        else:
+            parts.append('<ul class="kv-allowance-rollup">')
+            for employee_id in sorted(
+                rollup.keys(),
+                key=lambda eid: (rollup_names.get(eid, "").casefold(), eid),
+            ):
+                segments = []
+                for type_key in type_keys:
+                    count = rollup[employee_id].get(type_key, 0)
+                    if not count:
+                        continue
+                    segments.append(
+                        "%s: %s ngày"
+                        % (labels.get(type_key, type_key), count)
+                    )
+                for type_key in sorted(rollup[employee_id]):
+                    if type_key in type_keys:
+                        continue
+                    count = rollup[employee_id][type_key]
+                    segments.append(
+                        "%s: %s ngày"
+                        % (labels.get(type_key, type_key), count)
+                    )
+                line = "%s : %s" % (
+                    html_escape(rollup_names.get(employee_id, "")),
+                    html_escape(", ".join(segments)),
+                )
+                parts.append("<li>%s</li>" % line)
+            parts.append("</ul>")
         parts.append("</div>")
         return Markup("".join(parts))
 
@@ -1172,7 +1233,6 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             "Tổng giờ",
             "Chức vụ",
             "Bãi hỗ trợ",
-            "Ca",
             "Số ngày LV",
             "Giờ thường",
             "Tăng ca",
@@ -1276,10 +1336,6 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
                     % html_escape(person["support_site"])
                 )
                 parts.append(
-                    '<td class="kv-summary kv-center">%s</td>'
-                    % html_escape(person["shift"])
-                )
-                parts.append(
                     '<td class="kv-summary kv-num">%s</td>' % person["worked_days"]
                 )
                 parts.append(
@@ -1305,7 +1361,6 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             '<td class="kv-summary kv-num kv-total">%s</td>'
             % html_escape(self._format_hours(site_totals["total"]) or "0")
         )
-        parts.append('<td class="kv-summary"></td>')
         parts.append('<td class="kv-summary"></td>')
         parts.append('<td class="kv-summary"></td>')
         parts.append('<td class="kv-summary"></td>')
