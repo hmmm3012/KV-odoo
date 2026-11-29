@@ -343,6 +343,48 @@ class TestDailyAllowance(AttendancePortalMixin, TransactionCase):
         ])
         self.assertEqual(len(stored), 1)
 
+    def test_save_dedupes_duplicate_employee_lines(self):
+        day = "2026-09-04"
+        shift_start = datetime(2026, 9, 4, 1, 0, 0)
+        self._shift(self.employee, shift_start, 8, self.department)
+        wizard = self.env["hr.attendance.timesheet.wizard"]
+        wizard.with_user(self.captain).save_daily_allowances(
+            self.department.id,
+            day,
+            [
+                {"employee_id": self.employee.id, "allowance_type": "co"},
+                {"employee_id": self.employee.id, "allowance_type": "gate_out"},
+            ],
+            "2026-09-01",
+            "2026-09-30",
+        )
+        stored = self.env["hr.attendance.daily.allowance"].search([
+            ("employee_id", "=", self.employee.id),
+            ("department_id", "=", self.department.id),
+            ("date", "=", day),
+        ])
+        self.assertEqual(len(stored), 1)
+        self.assertEqual(stored.allowance_type, "gate_out")
+
+    def test_save_refresh_grid_matches_work_date_month(self):
+        wizard = self.env["hr.attendance.timesheet.wizard"]
+        day = "2026-10-15"
+        self._shift(
+            self.employee,
+            datetime(2026, 10, 15, 1, 0, 0),
+            8,
+            self.department,
+        )
+        payload = wizard.with_user(self.captain).save_daily_allowances(
+            self.department.id,
+            day,
+            [{"employee_id": self.employee.id, "allowance_type": "co"}],
+            "2026-09-01",
+            "2026-09-30",
+        )
+        self.assertIn("kv-allowance-grid", payload["grid_html"])
+        self.assertIn('data-date="2026-10-15"', payload["grid_html"])
+
     def test_save_refresh_grid_omits_empty_rows(self):
         wizard = self.env["hr.attendance.timesheet.wizard"]
         day = "2026-09-07"

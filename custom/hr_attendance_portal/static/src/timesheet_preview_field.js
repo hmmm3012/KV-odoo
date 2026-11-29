@@ -158,7 +158,37 @@ function replaceAllowanceSummary(root, html) {
     }
 }
 
+function resolveAllowanceWorkDate(getWorkDate, gridEl) {
+    const raw = (typeof getWorkDate === "function" && getWorkDate()) || gridEl?.dataset.date;
+    if (!raw) {
+        return false;
+    }
+    if (typeof raw === "string") {
+        return raw.slice(0, 10);
+    }
+    if (typeof raw === "object" && raw.toISODate) {
+        return raw.toISODate();
+    }
+    return String(raw).slice(0, 10);
+}
+
+function uniqueAllowanceLines(rawLines) {
+    const byEmployee = new Map();
+    for (const line of rawLines) {
+        const employeeId = Number(line.employee_id || 0);
+        if (!employeeId) {
+            continue;
+        }
+        byEmployee.set(employeeId, {
+            employee_id: employeeId,
+            allowance_type: line.allowance_type || false,
+        });
+    }
+    return [...byEmployee.values()];
+}
+
 function enableAllowanceEditor(root, {
+    getWorkDate,
     onSave,
     onSearchEmployees,
     onGetDefaultConfig,
@@ -572,11 +602,13 @@ function enableAllowanceEditor(root, {
         event.preventDefault();
         event.stopPropagation();
         const departmentId = Number(currentGrid.dataset.departmentId || 0);
-        const date = currentGrid.dataset.date;
-        const lines = Array.from(currentGrid.querySelectorAll(".kv-allowance-row")).map((row) => ({
-            employee_id: Number(row.dataset.employeeId),
-            allowance_type: row.querySelector("select")?.value || false,
-        }));
+        const date = resolveAllowanceWorkDate(getWorkDate, currentGrid);
+        const lines = uniqueAllowanceLines(
+            Array.from(currentGrid.querySelectorAll(".kv-allowance-row")).map((row) => ({
+                employee_id: Number(row.dataset.employeeId),
+                allowance_type: row.querySelector("select")?.value || false,
+            }))
+        );
         if (!departmentId || !date) {
             setStatus("Thiếu bãi xe hoặc ngày.", true);
             return;
@@ -814,6 +846,7 @@ export class TimesheetPreviewField extends Component {
                 }
                 cleanups.push(
                     enableAllowanceEditor(root, {
+                        getWorkDate: () => this.props.record.data.allowance_date,
                         onSave: (payload) =>
                             this.orm.call(
                                 "hr.attendance.timesheet.wizard",
