@@ -811,7 +811,7 @@ msgstr "Trạng thái ca"
 #. module: hr_attendance_portal
 #: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance__exception_code
 msgid "Exception"
-msgstr "Ngoại lệ"
+msgstr "Lý do cần xử lý"
 
 #. module: hr_attendance_portal
 #: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance__raw_elapsed_hours
@@ -851,12 +851,12 @@ msgstr "Overtime tính lương"
 #. module: hr_attendance_portal
 #: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance__effective_check_in
 msgid "Effective Check-in"
-msgstr "Giờ vào hiệu lực"
+msgstr "Giờ vào đã chỉnh sửa"
 
 #. module: hr_attendance_portal
 #: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance__effective_check_out
 msgid "Effective Check-out"
-msgstr "Giờ ra hiệu lực"
+msgstr "Giờ ra đã chỉnh sửa"
 
 #. module: hr_attendance_portal
 #: model:ir.model.fields.selection,name:hr_attendance_portal.selection__hr_attendance__session_state__active
@@ -976,7 +976,7 @@ msgstr "Trạng thái ca"
 #. module: hr_attendance_portal
 #: model_terms:ir.ui.view,arch_db:hr_attendance_portal.view_attendance_search_captain
 msgid "Exception"
-msgstr "Ngoại lệ"
+msgstr "Lý do cần xử lý"
 
 #. module: hr_attendance_portal
 #: model:ir.actions.act_window,name:hr_attendance_portal.action_hr_overtime_review
