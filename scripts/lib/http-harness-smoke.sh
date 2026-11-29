@@ -13,6 +13,27 @@ http_harness_curl_auth_args() {
   fi
 }
 
+http_harness_extract_csrf_token() {
+  local body_file="$1"
+  python3 - "$body_file" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+text = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+patterns = (
+    r'<input[^>]*\bname=["\']csrf_token["\'][^>]*\bvalue=["\']([^"\']+)["\']',
+    r'<input[^>]*\bvalue=["\']([^"\']+)["\'][^>]*\bname=["\']csrf_token["\']',
+)
+for pattern in patterns:
+    match = re.search(pattern, text, re.I)
+    if match:
+        print(match.group(1))
+        raise SystemExit(0)
+raise SystemExit(1)
+PY
+}
+
 http_harness_body_is_json() {
   local body_file="$1"
   python3 - "$body_file" <<'PY'
@@ -57,10 +78,30 @@ http_harness_smoke() {
     :
   fi
 
-  local cookie_jar body_login body_menus
+  local cookie_jar body_login body_login_page body_menus
   cookie_jar="$(mktemp /tmp/harness-http-cookie-XXXX)"
   body_login="$(mktemp /tmp/harness-http-login-XXXX)"
+  body_login_page="$(mktemp /tmp/harness-http-login-page-XXXX)"
   body_menus="$(mktemp /tmp/harness-http-menus-XXXX)"
+
+  local get_code
+  get_code=$(curl -sS "${curl_auth[@]}" -c "$cookie_jar" -b "$cookie_jar" -o "$body_login_page" \
+    -w "%{http_code}" --max-time 20 \
+    "$base_url/web/login" || echo "000")
+
+  if [[ "$get_code" != "200" ]]; then
+    HARNESS_HTTP_MSG="FAIL  GET /web/login -> $get_code (expected 200)"
+    rm -f "$cookie_jar" "$body_login" "$body_login_page" "$body_menus"
+    return 1
+  fi
+
+  local csrf_token=""
+  if ! csrf_token="$(http_harness_extract_csrf_token "$body_login_page" 2>/dev/null)"; then
+    HARNESS_HTTP_MSG="FAIL  GET /web/login: could not extract csrf_token"
+    rm -f "$cookie_jar" "$body_login" "$body_login_page" "$body_menus"
+    return 1
+  fi
+  rm -f "$body_login_page"
 
   local login_code
   login_code=$(curl -sS "${curl_auth[@]}" -c "$cookie_jar" -b "$cookie_jar" -o "$body_login" \
@@ -68,6 +109,7 @@ http_harness_smoke() {
     -X POST "$base_url/web/login" \
     --data-urlencode "login=$harness_user" \
     --data-urlencode "password=$harness_pass" \
+    --data-urlencode "csrf_token=$csrf_token" \
     --data-urlencode "redirect=" || echo "000")
 
   if [[ "$login_code" != "200" && "$login_code" != "303" ]]; then
