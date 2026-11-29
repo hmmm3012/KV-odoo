@@ -954,7 +954,6 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
                 html_escape(fields.Date.to_string(self.date_to)),
                 option_payload,
             ),
-            '<p class="kv-timesheet-hint">Một phụ cấp cho mỗi người trong ngày. Để trống nếu không có. Bấm Lưu một lần.</p>',
             '<div class="kv-allowance-toolbar">',
             '<div class="kv-allowance-search-wrap">',
             '<input type="search" class="form-control form-control-sm kv-allowance-search" '
