@@ -28,6 +28,12 @@ class HrKpiHub(models.TransientModel):
     )
     sheet_state = fields.Selection(related="sheet_id.state", readonly=True)
     lock_deadline = fields.Date(related="sheet_id.lock_deadline", readonly=True)
+    lock_deadline_passed = fields.Boolean(compute="_compute_captain_edit_flags")
+    captain_readonly = fields.Boolean(
+        string="Khóa nhập (đội trưởng)",
+        compute="_compute_captain_edit_flags",
+        help="Đội trưởng không sửa khi bảng đã chốt hoặc quá hạn nhập.",
+    )
     day_line_ids = fields.One2many("hr.kpi.hub.day", "hub_id", string="Ngày trong tháng")
     sheet_employee_ids = fields.One2many(
         related="sheet_id.employee_ids",
@@ -38,6 +44,19 @@ class HrKpiHub(models.TransientModel):
     @api.model
     def _department_domain(self):
         return self.env["hr.kpi.monthly.sheet"]._department_domain()
+
+    @api.depends("sheet_id", "sheet_state", "lock_deadline")
+    def _compute_captain_edit_flags(self):
+        Sheet = self.env["hr.kpi.monthly.sheet"]
+        today = fields.Date.context_today(self)
+        is_hr = Sheet._user_is_hr()
+        for hub in self:
+            passed = bool(hub.lock_deadline and today >= hub.lock_deadline)
+            hub.lock_deadline_passed = passed
+            if is_hr:
+                hub.captain_readonly = hub.sheet_state == "locked"
+            else:
+                hub.captain_readonly = hub.sheet_state == "locked" or passed
 
     @api.model
     def default_get(self, fields_list):
