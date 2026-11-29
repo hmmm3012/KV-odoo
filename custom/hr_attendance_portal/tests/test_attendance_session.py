@@ -624,7 +624,7 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         portal = self.env.ref("hr_attendance_portal.view_hr_attendance_form_portal")
         root = etree.fromstring(portal.arch.encode())
         hide_ot_nb = root.xpath(
-            "//xpath[@expr=\"//notebook[field[@name='linked_overtime_ids']]\"]"
+            "//xpath[@expr=\"//notebook[.//field[@name='linked_overtime_ids']]\"]"
         )
         self.assertEqual(len(hide_ot_nb), 1)
         self.assertEqual(hide_ot_nb[0].get("position"), "replace")
