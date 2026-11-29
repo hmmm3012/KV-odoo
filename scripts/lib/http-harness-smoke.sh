@@ -121,7 +121,7 @@ http_harness_smoke() {
   local menus_code
   menus_code=$(curl -sS "${curl_auth[@]}" -c "$cookie_jar" -b "$cookie_jar" -o "$body_menus" \
     -w "%{http_code}" --max-time 20 \
-    "$base_url/web/webclient/load_menus/$(date +%s)" || echo "000")
+    "$base_url/web/webclient/load_menus" || echo "000")
 
   rm -f "$cookie_jar" "$body_login"
 
