@@ -136,10 +136,26 @@ class HrKpiMonthlySheet(models.Model):
         end = start + relativedelta(months=1, days=-1)
         return start, end
 
+    def _department_member_ids(self):
+        """Department members without version_id AccessError for site captains.
+
+        Odoo 19 stores department_id on hr.version (employee _inherits version).
+        Reading member_ids as a captain prefetches employees and hits version_id,
+        which is restricted to hr.group_hr_user.
+        """
+        self.ensure_one()
+        return self.department_id.sudo().member_ids
+
+    @api.model
+    def _employee_belongs_to_department(self, employee_id, department):
+        if not employee_id or not department:
+            return False
+        return employee_id in department.sudo().member_ids.ids
+
     def _ensure_employee_lines(self):
         EmployeeMonth = self.env["hr.kpi.monthly.employee"]
         for sheet in self:
-            employees = sheet.department_id.member_ids
+            employees = sheet._department_member_ids()
             existing = {line.employee_id.id: line for line in sheet.employee_ids}
             for employee in employees:
                 if employee.id not in existing:

@@ -43,7 +43,7 @@ class HrKpiDailyWizard(models.TransientModel):
     @api.onchange("department_id")
     def _onchange_department_id(self):
         if self.department_id and not self.employee_id:
-            members = self.department_id.member_ids
+            members = self.department_id.sudo().member_ids
             if len(members) == 1:
                 self.employee_id = members[0]
 
@@ -74,7 +74,10 @@ class HrKpiDailyWizard(models.TransientModel):
             })
         else:
             line = line[0]
-        if self.employee_id not in self.department_id.member_ids:
+        Sheet = self.env["hr.kpi.monthly.sheet"]
+        if not Sheet._employee_belongs_to_department(
+            self.employee_id.id, self.department_id
+        ):
             raise UserError(self.env._("Nhân viên không thuộc bãi xe đã chọn."))
         return line
 
