@@ -237,6 +237,24 @@ class TestHrAttendanceKpi(TransactionCase):
         visible = Menu._visible_menu_ids()
         self.assertIn(kpi_menu.id, visible)
 
+    def test_captain_hub_syncs_department_members(self):
+        """Site captain opening KPI must not read hr.employee.version_id (Odoo 19)."""
+        Sheet = self.env["hr.kpi.monthly.sheet"].sudo()
+        Sheet.search([
+            ("department_id", "=", self.department.id),
+            ("month_date", "=", self.month),
+        ]).unlink()
+        hub = self.env["hr.kpi.hub"].with_user(self.captain).create({
+            "department_id": self.department.id,
+            "month_date": self.month,
+        })
+        self.assertTrue(hub.sheet_id)
+        hub.sheet_id.with_user(self.captain)._ensure_employee_lines()
+        self.assertEqual(
+            hub.sheet_id.employee_ids.mapped("employee_id"),
+            self.department.sudo().member_ids,
+        )
+
     def test_deduction_for_hits_tiered_below_threshold(self):
         self.assertEqual(self.criterion_uniform._deduction_for_hits(2), 10.0)
         self.assertEqual(self.criterion_late._deduction_for_hits(1), 20.0)

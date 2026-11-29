@@ -96,7 +96,10 @@ class HrKpiDailyEntry(models.TransientModel):
 
     def _get_or_create_monthly_employee(self):
         self.ensure_one()
-        if self.employee_id not in self.sheet_id.department_id.member_ids:
+        Sheet = self.env["hr.kpi.monthly.sheet"]
+        if not Sheet._employee_belongs_to_department(
+            self.employee_id.id, self.sheet_id.department_id
+        ):
             raise UserError(self.env._("Nhân viên không thuộc bãi xe đã chọn."))
         line = self.sheet_id.employee_ids.filtered(
             lambda l: l.employee_id == self.employee_id

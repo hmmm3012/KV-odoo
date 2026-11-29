@@ -84,10 +84,10 @@ class HrKpiDailyLine(models.Model):
             sheet = self.sheet_id or self._sheet_from_context()
         sheet._check_captain_editable()
         sheet._ensure_employee_lines()
-        employee = self.env["hr.employee"].browse(employee_id)
-        if employee not in sheet.department_id.member_ids:
+        Sheet = self.env["hr.kpi.monthly.sheet"]
+        if not Sheet._employee_belongs_to_department(employee_id, sheet.department_id):
             raise UserError(self.env._("Nhân viên không thuộc bãi xe đã chọn."))
-        line = sheet.employee_ids.filtered(lambda l: l.employee_id == employee)
+        line = sheet.employee_ids.filtered(lambda l: l.employee_id.id == employee_id)
         if line:
             return line[0]
         return self.env["hr.kpi.monthly.employee"].create({
@@ -108,18 +108,19 @@ class HrKpiDailyLine(models.Model):
                 sheet = self.env["hr.kpi.monthly.sheet"].browse(vals["sheet_id"])
             if not sheet:
                 raise UserError(self.env._("Thiếu thông tin bảng KPI tháng."))
-            employee = self.env["hr.employee"].browse(vals["employee_id"])
-            if employee not in sheet.department_id.member_ids:
+            employee_id = vals["employee_id"]
+            Sheet = self.env["hr.kpi.monthly.sheet"]
+            if not Sheet._employee_belongs_to_department(employee_id, sheet.department_id):
                 raise UserError(self.env._("Nhân viên không thuộc bãi xe đã chọn."))
             sheet._check_captain_editable()
             sheet._ensure_employee_lines()
-            line = sheet.employee_ids.filtered(lambda l: l.employee_id == employee)
+            line = sheet.employee_ids.filtered(lambda l: l.employee_id.id == employee_id)
             vals["monthly_employee_id"] = (
                 line[0].id
                 if line
                 else self.env["hr.kpi.monthly.employee"].create({
                     "sheet_id": sheet.id,
-                    "employee_id": employee.id,
+                    "employee_id": employee_id,
                 }).id
             )
         if sheet_id:
