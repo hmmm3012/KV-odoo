@@ -153,6 +153,7 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
         self.assertIn("Cơ động Ca Ngày", preview)
         self.assertIn("kv-timesheet-scroll", preview)
         self.assertIn("Tổng giờ", preview)
+        self.assertNotIn('kv-summary" rowspan="2">Ca</th>', preview)
         self.assertNotIn("Tổng giờ công cả bãi", preview)
         self.assertIn("Tổng cả bãi", preview)
         wizard.action_preview()

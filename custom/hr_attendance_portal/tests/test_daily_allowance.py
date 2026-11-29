@@ -82,6 +82,21 @@ class TestDailyAllowance(AttendancePortalMixin, TransactionCase):
             "2026-09-02",
         )
 
+    def test_allowance_given_name_uses_last_two_tokens(self):
+        wizard = self.env["hr.attendance.timesheet.wizard"]
+        self.assertEqual(wizard._allowance_given_name("Nguyễn Văn A"), "Văn A")
+        self.assertEqual(wizard._allowance_given_name("Mai Official"), "Mai Official")
+        self.assertEqual(wizard._allowance_given_name("Solo"), "Solo")
+
+    def test_summary_matrix_and_rollup(self):
+        self._save(self.department, self.employee, "co", user=self.captain)
+        wizard = self._wizard(self.department)
+        summary = str(wizard._render_allowance_summary_html())
+        self.assertIn("kv-allowance-matrix", summary)
+        self.assertIn("Theo nhân viên", summary)
+        self.assertIn("Mai Official", summary)
+        self.assertIn("PC CO: 1 ngày", summary)
+
     def test_workplace_codes_match_short_name_and_full_name(self):
         Allowance = self.env["hr.attendance.daily.allowance"]
         self.assertEqual(Allowance._workplace_codes(self.department), set())
@@ -114,8 +129,9 @@ class TestDailyAllowance(AttendancePortalMixin, TransactionCase):
         self.assertIn("PC CO", html)
 
         summary = self._save(self.department, self.employee, "co", user=self.captain)
+        self.assertIn("kv-allowance-matrix", summary)
         self.assertIn("Mai Official", summary)
-        self.assertIn('class="kv-num">1<', summary)
+        self.assertIn("PC CO: 1 ngày", summary)
         stored = self.env["hr.attendance.daily.allowance"].search([
             ("employee_id", "=", self.employee.id),
             ("department_id", "=", self.department.id),
@@ -156,7 +172,7 @@ class TestDailyAllowance(AttendancePortalMixin, TransactionCase):
             self._save(self.sgp, self.employee, "gate_both", day="2026-09-02")
         summary = self._save(self.sgp, self.employee, "sidewalk", day="2026-09-02")
         self.assertIn("PC vỉa hè", summary)
-        self.assertIn('data-date="2026-09-02"', summary)
+        self.assertIn('title="02/09/2026"', summary)
 
         summary = self._save(self.department, self.idle, "co")
         self.assertIn("An Idle", summary)

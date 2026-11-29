@@ -148,9 +148,18 @@ function replaceAllowanceGrid(root, html) {
     }
 }
 
+function replaceAllowanceSummary(root, html) {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(html, "text/html");
+    const next = doc.querySelector(".kv-allowance-summary");
+    const current = root.querySelector(".kv-allowance-summary");
+    if (next && current) {
+        current.replaceWith(document.importNode(next, true));
+    }
+}
+
 function enableAllowanceEditor(root, {
     onSave,
-    onOpenDay,
     onSearchEmployees,
     onApplyDefaults,
     onGetDefaultConfig,
@@ -482,17 +491,6 @@ function enableAllowanceEditor(root, {
     };
 
     const onClick = async (event) => {
-        const openButton = event.target.closest(".kv-allowance-open-day");
-        if (openButton) {
-            event.preventDefault();
-            event.stopPropagation();
-            const date = openButton.dataset.date;
-            if (date) {
-                await onOpenDay(date);
-            }
-            return;
-        }
-
         const suggestItem = event.target.closest(".kv-allowance-suggest-item");
         if (suggestItem) {
             event.preventDefault();
@@ -575,13 +573,20 @@ function enableAllowanceEditor(root, {
         saveButton.disabled = true;
         setStatus("Đang lưu…");
         try {
-            await onSave({
+            const result = await onSave({
                 departmentId,
                 date,
                 lines,
                 dateFrom: currentGrid.dataset.dateFrom || false,
                 dateTo: currentGrid.dataset.dateTo || false,
             });
+            if (typeof result === "string" && result) {
+                const form = root.closest(".o_form_view");
+                const summaryHost = form?.querySelector(".kv-allowance-summary")?.parentElement;
+                if (summaryHost) {
+                    replaceAllowanceSummary(summaryHost, result);
+                }
+            }
             setStatus("Đã lưu");
         } catch (error) {
             setStatus(error?.data?.message || error?.message || "Không lưu được phụ cấp.", true);
@@ -786,31 +791,9 @@ export class TimesheetPreviewField extends Component {
                     scroller.style.minWidth = "0";
                     cleanups.push(enableDragScroll(scroller));
                 }
-                const summaryEl = root.querySelector(".kv-allowance-summary");
-                if (summaryEl?.dataset.departmentId && summaryEl.dataset.dateFrom && summaryEl.dataset.dateTo) {
-                    let cancelled = false;
-                    this.orm.call(
-                        "hr.attendance.timesheet.wizard",
-                        "render_allowance_summary",
-                        [
-                            Number(summaryEl.dataset.departmentId),
-                            summaryEl.dataset.dateFrom,
-                            summaryEl.dataset.dateTo,
-                        ]
-                    ).then((html) => {
-                        if (cancelled || !root.isConnected || typeof html !== "string" || !html) {
-                            return;
-                        }
-                        const host = root.querySelector(".kv-allowance-summary");
-                        if (!host) {
-                            return;
-                        }
-                        host.insertAdjacentHTML("beforebegin", html);
-                        host.remove();
-                    }).catch(() => {});
-                    cleanups.push(() => {
-                        cancelled = true;
-                    });
+                const matrixScroll = root.querySelector(".kv-allowance-matrix-scroll");
+                if (matrixScroll) {
+                    cleanups.push(enableDragScroll(matrixScroll));
                 }
                 cleanups.push(
                     enableAllowanceEditor(root, {
@@ -856,19 +839,6 @@ export class TimesheetPreviewField extends Component {
                                 "save_allowance_defaults",
                                 [departmentId, lines]
                             ),
-                        onOpenDay: async (date) => {
-                            await this.props.record.update({ allowance_date: date });
-                            const form = root.closest(".o_form_view");
-                            const tab = form?.querySelector(
-                                '.o_notebook .nav-link[name="timesheet"]'
-                            );
-                            tab?.click();
-                            window.setTimeout(() => {
-                                form?.querySelector(".kv-allowance-grid")?.scrollIntoView({
-                                    block: "start",
-                                });
-                            }, 60);
-                        },
                     })
                 );
                 cleanups.push(
