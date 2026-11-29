@@ -1206,6 +1206,24 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         return Markup("".join(parts))
 
     @api.model
+    def _normalize_daily_allowance_lines(self, lines):
+        """Drop blank rows and keep a single payload row per employee (last wins)."""
+        if not isinstance(lines, list):
+            raise UserError(self.env._("Danh sách phụ cấp không hợp lệ."))
+        by_employee = {}
+        for line in lines:
+            if not isinstance(line, dict):
+                raise UserError(self.env._("Danh sách phụ cấp không hợp lệ."))
+            employee_id = int(line.get("employee_id") or 0)
+            if not employee_id:
+                continue
+            by_employee[employee_id] = {
+                "employee_id": employee_id,
+                "allowance_type": line.get("allowance_type") or False,
+            }
+        return list(by_employee.values())
+
+    @api.model
     def save_daily_allowances(self, department_id, work_date, lines, date_from=False, date_to=False):
         """Replace the day's allowances for this lot. Empty type clears the row.
 
@@ -1218,8 +1236,7 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         work_date = fields.Date.to_date(work_date)
         if not work_date:
             raise UserError(self.env._("Chọn ngày cần ghi phụ cấp."))
-        if not isinstance(lines, list):
-            raise UserError(self.env._("Danh sách phụ cấp không hợp lệ."))
+        lines = self._normalize_daily_allowance_lines(lines)
         probe = self.new({
             "department_id": department.id,
             "date_from": work_date,
@@ -1237,23 +1254,17 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             ])
         }
         allowed_ids = set(worked.ids) | set(existing) | eligible
-        seen = set()
         for line in lines:
-            if not isinstance(line, dict):
-                raise UserError(self.env._("Danh sách phụ cấp không hợp lệ."))
-            employee_id = int(line.get("employee_id") or 0)
-            if not employee_id or employee_id in seen:
-                raise UserError(self.env._("Mỗi nhân viên chỉ một phụ cấp."))
-            seen.add(employee_id)
+            employee_id = line["employee_id"]
             if employee_id not in allowed_ids:
                 raise UserError(self.env._("Chọn nhân viên thuộc bãi này."))
-            allowance_type = line.get("allowance_type") or False
+            allowance_type = line["allowance_type"]
             current = existing.get(employee_id)
             if not allowance_type:
                 if current:
                     current.unlink()
                 continue
-            if employee_id not in eligible:
+            if not current and employee_id not in eligible:
                 raise UserError(self.env._("Chọn nhân viên thuộc bãi này."))
             self.env["hr.attendance.daily.allowance"]._check_type_for_department(
                 allowance_type, department
@@ -1272,11 +1283,12 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             return True
         period_from = fields.Date.to_date(date_from)
         period_to = fields.Date.to_date(date_to)
+        month_start = work_date.replace(day=1)
         grid_probe = self.new({
             "department_id": department.id,
             "date_from": period_from,
             "date_to": period_to,
-            "allowance_month": period_from.replace(day=1),
+            "allowance_month": month_start,
             "allowance_date": work_date,
         })
         return {
