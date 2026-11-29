@@ -145,9 +145,9 @@ class HrAttendanceDailyAllowanceDefault(models.Model):
         index=True,
     )
 
-    _department_type_uniq = models.Constraint(
-        "unique(department_id, allowance_type)",
-        "Each allowance type can only have one default employee per parking lot.",
+    _department_type_employee_uniq = models.Constraint(
+        "unique(department_id, allowance_type, employee_id)",
+        "Each employee can only be a default once per allowance type at a parking lot.",
     )
 
     @api.constrains("allowance_type", "department_id")

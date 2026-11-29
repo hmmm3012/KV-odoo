@@ -219,3 +219,71 @@ class TestDailyAllowance(AttendancePortalMixin, TransactionCase):
             ("date", "=", day),
         ])
         self.assertEqual(stored.allowance_type, "gate_in")
+
+    def test_multiple_defaults_per_type(self):
+        wizard = self.env["hr.attendance.timesheet.wizard"]
+        extra = self.env["hr.employee"].create({
+            "name": "Hai Backup",
+            "emp_code": "KV-PC-BAK",
+            "pin": "2468",
+            "company_id": self.company.id,
+            "department_id": self.department.id,
+        })
+        wizard.save_allowance_defaults(self.department.id, [
+            {"allowance_type": "co", "employee_id": self.employee.id},
+            {"allowance_type": "co", "employee_id": extra.id},
+            {"allowance_type": "gate_out", "employee_id": self.idle.id},
+        ])
+        config = wizard.get_allowance_default_config(self.department.id)
+        co = next(line for line in config if line["allowance_type"] == "co")
+        self.assertEqual(len(co["employees"]), 2)
+        self.assertEqual(
+            set(emp["employee_id"] for emp in co["employees"]),
+            {self.employee.id, extra.id},
+        )
+        day = "2026-09-03"
+        grid = self._wizard(self.department, day)
+        grid._render_allowance_grid_html()
+        stored = self.env["hr.attendance.daily.allowance"].search([
+            ("department_id", "=", self.department.id),
+            ("date", "=", day),
+        ])
+        self.assertEqual(len(stored), 3)
+
+    def test_partial_day_still_applies_remaining_defaults(self):
+        wizard = self.env["hr.attendance.timesheet.wizard"]
+        day = "2026-09-05"
+        wizard.save_allowance_defaults(self.department.id, [
+            {"allowance_type": "co", "employee_id": self.employee.id},
+            {"allowance_type": "gate_out", "employee_id": self.idle.id},
+        ])
+        self.env["hr.attendance.daily.allowance"].create({
+            "employee_id": self.employee.id,
+            "department_id": self.department.id,
+            "date": day,
+            "allowance_type": "co",
+        })
+        grid = self._wizard(self.department, day)
+        grid._render_allowance_grid_html()
+        stored = self.env["hr.attendance.daily.allowance"].search([
+            ("department_id", "=", self.department.id),
+            ("date", "=", day),
+        ])
+        self.assertEqual(len(stored), 2)
+        idle_row = stored.filtered(lambda row: row.employee_id == self.idle)
+        self.assertEqual(idle_row.allowance_type, "gate_out")
+
+    def test_search_finds_support_punch_at_lot(self):
+        support = self.env["hr.employee"].create({
+            "name": "Visitor Punch",
+            "emp_code": "KV-VIS",
+            "pin": "8642",
+            "company_id": self.company.id,
+            "department_id": self.other.id,
+        })
+        day = datetime(2026, 9, 1, 1, 0, 0)
+        self._shift(support, day, 8, self.department)
+        wizard = self.env["hr.attendance.timesheet.wizard"]
+        hits = wizard.search_allowance_employees(self.department.id, "Visitor")
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["id"], support.id)
