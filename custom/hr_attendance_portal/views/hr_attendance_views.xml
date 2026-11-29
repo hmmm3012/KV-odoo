@@ -121,12 +121,12 @@
                 <field name="raw_elapsed_hours" widget="float_time"/>
                 <field name="standard_hours" widget="float_time"/>
                 <field name="recognized_regular_hours" widget="float_time"/>
+                <field name="overtime_candidate_hours" widget="float_time"/>
+                <field name="overtime_state" widget="badge"/>
                 <field name="payroll_regular_hours" widget="float_time"/>
+                <field name="payroll_overtime_hours" widget="float_time"/>
                 <field name="effective_check_in"/>
                 <field name="effective_check_out"/>
-                <field name="overtime_candidate_hours" invisible="1"/>
-                <field name="overtime_state" invisible="1"/>
-                <field name="payroll_overtime_hours" invisible="1"/>
                 <field name="resource_calendar_id" invisible="1"/>
             </xpath>
         </field>
