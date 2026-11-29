@@ -242,6 +242,8 @@ class HrKpiHubDay(models.TransientModel):
         required=True,
         ondelete="cascade",
     )
+    sheet_state = fields.Selection(related="hub_id.sheet_state", readonly=True)
+    captain_readonly = fields.Boolean(related="hub_id.captain_readonly", readonly=True)
     date = fields.Date(required=True)
     fail_count = fields.Integer(string="Số lỗi", readonly=True)
     weekday = fields.Char(compute="_compute_weekday")
