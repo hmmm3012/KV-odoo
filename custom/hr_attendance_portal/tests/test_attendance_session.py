@@ -2,6 +2,8 @@
 
 from datetime import timedelta
 
+from lxml import etree
+
 from odoo import fields
 from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import TransactionCase, new_test_user, tagged
@@ -601,6 +603,21 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
             2,
             "header + phone sheet only; captain inherit must not duplicate portal buttons",
         )
+
+    def test_portal_shift_detail_shows_proposed_overtime_readouts(self):
+        """Captain shift detail must show portal OT summary; only core Odoo extra-hours UI stays hidden."""
+        portal = self.env.ref("hr_attendance_portal.view_hr_attendance_form_portal")
+        root = etree.fromstring(portal.arch.encode())
+        candidate = root.xpath("//field[@name='overtime_candidate_hours']")
+        self.assertEqual(len(candidate), 1)
+        self.assertNotEqual(candidate[0].get("invisible"), "1")
+        self.assertEqual(candidate[0].get("widget"), "float_time")
+        ot_state = root.xpath("//field[@name='overtime_state']")
+        self.assertEqual(len(ot_state), 1)
+        self.assertNotEqual(ot_state[0].get("invisible"), "1")
+        payroll_ot = root.xpath("//field[@name='payroll_overtime_hours']")
+        self.assertEqual(len(payroll_ot), 1)
+        self.assertNotEqual(payroll_ot[0].get("invisible"), "1")
 
     def test_adjust_work_hours_wizard_punch_recomputes_total(self):
         attendance = self._session(11)
