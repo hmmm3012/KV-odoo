@@ -3,6 +3,7 @@
 import json
 import re
 import unicodedata
+from calendar import monthrange
 from collections import defaultdict
 from datetime import timedelta
 from io import BytesIO
@@ -33,6 +34,10 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
     )
     date_from = fields.Date(string="Date From", required=True)
     date_to = fields.Date(string="Date To", required=True)
+    allowance_month = fields.Date(
+        string="Tháng",
+        help="Tháng dùng cho tab Phụ cấp (lưu ngày đầu tháng).",
+    )
     preview_html = fields.Html(
         string="Timesheet Preview",
         sanitize=False,
@@ -61,11 +66,16 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         today = fields.Date.context_today(self)
         values.setdefault("date_from", today.replace(day=1))
         values.setdefault("date_to", today)
+        if "allowance_month" in fields_list and not values.get("allowance_month"):
+            values["allowance_month"] = today.replace(day=1)
+        elif values.get("allowance_month"):
+            values["allowance_month"] = self._normalize_allowance_month(
+                values["allowance_month"]
+            )
+        period_from, period_to = self._allowance_bounds_from_values(values)
         if "allowance_date" in fields_list:
             values["allowance_date"] = self._coerce_allowance_date(
-                values.get("date_from"),
-                values.get("date_to"),
-                values.get("allowance_date"),
+                period_from, period_to, values.get("allowance_date")
             )
         if "department_id" in fields_list and not values.get("department_id"):
             department_ids = self.env.user._hr_site_captain_department_ids()
@@ -79,9 +89,39 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
                 values["preview_html"] = wizard._render_preview_html()
             except (AccessError, UserError):
                 values["preview_html"] = False
-            values["allowance_grid_html"] = wizard._safe_allowance_html(wizard._render_allowance_grid_html)
-            values["allowance_summary_html"] = wizard._safe_allowance_html(wizard._render_allowance_summary_html)
+        if values.get("department_id") and period_from and period_to:
+            wizard = self.new(values)
+            values["allowance_grid_html"] = wizard._safe_allowance_html(
+                wizard._render_allowance_grid_html
+            )
+            values["allowance_summary_html"] = wizard._safe_allowance_html(
+                wizard._render_allowance_summary_html
+            )
         return values
+
+    @api.model
+    def _normalize_allowance_month(self, value):
+        month = fields.Date.to_date(value) if value else False
+        if not month:
+            return False
+        return month.replace(day=1)
+
+    @api.model
+    def _allowance_bounds_from_values(self, values):
+        month = self._normalize_allowance_month(values.get("allowance_month"))
+        if not month:
+            return False, False
+        last_day = monthrange(month.year, month.month)[1]
+        return month, month.replace(day=last_day)
+
+    def _allowance_period(self):
+        """Calendar month bounds for the Phụ cấp tab."""
+        self.ensure_one()
+        month = self._normalize_allowance_month(self.allowance_month)
+        if not month:
+            raise UserError(self.env._("Chọn tháng phụ cấp."))
+        last_day = monthrange(month.year, month.month)[1]
+        return month, month.replace(day=last_day)
 
     @api.model
     def _coerce_allowance_date(self, date_from, date_to, current=None):
@@ -98,13 +138,23 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             return today
         return date_to
 
+    @api.onchange("department_id", "allowance_month")
+    def _onchange_allowance_period(self):
+        if self.allowance_month:
+            self.allowance_month = self._normalize_allowance_month(self.allowance_month)
+        period_from, period_to = False, False
+        try:
+            period_from, period_to = self._allowance_period()
+        except UserError:
+            pass
+        self.allowance_date = self._coerce_allowance_date(
+            period_from, period_to, self.allowance_date
+        )
+        self._assign_allowance_html()
+
     @api.onchange("department_id", "date_from", "date_to")
     def _onchange_timesheet_filters(self):
-        self.allowance_date = self._coerce_allowance_date(
-            self.date_from, self.date_to, self.allowance_date
-        )
         self.preview_html = False
-        self._assign_allowance_html()
         if not (self.department_id and self.date_from and self.date_to):
             return
         if self.date_from > self.date_to:
@@ -125,8 +175,9 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
 
     def action_preview(self):
         self.ensure_one()
+        period_from, period_to = self._allowance_period()
         self.allowance_date = self._coerce_allowance_date(
-            self.date_from, self.date_to, self.allowance_date
+            period_from, period_to, self.allowance_date
         )
         self.preview_html = self._render_preview_html()
         self._assign_allowance_html()
@@ -164,6 +215,14 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             raise UserError(self.env._("The start date must be on or before the end date."))
         if (self.date_to - self.date_from).days + 1 > MAX_EXPORT_DAYS:
             raise UserError(self.env._("Export at most %s days at a time.", MAX_EXPORT_DAYS))
+        department = self.sudo().department_id
+        if not department:
+            raise UserError(self.env._("Choose the parking lot to export."))
+        department.with_user(self.env.user).check_access("read")
+
+    def _check_allowance(self):
+        self.ensure_one()
+        self._allowance_period()
         department = self.sudo().department_id
         if not department:
             raise UserError(self.env._("Choose the parking lot to export."))
@@ -886,10 +945,13 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         if not work_date:
             raise UserError(self.env._("Chọn ngày cần ghi phụ cấp."))
         self._apply_allowance_defaults(department, work_date, only_empty=bool(only_empty))
+        period_from = fields.Date.to_date(date_from) if date_from else work_date
+        period_to = fields.Date.to_date(date_to) if date_to else work_date
         probe = self.new({
             "department_id": department.id,
-            "date_from": fields.Date.to_date(date_from) if date_from else work_date,
-            "date_to": fields.Date.to_date(date_to) if date_to else work_date,
+            "date_from": period_from,
+            "date_to": period_to,
+            "allowance_month": period_from.replace(day=1),
             "allowance_date": work_date,
         })
         return str(probe._render_allowance_grid_html())
@@ -921,7 +983,7 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             '<td class="kv-allowance-name">%s' % html_escape(name),
         ]
         if stale:
-            parts.append(' <span class="kv-allowance-stale">Không còn giờ</span>')
+            parts.append(' <span class="kv-allowance-stale">không có ca làm việc</span>')
         parts.append("</td><td>")
         parts.append(self._allowance_select_html(name, allowed, current_type, Allowance))
         parts.append("</td></tr>")
@@ -930,11 +992,12 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
     def _render_allowance_grid_html(self):
         self.ensure_one()
         self._ensure_allowance_department(self.department_id)
-        self._check_export()
+        self._check_allowance()
+        period_from, period_to = self._allowance_period()
         day = self.allowance_date
-        if not day or day < self.date_from or day > self.date_to:
+        if not day or day < period_from or day > period_to:
             return Markup(
-                '<div class="alert alert-info mb-0">Chọn một ngày trong khoảng đang lọc.</div>'
+                '<div class="alert alert-info mb-0">Chọn một ngày trong tháng đang lọc.</div>'
             )
         Allowance = self._allowance_model()
         worked = self._employees_with_hours_on(day)
@@ -958,8 +1021,8 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             % (
                 int(self.department_id.id),
                 html_escape(fields.Date.to_string(day)),
-                html_escape(fields.Date.to_string(self.date_from)),
-                html_escape(fields.Date.to_string(self.date_to)),
+                html_escape(fields.Date.to_string(period_from)),
+                html_escape(fields.Date.to_string(period_to)),
                 option_payload,
             ),
             '<div class="kv-allowance-toolbar">',
@@ -1003,12 +1066,13 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
     def _render_allowance_summary_html(self):
         self.ensure_one()
         self._ensure_allowance_department(self.department_id)
-        self._check_export()
+        self._check_allowance()
+        period_from, period_to = self._allowance_period()
         Allowance = self._allowance_model()
         records = Allowance.search([
             ("department_id", "=", self.department_id.id),
-            ("date", ">=", self.date_from),
-            ("date", "<=", self.date_to),
+            ("date", ">=", period_from),
+            ("date", "<=", period_to),
         ], order="date, employee_id")
         allowed = list(Allowance._allowed_type_keys(self.department_id))
         labels = dict(Allowance._fields["allowance_type"].selection)
@@ -1020,8 +1084,8 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         type_keys = allowed + extra_types
 
         dates = []
-        day = self.date_from
-        while day <= self.date_to:
+        day = period_from
+        while day <= period_to:
             dates.append(day)
             day += timedelta(days=1)
 
@@ -1039,20 +1103,22 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             '<div class="kv-allowance-summary" data-department-id="%s" data-date-from="%s" data-date-to="%s">'
             % (
                 int(self.department_id.id),
-                html_escape(fields.Date.to_string(self.date_from)),
-                html_escape(fields.Date.to_string(self.date_to)),
+                html_escape(fields.Date.to_string(period_from)),
+                html_escape(fields.Date.to_string(period_to)),
             ),
-            '<p class="kv-timesheet-hint">Ma trận theo loại phụ cấp và ngày trong khoảng đã lọc. Sửa phụ cấp từng ngày ở phía trên.</p>',
-            '<h3 class="kv-allowance-detail-title">Ma trận tháng</h3>',
             '<div class="kv-allowance-matrix-scroll" tabindex="0">',
             '<table class="kv-allowance-matrix">',
             "<thead><tr>",
             '<th class="kv-allowance-matrix-type kv-sticky-col">Loại</th>',
         ]
         for work_date in dates:
+            weekend_class = (
+                " kv-allowance-matrix-weekend" if work_date.weekday() >= 5 else ""
+            )
             parts.append(
-                '<th class="kv-allowance-matrix-day" title="%s">%s</th>'
+                '<th class="kv-allowance-matrix-day%s" title="%s">%s</th>'
                 % (
+                    weekend_class,
                     html_escape(work_date.strftime("%d/%m/%Y")),
                     html_escape(str(work_date.day)),
                 )
@@ -1064,35 +1130,53 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
                 % (len(dates) + 1)
             )
         else:
-            for type_key in type_keys:
+            for row_index, type_key in enumerate(type_keys):
                 label = labels.get(type_key, type_key)
-                parts.append("<tr>")
+                row_class = (
+                    "kv-allowance-matrix-row-even"
+                    if row_index % 2
+                    else "kv-allowance-matrix-row-odd"
+                )
+                parts.append('<tr class="%s">' % row_class)
                 parts.append(
                     '<td class="kv-allowance-matrix-type kv-sticky-col">%s</td>'
                     % html_escape(label)
                 )
                 for work_date in dates:
+                    weekend_class = (
+                        " kv-allowance-matrix-weekend"
+                        if work_date.weekday() >= 5
+                        else ""
+                    )
                     names = sorted(
                         matrix[type_key].get(work_date, []),
                         key=lambda item: item.casefold(),
                     )
                     cell = ", ".join(names)
                     parts.append(
-                        '<td class="kv-allowance-matrix-cell">%s</td>'
-                        % html_escape(cell)
+                        '<td class="kv-allowance-matrix-cell%s">%s</td>'
+                        % (weekend_class, html_escape(cell))
                     )
                 parts.append("</tr>")
         parts.extend(["</tbody></table></div>"])
 
         parts.append('<h3 class="kv-allowance-rollup-title">Theo nhân viên</h3>')
         if not rollup:
-            parts.append('<p class="kv-allowance-empty">Chưa ghi phụ cấp trong khoảng này.</p>')
+            parts.append('<p class="kv-allowance-empty">Chưa ghi phụ cấp trong tháng này.</p>')
         else:
-            parts.append('<ul class="kv-allowance-rollup">')
-            for employee_id in sorted(
+            parts.append('<div class="kv-allowance-rollup-scroll">')
+            parts.append('<table class="kv-allowance-rollup-table">')
+            parts.append(
+                "<thead><tr>"
+                '<th class="kv-allowance-rollup-col-name">Nhân viên</th>'
+                '<th class="kv-allowance-rollup-col-detail">Tổng hợp</th>'
+                "</tr></thead><tbody>"
+            )
+            rollup_rows = sorted(
                 rollup.keys(),
                 key=lambda eid: (rollup_names.get(eid, "").casefold(), eid),
-            ):
+            )
+            for row_index, employee_id in enumerate(rollup_rows):
                 segments = []
                 for type_key in type_keys:
                     count = rollup[employee_id].get(type_key, 0)
@@ -1110,12 +1194,22 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
                         "%s: %s ngày"
                         % (labels.get(type_key, type_key), count)
                     )
-                line = "%s : %s" % (
-                    html_escape(rollup_names.get(employee_id, "")),
-                    html_escape(", ".join(segments)),
+                row_class = (
+                    "kv-allowance-rollup-row-even"
+                    if row_index % 2
+                    else "kv-allowance-rollup-row-odd"
                 )
-                parts.append("<li>%s</li>" % line)
-            parts.append("</ul>")
+                parts.append('<tr class="%s">' % row_class)
+                parts.append(
+                    '<td class="kv-allowance-rollup-name">%s</td>'
+                    % html_escape(rollup_names.get(employee_id, ""))
+                )
+                parts.append(
+                    '<td class="kv-allowance-rollup-detail">%s</td>'
+                    % html_escape(", ".join(segments))
+                )
+                parts.append("</tr>")
+            parts.append("</tbody></table></div>")
         parts.append("</div>")
         return Markup("".join(parts))
 
@@ -1192,11 +1286,14 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         department = self._ensure_allowance_department(
             self.env["hr.department"].browse(int(department_id))
         )
+        period_from = fields.Date.to_date(date_from)
+        period_to = fields.Date.to_date(date_to)
         summary = self.new({
             "department_id": department.id,
-            "date_from": fields.Date.to_date(date_from),
-            "date_to": fields.Date.to_date(date_to),
-            "allowance_date": fields.Date.to_date(date_from),
+            "date_from": period_from,
+            "date_to": period_to,
+            "allowance_month": period_from.replace(day=1) if period_from else False,
+            "allowance_date": period_from,
         })
         return str(summary._render_allowance_summary_html())
 

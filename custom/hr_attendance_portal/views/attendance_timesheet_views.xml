@@ -26,6 +26,12 @@
                             <field name="preview_html" widget="kv_timesheet_preview" nolabel="1"/>
                         </page>
                         <page string="Phụ cấp" name="allowance">
+                            <group>
+                                <group>
+                                    <field name="allowance_month"
+                                           options="{'min_precision': 'months', 'max_precision': 'months'}"/>
+                                </group>
+                            </group>
                             <separator string="Phụ cấp trong ngày"/>
                             <group>
                                 <group>
@@ -34,7 +40,7 @@
                                 <group/>
                             </group>
                             <field name="allowance_grid_html" widget="kv_timesheet_preview" nolabel="1"/>
-                            <separator string="Tổng hợp trong khoảng"/>
+                            <separator string="Tổng hợp phụ cấp trong tháng"/>
                             <field name="allowance_summary_html" widget="kv_timesheet_preview" nolabel="1"/>
                         </page>
                     </notebook>
