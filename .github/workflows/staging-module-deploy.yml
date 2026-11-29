@@ -1,0 +1,47 @@
+# Manual deploy: pull 19.0-upgrade on debian, upgrade one module on odoo_19_test, staging-verify.
+name: staging-module-deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      module:
+        description: Odoo module technical name
+        required: true
+        default: hr_attendance_portal
+      purge_assets:
+        description: Delete /web/assets attachments and restart odoo after upgrade
+        type: boolean
+        default: true
+
+jobs:
+  deploy:
+    name: Deploy module on kv-odoo-19-test
+    runs-on: [self-hosted, linux, kv-odoo19]
+    steps:
+      - name: Pull, upgrade, verify
+        env:
+          MODULE: ${{ inputs.module }}
+          PURGE_ASSETS: ${{ inputs.purge_assets }}
+        run: |
+          set -euo pipefail
+          REPO=/home/debian1/kv-odoo-19-upgrade/kv-custom-repo
+          UPGRADE_DIR=/home/debian1/kv-odoo-19-upgrade
+          COMPOSE_PROJECT=kv-odoo-19-test
+          cd "$REPO"
+          git fetch origin
+          git checkout 19.0-upgrade
+          git pull --ff-only origin 19.0-upgrade
+          HEAD_SHA="$(git rev-parse HEAD)"
+          echo "deploy_head_sha=$HEAD_SHA"
+          docker compose --project-directory "$UPGRADE_DIR" -p "$COMPOSE_PROJECT" exec -T odoo \
+            python3 /opt/odoo/odoo-bin -c /etc/odoo/odoo.conf -d odoo_19_test \
+            -u "$MODULE" --no-http --stop-after-init
+          if [[ "$PURGE_ASSETS" == "true" ]]; then
+            docker compose --project-directory "$UPGRADE_DIR" -p "$COMPOSE_PROJECT" exec -T db \
+              psql -U odoo -d odoo_19_test -c "DELETE FROM ir_attachment WHERE url LIKE '/web/assets/%';"
+            docker compose --project-directory "$UPGRADE_DIR" -p "$COMPOSE_PROJECT" restart odoo
+          fi
+          set -a && source ~/.config/kv-odoo-harness.env && set +a
+          cd "$REPO"
+          ./scripts/staging-verify.sh -d odoo_19_test
+          echo "staging_verify=PASS"
