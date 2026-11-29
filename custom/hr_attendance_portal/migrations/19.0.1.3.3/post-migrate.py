@@ -12,8 +12,13 @@ OLD_DEFAULT_UNIQ_NAMES = (
 )
 
 
+TABLE = "hr_attendance_daily_allowance_default"
+
+
 def migrate(cr, version):
     """Allow several default employees per allowance type at one lot."""
     for name in OLD_DEFAULT_UNIQ_NAMES:
-        sql.drop_constraint(cr, "hr_attendance_daily_allowance_default", name)
-        _logger.info("Dropped obsolete default allowance constraint %s if present", name)
+        if not sql.constraint_definition(cr, TABLE, name):
+            continue
+        sql.drop_constraint(cr, TABLE, name)
+        _logger.info("Dropped obsolete default allowance constraint %s", name)
