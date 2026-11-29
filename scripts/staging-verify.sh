@@ -63,8 +63,8 @@ hdr() { printf '\n==> %s\n' "$*"; }
 hdr "Menu smoke in odoo shell (read-only, db=$DB)"
 set +e
 docker compose --project-directory "$UPGRADE_DIR" -p "$COMPOSE_PROJECT" \
-  exec -T odoo python3 /opt/odoo/odoo-bin -c /etc/odoo/odoo.conf \
-    -d "$DB" shell --no-http <<'PY'
+  exec -T odoo python3 /opt/odoo/odoo-bin shell -c /etc/odoo/odoo.conf \
+    -d "$DB" --no-http <<'PY'
 def check_user(user):
     menu = env["ir.ui.menu"].with_user(user)
     visible = menu._visible_menu_ids(debug=False)
