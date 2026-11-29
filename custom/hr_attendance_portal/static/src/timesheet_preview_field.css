@@ -368,6 +368,92 @@
     font-weight: 500;
 }
 
+.kv-allowance-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.5rem 0.75rem;
+    margin: 0.5rem 0 0.75rem;
+}
+
+.kv-allowance-search-wrap {
+    position: relative;
+    flex: 1 1 12rem;
+    max-width: 20rem;
+}
+
+.kv-allowance-suggest {
+    position: absolute;
+    z-index: 20;
+    top: 100%;
+    left: 0;
+    right: 0;
+    margin-top: 0.15rem;
+    max-height: 12rem;
+    overflow: auto;
+    border: 1px solid #d0d5dd;
+    border-radius: 0.375rem;
+    background: #fff;
+    box-shadow: 0 4px 12px rgba(16, 24, 40, 0.12);
+}
+
+.kv-allowance-suggest-item {
+    display: block;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    text-align: left;
+    padding: 0.35rem 0.5rem;
+    font-size: 0.8125rem;
+}
+
+.kv-allowance-suggest-item:hover {
+    background: #f2f4f7;
+}
+
+.kv-allowance-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1050;
+    background: rgba(16, 24, 40, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+}
+
+.kv-allowance-modal {
+    width: min(26rem, 100%);
+    max-height: 80vh;
+    overflow: auto;
+    border-radius: 0.5rem;
+    background: #fff;
+    padding: 1rem;
+    box-shadow: 0 8px 24px rgba(16, 24, 40, 0.18);
+}
+
+.kv-allowance-modal h3 {
+    margin: 0 0 0.75rem;
+    font-size: 1rem;
+}
+
+.kv-allowance-default-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 0.75rem;
+}
+
+.kv-allowance-default-table td {
+    padding: 0.35rem 0.25rem;
+    vertical-align: middle;
+}
+
+.kv-allowance-modal-actions {
+    display: flex;
+    gap: 0.5rem;
+    justify-content: flex-end;
+}
+
 .kv-allowance-actions {
     display: flex;
     align-items: center;
