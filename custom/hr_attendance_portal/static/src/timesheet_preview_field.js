@@ -161,7 +161,6 @@ function replaceAllowanceSummary(root, html) {
 function enableAllowanceEditor(root, {
     onSave,
     onSearchEmployees,
-    onApplyDefaults,
     onGetDefaultConfig,
     onSaveDefaultConfig,
 }) {
@@ -509,30 +508,43 @@ function enableAllowanceEditor(root, {
         const applyButton = event.target.closest(".kv-allowance-apply-defaults");
         if (applyButton) {
             event.preventDefault();
-            if (saving || !onApplyDefaults) {
+            if (saving || !onGetDefaultConfig) {
                 return;
             }
             const currentGrid = grid();
             const departmentId = Number(currentGrid?.dataset.departmentId || 0);
-            const date = currentGrid?.dataset.date;
-            if (!departmentId || !date) {
-                setStatus("Thiếu bãi xe hoặc ngày.", true);
+            if (!departmentId) {
+                setStatus("Thiếu bãi xe.", true);
                 return;
             }
             saving = true;
             applyButton.disabled = true;
             setStatus("Đang áp dụng mặc định…");
             try {
-                const html = await onApplyDefaults({
-                    departmentId,
-                    date,
-                    dateFrom: currentGrid.dataset.dateFrom || false,
-                    dateTo: currentGrid.dataset.dateTo || false,
-                });
-                if (typeof html === "string" && html) {
-                    replaceAllowanceGrid(root, html);
+                const lines = await onGetDefaultConfig(departmentId);
+                for (const line of lines) {
+                    for (const employee of line.employees || []) {
+                        const employeeId = Number(employee.employee_id || 0);
+                        if (!employeeId) {
+                            continue;
+                        }
+                        const activeGrid = grid();
+                        let row = activeGrid?.querySelector(
+                            `.kv-allowance-row[data-employee-id="${employeeId}"]`
+                        );
+                        if (!row) {
+                            row = ensureRow({
+                                id: employeeId,
+                                name: employee.employee_name || "",
+                            });
+                        }
+                        const select = row?.querySelector("select");
+                        if (select && !select.value) {
+                            select.value = line.allowance_type;
+                        }
+                    }
                 }
-                setStatus("Đã áp dụng mặc định");
+                setStatus("Đã áp dụng mặc định (chưa lưu)");
             } catch (error) {
                 setStatus(
                     error?.data?.message || error?.message || "Không áp dụng được mặc định.",
@@ -580,12 +592,17 @@ function enableAllowanceEditor(root, {
                 dateFrom: currentGrid.dataset.dateFrom || false,
                 dateTo: currentGrid.dataset.dateTo || false,
             });
-            if (typeof result === "string" && result) {
-                const form = root.closest(".o_form_view");
-                const summaryHost = form?.querySelector(".kv-allowance-summary")?.parentElement;
-                if (summaryHost) {
-                    replaceAllowanceSummary(summaryHost, result);
+            const form = root.closest(".o_form_view");
+            const summaryHost = form?.querySelector(".kv-allowance-summary")?.parentElement;
+            if (result && typeof result === "object") {
+                if (result.grid_html) {
+                    replaceAllowanceGrid(root, result.grid_html);
                 }
+                if (result.summary_html && summaryHost) {
+                    replaceAllowanceSummary(summaryHost, result.summary_html);
+                }
+            } else if (typeof result === "string" && result && summaryHost) {
+                replaceAllowanceSummary(summaryHost, result);
             }
             setStatus("Đã lưu");
         } catch (error) {
@@ -814,18 +831,6 @@ export class TimesheetPreviewField extends Component {
                                 "hr.attendance.timesheet.wizard",
                                 "search_allowance_employees",
                                 [departmentId, term]
-                            ),
-                        onApplyDefaults: (payload) =>
-                            this.orm.call(
-                                "hr.attendance.timesheet.wizard",
-                                "apply_daily_allowance_defaults",
-                                [
-                                    payload.departmentId,
-                                    payload.date,
-                                    payload.dateFrom,
-                                    payload.dateTo,
-                                    true,
-                                ]
                             ),
                         onGetDefaultConfig: (departmentId) =>
                             this.orm.call(

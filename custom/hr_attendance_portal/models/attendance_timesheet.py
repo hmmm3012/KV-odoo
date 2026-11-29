@@ -900,51 +900,16 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         return True
 
     @api.model
-    def _apply_allowance_defaults(self, department, work_date, only_empty=True):
-        department = department.sudo()
-        Default = self._allowance_default_model().sudo()
-        Allowance = self._allowance_model().sudo()
-        defaults = Default.search([("department_id", "=", department.id)])
-        if not defaults:
-            return 0
-        eligible = set(self._allowance_eligible_employees(department).ids)
-        touched = 0
-        for row in defaults:
-            if row.employee_id.id not in eligible:
-                continue
-            Allowance._check_type_for_department(row.allowance_type, department)
-            current = Allowance.search([
-                ("department_id", "=", department.id),
-                ("date", "=", work_date),
-                ("employee_id", "=", row.employee_id.id),
-            ], limit=1)
-            if current:
-                if only_empty:
-                    continue
-                if current.allowance_type != row.allowance_type:
-                    current.allowance_type = row.allowance_type
-                    touched += 1
-            else:
-                Allowance.create({
-                    "employee_id": row.employee_id.id,
-                    "department_id": department.id,
-                    "date": work_date,
-                    "allowance_type": row.allowance_type,
-                })
-                touched += 1
-        return touched
-
-    @api.model
     def apply_daily_allowance_defaults(
         self, department_id, work_date, date_from=False, date_to=False, only_empty=True
     ):
+        """Preview site defaults on the day grid without persisting to the database."""
         department = self._ensure_allowance_department(
             self.env["hr.department"].browse(int(department_id))
         )
         work_date = fields.Date.to_date(work_date)
         if not work_date:
             raise UserError(self.env._("Chọn ngày cần ghi phụ cấp."))
-        self._apply_allowance_defaults(department, work_date, only_empty=bool(only_empty))
         period_from = fields.Date.to_date(date_from) if date_from else work_date
         period_to = fields.Date.to_date(date_to) if date_to else work_date
         probe = self.new({
@@ -954,7 +919,11 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             "allowance_month": period_from.replace(day=1),
             "allowance_date": work_date,
         })
-        return str(probe._render_allowance_grid_html())
+        return str(
+            probe._render_allowance_grid_html(
+                merge_defaults=True, only_empty=bool(only_empty)
+            )
+        )
 
     def _allowance_select_html(self, name, allowed, current_type, Allowance):
         parts = [
@@ -989,7 +958,27 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         parts.append("</td></tr>")
         return "".join(parts)
 
-    def _render_allowance_grid_html(self):
+    def _merge_default_allowance_types(self, department, day, by_employee, only_empty=True):
+        """Return per-employee allowance types from site defaults (in-memory only)."""
+        merged = {
+            employee_id: record.allowance_type
+            for employee_id, record in by_employee.items()
+        }
+        Default = self._allowance_default_model().sudo()
+        Allowance = self._allowance_model()
+        eligible = set(self._allowance_eligible_employees(department).ids)
+        for row in Default.search([("department_id", "=", department.id)]):
+            employee_id = row.employee_id.id
+            if employee_id not in eligible:
+                continue
+            Allowance._check_type_for_department(row.allowance_type, department)
+            current = merged.get(employee_id)
+            if only_empty and current:
+                continue
+            merged[employee_id] = row.allowance_type
+        return merged
+
+    def _render_allowance_grid_html(self, merge_defaults=False, only_empty=True):
         self.ensure_one()
         self._ensure_allowance_department(self.department_id)
         self._check_allowance()
@@ -1001,13 +990,21 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             )
         Allowance = self._allowance_model()
         worked = self._employees_with_hours_on(day)
-        self._apply_allowance_defaults(self.department_id, day, only_empty=True)
         existing = Allowance.search([
             ("department_id", "=", self.department_id.id),
             ("date", "=", day),
         ])
         by_employee = {record.employee_id.id: record for record in existing}
-        employees = (worked | existing.employee_id).sorted(
+        display_types = {
+            employee_id: record.allowance_type
+            for employee_id, record in by_employee.items()
+        }
+        if merge_defaults:
+            display_types = self._merge_default_allowance_types(
+                self.department_id, day, by_employee, only_empty=only_empty
+            )
+        employee_ids = set(display_types) if merge_defaults else set(by_employee)
+        employees = self.env["hr.employee"].browse(employee_ids).sorted(
             lambda employee: ((employee.sudo().name or "").casefold(), employee.id)
         )
         allowed = Allowance._allowed_type_keys(self.department_id)
@@ -1033,8 +1030,10 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             '</div>',
             '<button type="button" class="btn btn-secondary btn-sm kv-allowance-apply-defaults">'
             "Áp dụng mặc định</button>",
+            '<button type="button" class="btn btn-primary btn-sm kv-allowance-save">Lưu</button>',
             '<button type="button" class="btn btn-link btn-sm kv-allowance-edit-defaults">'
             "Cài mặc định bãi</button>",
+            '<span class="kv-allowance-status" aria-live="polite"></span>',
             "</div>",
         ]
         parts.append('<table class="kv-allowance-table"><tbody>')
@@ -1046,21 +1045,14 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             )
         else:
             for employee in employees:
-                current = by_employee.get(employee.id)
-                current_type = current.allowance_type if current else ""
+                current_type = display_types.get(employee.id, "")
                 stale = employee not in worked
                 parts.append(
                     self._allowance_row_html(
                         employee, current_type, stale, allowed, Allowance
                     )
                 )
-        parts.extend([
-            "</tbody></table>",
-            '<div class="kv-allowance-actions">',
-            '<button type="button" class="btn btn-primary btn-sm kv-allowance-save">Lưu</button>',
-            '<span class="kv-allowance-status" aria-live="polite"></span>',
-            "</div></div>",
-        ])
+        parts.extend(["</tbody></table>", "</div>"])
         return Markup("".join(parts))
 
     def _render_allowance_summary_html(self):
@@ -1278,7 +1270,21 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
                 })
         if not (date_from and date_to):
             return True
-        return self.render_allowance_summary(department.id, date_from, date_to)
+        period_from = fields.Date.to_date(date_from)
+        period_to = fields.Date.to_date(date_to)
+        grid_probe = self.new({
+            "department_id": department.id,
+            "date_from": period_from,
+            "date_to": period_to,
+            "allowance_month": period_from.replace(day=1),
+            "allowance_date": work_date,
+        })
+        return {
+            "summary_html": self.render_allowance_summary(
+                department.id, date_from, date_to
+            ),
+            "grid_html": str(grid_probe._render_allowance_grid_html()),
+        }
 
     @api.model
     def render_allowance_summary(self, department_id, date_from, date_to):
