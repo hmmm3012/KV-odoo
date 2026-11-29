@@ -50,7 +50,7 @@ Không sửa core `odoo/` hay `addons/`.
 - `feature_list.json` — nguồn chân lý về việc cần làm và evidence
 - `PROGRESS.md` — nhật ký tiến độ giữa các phiên
 - `docs/evaluator-rubric.md`, `docs/sprint-contract.md` — chấm tách biệt và hợp đồng sprint UI
-- `scripts/e2e-smoke.sh` — smoke HTTP (không dùng Playwright)
+- `scripts/e2e-smoke.sh`, `scripts/staging-verify.sh` — smoke HTTP Tier 1; Tier 2 Playwright tùy chọn (`requirements-harness-web.txt`)
 - `scripts/agent-verify.sh`, `scripts/agent-reset-testdb.sh` — kiểm chứng đầy đủ trên DB tạm
 - `docs/QUALITY.md`, `docs/clean-state-checklist.md`, `docs/PR-REVIEW-PRODUCTION.md`, `session-handoff.md`
 - `scripts/cleanup.sh`, `scripts/check-i18n-vi.py`, `scripts/check-doc-drift.py`
