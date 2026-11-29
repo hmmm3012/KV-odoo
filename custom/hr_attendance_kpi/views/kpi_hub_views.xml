@@ -98,19 +98,28 @@
                            invisible="not sheet_id"/>
                 </header>
                 <sheet>
-                    <group>
+                    <div class="o_hr_kpi_hub_filters">
                         <group>
-                            <field name="department_id"/>
-                            <field name="month_date"/>
+                            <group>
+                                <field name="department_id"/>
+                                <field name="month_date"
+                                       options="{'min_precision': 'months', 'max_precision': 'months'}"/>
+                            </group>
+                            <group>
+                                <field name="sheet_id" invisible="1"/>
+                                <field name="sheet_state" invisible="1"/>
+                                <field name="lock_deadline" invisible="1"/>
+                            </group>
                         </group>
-                        <group>
-                            <field name="lock_deadline" invisible="not sheet_id"/>
-                            <field name="sheet_id" invisible="1"/>
-                        </group>
-                    </group>
+                    </div>
+                    <p class="o_hr_kpi_hub_deadline"
+                       invisible="not lock_deadline">
+                        Hạn đội trưởng nhập KPI tháng này:
+                        <field name="lock_deadline" readonly="1" class="oe_inline" nolabel="1"/>
+                    </p>
                     <notebook>
                         <page string="Đánh giá hằng ngày" name="daily">
-                            <field name="day_line_ids" nolabel="1">
+                            <field name="day_line_ids" nolabel="1" class="o_hr_kpi_daily_list">
                                 <list create="false" delete="false" edit="false"
                                       open_form_view="0" no_open="1">
                                     <field name="hub_id" column_invisible="True" force_save="1"/>
@@ -119,15 +128,19 @@
                                     <field name="fail_count" string="Lỗi đã ghi" widget="badge"
                                            decoration-danger="fail_count &gt; 0"/>
                                     <button name="action_open_day" type="object"
-                                            string="Nhập KPI" class="btn-link" icon="fa-edit"/>
+                                            string="Nhập KPI" class="btn-link" icon="fa-edit"
+                                            invisible="sheet_state == 'locked'"/>
                                 </list>
                             </field>
                         </page>
                         <page string="Tổng hợp tháng" name="monthly">
                             <field name="sheet_employee_ids" nolabel="1"
+                                   class="o_hr_kpi_monthly_list"
                                    context="{'default_sheet_id': sheet_id}"
                                    readonly="sheet_state == 'locked'">
-                                <list editable="bottom" create="false" delete="false">
+                                <list editable="bottom" create="false" delete="false"
+                                      decoration-muted="total_deduction_percent == 0"
+                                      decoration-danger="total_deduction_percent &gt;= 50">
                                     <field name="employee_id" readonly="1"/>
                                     <field name="manual_a_percent" string="A % tay"/>
                                     <field name="manual_a_note" string="A mô tả" optional="hide"/>

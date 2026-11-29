@@ -1,0 +1,48 @@
+/* KPI hub: sticky filters + monthly rollup readability (captain UAT). */
+
+.o_hr_kpi_hub_form .o_hr_kpi_hub_filters {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background-color: var(--o-view-background-color, #fff);
+    padding: 0.5rem 0 0.75rem;
+    margin-bottom: 0.25rem;
+    border-bottom: 1px solid var(--border-color, #dee2e6);
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04);
+}
+
+.o_hr_kpi_hub_form .o_hr_kpi_hub_deadline {
+    color: var(--o-gray-700, #495057);
+    font-size: 0.875rem;
+    margin: 0 0 0.5rem;
+    padding: 0.35rem 0.65rem;
+    border-radius: 0.25rem;
+    background-color: var(--o-gray-100, #f8f9fa);
+}
+
+.o_hr_kpi_hub_form .o_hr_kpi_hub_deadline.o_hr_kpi_hub_deadline--past {
+    background-color: #fff3cd;
+    color: #856404;
+}
+
+.o_hr_kpi_hub_form .o_hr_kpi_monthly_list .o_list_table {
+    thead th {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        background-color: var(--o-view-background-color, #fff);
+        box-shadow: 0 1px 0 var(--border-color, #dee2e6);
+    }
+
+    tbody tr:nth-child(even) {
+        background-color: rgba(0, 0, 0, 0.02);
+    }
+
+    tbody tr:hover {
+        background-color: rgba(0, 123, 255, 0.06);
+    }
+}
+
+.o_hr_kpi_hub_form .o_hr_kpi_daily_list .o_list_table tbody tr:nth-child(even) {
+    background-color: rgba(0, 0, 0, 0.02);
+}
