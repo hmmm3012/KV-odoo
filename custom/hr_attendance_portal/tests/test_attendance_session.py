@@ -619,6 +619,29 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         self.assertEqual(len(payroll_ot), 1)
         self.assertNotEqual(payroll_ot[0].get("invisible"), "1")
 
+    def test_portal_shift_detail_hides_core_overtime_details_notebook(self):
+        """Core Odoo 19 Overtime Details tab must be removed; portal Hour Decisions notebook stays."""
+        portal = self.env.ref("hr_attendance_portal.view_hr_attendance_form_portal")
+        root = etree.fromstring(portal.arch.encode())
+        hide_ot_nb = root.xpath(
+            "//xpath[@expr=\"//notebook[.//field[@name='linked_overtime_ids']]\"]"
+        )
+        self.assertEqual(len(hide_ot_nb), 1)
+        self.assertEqual(hide_ot_nb[0].get("position"), "replace")
+        hour_decisions = root.xpath("//page[@name='hour_decisions']")
+        self.assertEqual(len(hour_decisions), 1)
+        captain = self.env.ref("hr_attendance_portal.view_hr_attendance_form_captain")
+        arch, _view = self.env["hr.attendance"]._get_view(
+            view_id=captain.id, view_type="form"
+        )
+        merged = etree.fromstring(arch)
+        ot_pages = merged.xpath("//page[contains(@string, 'Overtime Details')]")
+        self.assertEqual(
+            ot_pages,
+            [],
+            "merged captain shift form must not expose core Overtime Details tab",
+        )
+
     def test_adjust_work_hours_wizard_punch_recomputes_total(self):
         attendance = self._session(11)
         action = attendance.with_user(self.captain).action_open_correction_wizard()
