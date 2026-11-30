@@ -72,6 +72,16 @@ class TestHrAttendanceOffsystem(TransactionCase):
         values.update(extra)
         return values
 
+    def test_captain_create_close_no_version_access_error(self):
+        """Site captain saving chốt công must not read hr.employee.version_id (Odoo 19)."""
+        close = self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
+            self._close_vals(reason="Ca làm ngoài app — quên chấm"),
+        )
+        self.assertTrue(close.id)
+        self.assertTrue(
+            close._employee_in_department(close.employee_id, close.department_id),
+        )
+
     def test_create_close_and_attendance(self):
         close = self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
             self._close_vals()
