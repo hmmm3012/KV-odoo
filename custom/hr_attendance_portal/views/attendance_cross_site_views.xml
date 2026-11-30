@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_attendance_tree_cross_site_hr" model="ir.ui.view">
+        <field name="name">hr.attendance.list.cross.site.hr</field>
+        <field name="model">hr.attendance</field>
+        <field name="arch" type="xml">
+            <list string="Cross-Site Shifts" create="false" edit="false" delete="false">
+                <field name="employee_id" widget="many2one_avatar_user"/>
+                <field name="check_in"/>
+                <field name="check_out"/>
+                <field name="in_department_id"/>
+                <field name="out_department_id"/>
+                <field name="validating_department_id"/>
+                <field name="is_cross_site" column_invisible="1"/>
+                <field name="captain_visibility_role" column_invisible="1"/>
+                <field name="recognized_regular_hours" widget="float_time"/>
+                <field name="session_state" widget="badge"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_hr_attendance_form_cross_site_hr" model="ir.ui.view">
+        <field name="name">hr.attendance.form.cross.site.hr</field>
+        <field name="model">hr.attendance</field>
+        <field name="inherit_id" ref="view_hr_attendance_form_portal"/>
+        <field name="mode">primary</field>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='employee_id']" position="after">
+                <field name="is_cross_site" widget="boolean_toggle" readonly="1"/>
+                <field name="validating_department_id" readonly="1"/>
+                <field name="validating_department_manual_id" readonly="1" groups="hr_attendance.group_hr_attendance_officer"/>
+            </xpath>
+            <xpath expr="//div[@name='session_actions']" position="inside">
+                <button name="action_open_transfer_validating_wizard" type="object"
+                        string="Transfer Validating Lot"
+                        class="btn btn-secondary"
+                        invisible="not is_cross_site"
+                        groups="hr_attendance.group_hr_attendance_officer"/>
+            </xpath>
+            <xpath expr="//form/header" position="inside">
+                <button name="action_open_transfer_validating_wizard" type="object"
+                        string="Transfer Validating Lot"
+                        invisible="not is_cross_site"
+                        groups="hr_attendance.group_hr_attendance_officer"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_hr_cross_site_attendance" model="ir.actions.act_window">
+        <field name="name">Cross-Site Shifts</field>
+        <field name="res_model">hr.attendance</field>
+        <field name="view_mode">list,form</field>
+        <field name="domain">[('is_cross_site', '=', True)]</field>
+        <field name="context">{'create': False, 'edit': False, 'delete': False}</field>
+    </record>
+
+    <record id="action_hr_cross_site_attendance_view_list" model="ir.actions.act_window.view">
+        <field name="sequence" eval="1"/>
+        <field name="view_mode">list</field>
+        <field name="view_id" ref="view_attendance_tree_cross_site_hr"/>
+        <field name="act_window_id" ref="action_hr_cross_site_attendance"/>
+    </record>
+
+    <record id="action_hr_cross_site_attendance_view_form" model="ir.actions.act_window.view">
+        <field name="sequence" eval="2"/>
+        <field name="view_mode">form</field>
+        <field name="view_id" ref="view_hr_attendance_form_cross_site_hr"/>
+        <field name="act_window_id" ref="action_hr_cross_site_attendance"/>
+    </record>
+
+    <menuitem
+        id="menu_hr_cross_site_attendance"
+        name="Cross-Site Shifts"
+        parent="hr_attendance.menu_hr_attendance_root"
+        action="action_hr_cross_site_attendance"
+        sequence="8"
+        groups="hr_attendance.group_hr_attendance_officer"/>
+
+    <record id="view_hr_attendance_validating_transfer_wizard_form" model="ir.ui.view">
+        <field name="name">hr.attendance.validating.transfer.wizard.form</field>
+        <field name="model">hr.attendance.validating.transfer.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Transfer Validating Lot">
+                <group>
+                    <field name="attendance_id"/>
+                    <field name="employee_id"/>
+                    <field name="in_department_id"/>
+                    <field name="out_department_id"/>
+                    <field name="candidate_department_ids" invisible="1"/>
+                    <field name="department_id"/>
+                    <field name="reason"/>
+                </group>
+                <footer>
+                    <button name="action_apply" type="object" string="Confirm" class="btn-primary"/>
+                    <button string="Cancel" special="cancel" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_attendance_tree_captain_cross_site" model="ir.ui.view">
+        <field name="name">hr.attendance.list.captain.cross.site</field>
+        <field name="model">hr.attendance</field>
+        <field name="inherit_id" ref="view_attendance_tree_captain"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='exception_code']" position="after">
+                <field name="is_cross_site" widget="boolean" optional="show" readonly="1"/>
+                <field name="validating_department_id" optional="hide" readonly="1"/>
+                <field name="captain_visibility_role" widget="badge" optional="show" readonly="1"/>
+                <field name="can_decide_session" column_invisible="1"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="view_attendance_search_cross_site" model="ir.ui.view">
+        <field name="name">hr.attendance.search.cross.site</field>
+        <field name="model">hr.attendance</field>
+        <field name="inherit_id" ref="hr_attendance.hr_attendance_view_filter"/>
+        <field name="arch" type="xml">
+            <xpath expr="//filter[@name='nocheckout']" position="before">
+                <filter string="Cross-Site" name="cross_site" domain="[('is_cross_site', '=', True)]"/>
+                <filter string="My Validating Lot" name="my_validating_lot"
+                        domain="[('validating_department_id', 'child_of', context.get('captain_department_ids', []))]"/>
+            </xpath>
+        </field>
+    </record>
+</odoo>

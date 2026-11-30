@@ -31,12 +31,23 @@ class HrAttendanceHourDecision(models.Model):
     out_department_id = fields.Many2one(related="attendance_id.out_department_id", store=True)
     in_location_id = fields.Many2one(related="attendance_id.in_location_id", store=True)
     out_location_id = fields.Many2one(related="attendance_id.out_location_id", store=True)
+    validating_department_before_id = fields.Many2one(
+        "hr.department",
+        string="Validating Lot Before",
+        readonly=True,
+    )
+    validating_department_after_id = fields.Many2one(
+        "hr.department",
+        string="Validating Lot After",
+        readonly=True,
+    )
     decision_type = fields.Selection(
         [
             ("deny_session", "Deny Session"),
             ("reduce_regular", "Adjust Work Hours"),
             ("restore_session", "Restore Session"),
             ("confirm_checkout", "Confirm Checkout"),
+            ("transfer_validating", "Transfer Validating Lot"),
         ],
         string="Decision",
         required=True,
