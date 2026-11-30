@@ -278,9 +278,6 @@ class HrAttendanceCorrectionWizard(models.TransientModel):
         hours = (self.recognized_hours or 0.0) + delta
         if float_compare(hours, 0.0, precision_digits=4) < 0:
             hours = 0.0
-        elapsed = self.elapsed_hours or 0.0
-        if elapsed and float_compare(hours, elapsed, precision_digits=4) > 0:
-            hours = elapsed
         self.write({
             "adjustment_mode": "recognized",
             "recognized_hours": hours,
