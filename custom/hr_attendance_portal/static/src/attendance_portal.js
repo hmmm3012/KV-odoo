@@ -667,6 +667,8 @@
         return chosen;
     }
 
+    const OUTSIDE_WORKPLACE_HINT = "Đang nằm ngoài phạm vi đơn vị";
+
     function workplaceHintFromResult(result) {
         if (!result || (result.ok === false && result.error === "invalid_session")) {
             return { text: MESSAGES.invalid_session, kind: "error" };
@@ -679,7 +681,22 @@
         if (name) {
             return { text: "Vị trí hiện tại: " + name, kind: "ok" };
         }
-        return { text: "Đang nằm ngoài phạm vi đơn vị", kind: "warn" };
+        if (reason === "missing_gps") {
+            return { text: MESSAGES.missing_gps, kind: "error" };
+        }
+        if (reason === "gps_inaccurate") {
+            return { text: MESSAGES.gps_inaccurate, kind: "warn" };
+        }
+        if (reason === "no_location_configured") {
+            return { text: MESSAGES.no_location_configured, kind: "warn" };
+        }
+        if (reason === "outside_geofence") {
+            return { text: MESSAGES.outside_geofence, kind: "warn" };
+        }
+        if (reason === "unknown_location") {
+            return { text: OUTSIDE_WORKPLACE_HINT, kind: "warn" };
+        }
+        return { text: OUTSIDE_WORKPLACE_HINT, kind: "warn" };
     }
 
     function wifiConfirmedHint(result) {
@@ -698,7 +715,7 @@
         if (!result || punchAccepted(result)) {
             return false;
         }
-        return result.error === "missing_gps" || result.error === "unknown_location";
+        return result.error === "missing_gps";
     }
 
     function applyPunchLocationHint(result, gpsError) {
