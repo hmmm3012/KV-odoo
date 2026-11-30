@@ -343,6 +343,19 @@
     </field>
   </record>
 
+  <!-- Odoo 19+: "Tài liệu" lives in group hr_document_group on the private tab.
+       Self-service / personal views must not expose ID uploads; HR officers keep access. -->
+  <record id="view_employee_form_hide_documents_self_service" model="ir.ui.view">
+    <field name="name">hr.employee.form.hide.documents.self</field>
+    <field name="model">hr.employee</field>
+    <field name="inherit_id" ref="hr.view_employee_form"/>
+    <field name="arch" type="xml">
+      <xpath expr="//group[@name='hr_document_group']" position="attributes">
+        <attribute name="groups">hr.group_hr_user</attribute>
+      </xpath>
+    </field>
+  </record>
+
   <!-- KANBAN (Directory / hr.employee.public) -->
   <record id="hr_employee_public_view_kanban_kv" model="ir.ui.view">
     <field name="name">hr.employee.public.kanban.kv</field>
