@@ -40,6 +40,20 @@ class TestContractSecurity(TransactionCase):
         with self.assertRaises(AccessError):
             employee.with_user(officer).read(["wage"])
 
+    def test_hr_officer_cannot_remove_contract(self):
+        officer = new_test_user(
+            self.env,
+            login="kv_contract_hr_officer_rm",
+            groups="hr.group_hr_user",
+        )
+        employee = self.env["hr.employee"].sudo().create({
+            "name": "KV TEST OFFICER REMOVE",
+            "contract_date_start": date(2026, 1, 1),
+            "wage": 5_000_000,
+        })
+        with self.assertRaises(AccessError):
+            employee.with_user(officer).action_kv_remove_contract()
+
     def test_hr_officer_cannot_assign_or_print(self):
         officer = new_test_user(
             self.env,

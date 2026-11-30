@@ -58,6 +58,24 @@ class TestContractAutonumber(TransactionCase):
         self.assertNotEqual(renewed.name, old_number)
         self.assertEqual(first.name, old_number)
 
+    def test_remove_contract_clears_dates_and_number_without_unlink(self):
+        employee = self.env["hr.employee"].create({"name": "KV TEST REMOVE CONTRACT"})
+        employee.write({
+            "contract_date_start": date(2026, 1, 1),
+            "contract_date_end": date(2026, 12, 31),
+            "wage": 5_000_000,
+        })
+        version = employee.version_id
+        employee.action_kv_assign_contract_number()
+        self.assertRegex(version.name or "", r"^HD\.2026\.\d+$")
+        employee.action_kv_remove_contract()
+        version.invalidate_recordset()
+        self.assertFalse(version.contract_date_start)
+        self.assertFalse(version.contract_date_end)
+        self.assertFalse(HD.match(version.name or ""))
+        self.assertTrue(version.exists())
+        self.assertEqual(version.id, employee.version_id.id)
+
     def test_manual_number_is_kept(self):
         employee = self.env["hr.employee"].create({"name": "KV TEST MANUAL"})
         employee.version_id.write({

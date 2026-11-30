@@ -2,7 +2,7 @@ import logging
 import re
 
 from odoo import _, api, fields, models
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 
 _logger = logging.getLogger(__name__)
 
@@ -173,6 +173,49 @@ class KVHRVersion(models.Model):
         self.with_context(kv_skip_contract_number=False)._kv_ensure_contract_number()
         return True
 
+    def _kv_versions_sharing_contract(self):
+        """All versions of the same employee contract period as ``self``."""
+        self.ensure_one()
+        if not (self.employee_id and self.contract_date_start):
+            return self
+        return self.employee_id.version_ids.filtered(
+            lambda v: v.contract_date_start == self.contract_date_start
+        )
+
+    def _kv_contract_clear_vals(self):
+        return {
+            "contract_date_start": False,
+            "contract_date_end": False,
+            "contract_type_id": False,
+            "name": False,
+        }
+
+    def action_kv_remove_contract(self):
+        """Undo a mistaken contract: clear dates and HD number, keep hr.version.
+
+        Odoo 19 forbids deleting an employee's only hr.version (see
+        ``hr.version._unlink_except_last_version``). HR should use this action
+        instead of unlink/archive on the employee payroll tab or contract hub.
+        """
+        if not self.env.user._kv_has_hr_contract_manager_access():
+            raise AccessError(_("Chỉ Quản trị HR được gỡ hợp đồng."))
+        versions = self.env["hr.version"]
+        for version in self:
+            versions |= version._kv_versions_sharing_contract()
+        versions = versions.filtered(
+            lambda v: v.contract_date_start or _is_contract_number(v.name)
+        )
+        if not versions:
+            raise UserError(_("Không có hợp đồng nào để gỡ trên bản ghi đã chọn."))
+        versions.with_context(kv_skip_contract_number=True).write(
+            self._kv_contract_clear_vals()
+        )
+        _logger.info(
+            "kv_hr_contract: cleared contract on version(s) %s",
+            versions.ids,
+        )
+        return True
+
     def generate_pdf_action(self):
         self.ensure_one()
         if not self.env.user._kv_has_hr_contract_manager_access():
@@ -204,6 +247,12 @@ class KVHREmployee(models.Model):
         if not self.env.user._kv_has_hr_contract_manager_access():
             raise AccessError(_("Chỉ Quản trị HR được cấp số hợp đồng."))
         return self.version_id.action_kv_assign_contract_number()
+
+    def action_kv_remove_contract(self):
+        self.ensure_one()
+        if not self.env.user._kv_has_hr_contract_manager_access():
+            raise AccessError(_("Chỉ Quản trị HR được gỡ hợp đồng."))
+        return self.version_id.action_kv_remove_contract()
 
     def action_kv_print_contract(self):
         self.ensure_one()
