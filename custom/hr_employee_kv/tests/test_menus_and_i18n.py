@@ -82,3 +82,17 @@ class TestMenusAndI18n(TransactionCase):
             any('name="attendance_location_ids"' in (v.arch or "") and "invisible" in (v.arch or "") for v in portal_views),
             "attendance_location_ids should be invisible on employee form for everyone",
         )
+
+    def test_employee_kanban_shows_emp_code_and_mobile_phone(self):
+        arch = self.env["hr.employee"].get_view(view_type="kanban")["arch"]
+        self.assertIn("emp_code", arch)
+        self.assertIn("mobile_phone", arch)
+        self.assertIn("Mã nhân viên", arch)
+        self.assertIn("Điện thoại di động", arch)
+
+    def test_employee_public_kanban_shows_emp_code_and_mobile_phone(self):
+        arch = self.env["hr.employee.public"].get_view(view_type="kanban")["arch"]
+        self.assertIn("emp_code", arch)
+        self.assertIn("mobile_phone", arch)
+        self.assertIn("Mã nhân viên", arch)
+        self.assertIn("Điện thoại di động", arch)
