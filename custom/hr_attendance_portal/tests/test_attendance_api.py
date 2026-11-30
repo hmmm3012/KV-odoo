@@ -178,6 +178,7 @@ class TestAttendancePortalAPI(AttendancePortalMixin, TransactionCase):
         self.assertTrue(no["ok"])
         self.assertFalse(no["wifi_punch_available"])
         self.assertFalse(no["location_name"])
+        self.assertEqual(no["error"], "missing_gps")
 
     def test_department_coordinates_do_not_replace_workplace(self):
         self.env["hr.department"].create({
@@ -558,7 +559,7 @@ class TestAttendancePortalHttp(AttendancePortalMixin, HttpCase):
         response = self.url_open("/attendance")
         self.assertEqual(response.status_code, 200)
         self.assertIn("Chấm công", response.text)
-        self.assertIn("attendance_portal.js?v=20261126b", response.text)
+        self.assertIn("attendance_portal.js?v=20261130a", response.text)
         self.assertIn("(đang lấy vị trí qua wifi)", response.text)
         self.assertIn("Bảng công", response.text)
 
