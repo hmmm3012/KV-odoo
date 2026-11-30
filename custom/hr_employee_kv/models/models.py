@@ -64,6 +64,16 @@ class HrVersion(models.Model):
     departure_date = fields.Date(string="Ngày nghỉ việc")
 
 
+class HrEmployeePublic(models.Model):
+    _inherit = "hr.employee.public"
+
+    emp_code = fields.Char(
+        related="employee_id.emp_code",
+        string="Mã nhân viên",
+        readonly=True,
+    )
+
+
 class HrEmployee(models.Model):
     _inherit = "hr.employee"
 

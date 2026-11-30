@@ -318,4 +318,54 @@
     </field>
   </record>
 
+  <!-- KANBAN (Employees home): mã NV + điện thoại di động -->
+  <record id="hr_kanban_view_employees_kv" model="ir.ui.view">
+    <field name="name">hr.employee.kanban.kv</field>
+    <field name="model">hr.employee</field>
+    <field name="inherit_id" ref="hr.hr_kanban_view_employees"/>
+    <field name="arch" type="xml">
+      <xpath expr="//templates" position="before">
+        <field name="emp_code"/>
+        <field name="mobile_phone"/>
+      </xpath>
+      <xpath expr="//field[@name='job_title']" position="after">
+        <div t-if="record.emp_code.raw_value" class="o_text_overflow text-muted">
+          <i class="fa fa-fw me-2 fa-id-badge text-primary" title="Mã nhân viên"/>
+          <field name="emp_code" string="Mã nhân viên"/>
+        </div>
+      </xpath>
+      <xpath expr="//div[field[@name='work_phone']]" position="replace">
+        <div t-if="record.mobile_phone.raw_value">
+          <i class="fa fa-fw me-2 fa-mobile text-primary" title="Điện thoại di động"/>
+          <field name="mobile_phone" string="Điện thoại di động"/>
+        </div>
+      </xpath>
+    </field>
+  </record>
+
+  <!-- KANBAN (Directory / hr.employee.public) -->
+  <record id="hr_employee_public_view_kanban_kv" model="ir.ui.view">
+    <field name="name">hr.employee.public.kanban.kv</field>
+    <field name="model">hr.employee.public</field>
+    <field name="inherit_id" ref="hr.hr_employee_public_view_kanban"/>
+    <field name="arch" type="xml">
+      <xpath expr="//templates" position="before">
+        <field name="emp_code"/>
+        <field name="mobile_phone"/>
+      </xpath>
+      <xpath expr="//field[@name='job_title']" position="after">
+        <div t-if="record.emp_code.raw_value" class="o_text_overflow text-muted">
+          <i class="fa fa-fw me-2 fa-id-badge text-primary" title="Mã nhân viên"/>
+          <field name="emp_code" string="Mã nhân viên"/>
+        </div>
+      </xpath>
+      <xpath expr="//div[@class='d-flex']//div[field[@name='work_phone']]" position="replace">
+        <div t-if="record.mobile_phone.raw_value">
+          <i class="fa fa-fw me-2 fa-mobile text-primary" title="Điện thoại di động"/>
+          <field name="mobile_phone" string="Điện thoại di động"/>
+        </div>
+      </xpath>
+    </field>
+  </record>
+
 </odoo>
