@@ -7,7 +7,7 @@ from dateutil.relativedelta import relativedelta
 
 from odoo import api, fields, models
 from odoo.exceptions import UserError
-from odoo.modules.module import get_module_resource
+from odoo.tools.misc import file_path
 
 try:
     from openpyxl import load_workbook
@@ -140,12 +140,11 @@ class HrAttendanceOffsystemHub(models.TransientModel):
         }
 
     def _render_bm02(self, closes):
-        template_path = get_module_resource(
-            "hr_attendance_offsystem",
-            "static",
-            "BM02-chot-cong-ngoai-template.xlsx",
-        )
-        if not template_path:
+        try:
+            template_path = file_path(
+                "hr_attendance_offsystem/static/BM02-chot-cong-ngoai-template.xlsx",
+            )
+        except FileNotFoundError:
             raise UserError(self.env._("Không tìm thấy mẫu BM02."))
         workbook = load_workbook(template_path)
         sheet = workbook["BM02"]

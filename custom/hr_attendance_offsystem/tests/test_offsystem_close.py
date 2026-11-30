@@ -7,6 +7,7 @@ from dateutil.relativedelta import relativedelta
 from odoo import fields
 from odoo.exceptions import AccessError
 from odoo.tests.common import TransactionCase, new_test_user, tagged
+from odoo.tools.misc import file_path
 
 try:
     from openpyxl import load_workbook
@@ -89,6 +90,12 @@ class TestHrAttendanceOffsystem(TransactionCase):
                 "check_out": fields.Datetime.now() - relativedelta(hours=1),
                 "reason": "Test",
             })
+
+    def test_bm02_template_resolves(self):
+        path = file_path(
+            "hr_attendance_offsystem/static/BM02-chot-cong-ngoai-template.xlsx",
+        )
+        self.assertTrue(path)
 
     def test_export_bm02_columns(self):
         if not load_workbook:
