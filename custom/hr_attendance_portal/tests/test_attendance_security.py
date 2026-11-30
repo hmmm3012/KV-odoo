@@ -345,3 +345,30 @@ class TestAttendancePortalSecurity(AttendancePortalMixin, TransactionCase):
         self.assertEqual(employee.pin, "04321")
         self.assertTrue(employee.attendance_face_image)
         self.assertFalse(employee.attendance_face_is_enrolled)
+
+    def test_hr_user_and_attendance_officer_can_read_workplaces(self):
+        """Employee forms load attendance_location_ids; HR must read workplaces without Settings."""
+        location = self.env["hr.attendance.location"].create({
+            "name": "HR Readable Lot",
+            "latitude": 10.8231,
+            "longitude": 106.6297,
+            "allowed_radius_meters": 100,
+            "company_id": self.company.id,
+        })
+        self.employee.attendance_location_ids = [(4, location.id)]
+        hr_user = new_test_user(
+            self.env,
+            login="portal_hr_only",
+            groups="hr.group_hr_user",
+        )
+        locs = self.env["hr.attendance.location"].with_user(hr_user).search([("id", "=", location.id)])
+        self.assertEqual(locs, location)
+        data = self.employee.with_user(hr_user).read(["attendance_location_ids"])
+        self.assertEqual(data[0]["attendance_location_ids"], [location.id])
+
+        locs_officer = self.env["hr.attendance.location"].with_user(self.officer).search(
+            [("id", "=", location.id)]
+        )
+        self.assertEqual(locs_officer, location)
+        with self.assertRaises(AccessError):
+            location.with_user(self.officer).write({"name": "Renamed by officer"})
