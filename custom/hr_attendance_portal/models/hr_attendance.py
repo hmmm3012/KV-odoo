@@ -999,9 +999,10 @@ class HrAttendance(models.Model):
     def action_reduce_regular(self, hours, reason):
         """Captain sets total recognized time; the shift leaves the review queue.
 
-        Hours may exceed the standard day (forgotten checkout punched next day).
-        Regular hours stay at the standard; the excess becomes overtime already
-        decided by the captain and counted for payroll.
+        Hours may exceed the standard day or elapsed punch time when business
+        requires crediting more than the raw clock. Regular hours stay at the
+        standard; the excess becomes overtime already decided by the captain
+        and counted for payroll.
         """
         self.ensure_one()
         self._check_session_visible()
@@ -1017,16 +1018,11 @@ class HrAttendance(models.Model):
             raise UserError(self.env._(
                 "Confirm checkout before setting recognized hours."
             ))
-        duration = self._session_duration()
         company = self.employee_id.company_id or self.env.company
         standard = self.standard_hours or company.attendance_standard_hours or 8.0
         hours = self._round_worked_hours(hours)
         if float_compare(hours, 0.0, precision_digits=4) < 0:
             raise UserError(self.env._("Recognized hours cannot be negative."))
-        if float_compare(hours, duration, precision_digits=4) > 0:
-            raise UserError(self.env._(
-                "Recognized hours cannot exceed the elapsed time."
-            ))
         before = self.recognized_regular_hours
         self.env["hr.attendance.hour.decision"].sudo().create({
             "attendance_id": self.id,

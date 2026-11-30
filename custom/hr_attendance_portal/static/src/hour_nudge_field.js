@@ -28,13 +28,9 @@ export class HourNudgeField extends Component {
 
     async onNudge(delta) {
         const record = this.props.record;
-        const elapsed = record.data.elapsed_hours || 0;
         let hours = (record.data.recognized_hours || 0) + delta;
         if (hours < 0) {
             hours = 0;
-        }
-        if (elapsed && hours > elapsed) {
-            hours = elapsed;
         }
         await record.update({
             adjustment_mode: "recognized",

@@ -179,11 +179,17 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         self.assertEqual(first.overtime_state, "captain_reviewed")
         self.assertEqual(open_shift.check_out, False)
 
-    def test_captain_cannot_increase_hours_or_overtime(self):
+    def test_captain_can_increase_recognized_above_elapsed(self):
         attendance = self._session(11)
         captain_attendance = attendance.with_user(self.captain)
-        with self.assertRaises(UserError):
-            captain_attendance.action_reduce_regular(12, "above elapsed")
+        captain_attendance.action_reduce_regular(12, "credit full day")
+        self.assertAlmostEqual(attendance.payroll_regular_hours, 8, places=2)
+        self.assertAlmostEqual(attendance.payroll_overtime_hours, 4, places=2)
+        self.assertEqual(attendance.overtime_state, "captain_reviewed")
+
+    def test_captain_cannot_increase_overtime_above_cap(self):
+        attendance = self._session(11)
+        captain_attendance = attendance.with_user(self.captain)
         with self.assertRaises(UserError):
             captain_attendance.action_captain_overtime(5, "above cap")
         captain_attendance.action_reduce_regular(6, "left early")
@@ -673,7 +679,7 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         self.assertAlmostEqual(attendance.payroll_overtime_hours, 1, places=2)
         self.assertEqual(attendance.overtime_state, "captain_reviewed")
 
-    def test_adjust_work_hours_quick_buttons_clamp_to_duration(self):
+    def test_adjust_work_hours_quick_buttons_nudge_recognized(self):
         attendance = self._session(11)
         action = attendance.with_user(self.captain).action_open_correction_wizard()
         wizard = self.env["hr.attendance.correction.wizard"].with_user(self.captain).with_context(
@@ -686,7 +692,7 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         wizard.write({"reason": "typed after nudge"})
         self.assertEqual(wizard.reason, "typed after nudge")
         wizard.with_context(nudge_hours=5).action_nudge_recognized()
-        self.assertAlmostEqual(wizard.recognized_hours, wizard.elapsed_hours, places=4)
+        self.assertAlmostEqual(wizard.recognized_hours, 14, places=4)
         wizard.with_context(nudge_hours=-50).action_nudge_recognized()
         self.assertAlmostEqual(wizard.recognized_hours, 0, places=4)
 
