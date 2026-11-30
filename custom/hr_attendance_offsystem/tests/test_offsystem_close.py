@@ -134,6 +134,12 @@ class TestHrAttendanceOffsystem(TransactionCase):
         menu = self.env.ref("hr_attendance_offsystem.menu_hr_offsystem_hub")
         self.assertEqual(menu.name, "Chốt công ngoài")
 
+    def test_captain_sees_offsystem_menu(self):
+        Menu = self.env["ir.ui.menu"].with_user(self.captain)
+        offsystem_menu = self.env.ref("hr_attendance_offsystem.menu_hr_offsystem_hub")
+        visible = Menu._visible_menu_ids()
+        self.assertIn(offsystem_menu.id, visible)
+
     def test_captain_cannot_unlink(self):
         close = self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
             self._close_vals()
