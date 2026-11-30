@@ -2,6 +2,7 @@
 """Archive (departure) wizard: hide contract close when employee has no HĐ."""
 from datetime import date
 
+from odoo import Command
 from odoo.tests import Form
 from odoo.tests.common import TransactionCase, tagged
 
@@ -46,7 +47,7 @@ class TestDepartureWizardArchive(TransactionCase):
         })
         reason = self.env["hr.departure.reason"].search([], limit=1)
         wizard = self.env["hr.departure.wizard"].create({
-            "employee_id": employee.id,
+            "employee_ids": [Command.link(employee.id)],
             "departure_reason_id": reason.id,
             "departure_date": date(2026, 6, 30),
             "set_date_end": True,
