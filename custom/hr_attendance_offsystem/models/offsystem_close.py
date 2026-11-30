@@ -101,7 +101,7 @@ class HrAttendanceOffsystemClose(models.Model):
             if not close.employee_id:
                 close.shift_label = False
                 continue
-            kind = Timesheet._employee_work_shift_kind(close.employee_id)
+            kind = Timesheet._employee_work_shift_kind(close.employee_id.sudo())
             close.shift_label = "Ca Đêm" if kind == "night" else "Ca Ngày"
 
     @api.depends(
@@ -157,10 +157,14 @@ class HrAttendanceOffsystemClose(models.Model):
         department.sudo().with_user(self.env.user).check_access("read")
 
     def _employee_in_department(self, employee, department):
+        """Check site membership without reading hr.version fields as captain.
+
+        Odoo 19 stores department_id on hr.version; captains lack hr.group_hr_user.
+        """
         if not employee or not department:
             return False
         dept_ids = department.sudo().search([("id", "child_of", department.id)]).ids
-        return employee.department_id.id in dept_ids
+        return employee.sudo().department_id.id in dept_ids
 
     @api.constrains("check_in", "check_out")
     def _check_bounds(self):
@@ -209,7 +213,7 @@ class HrAttendanceOffsystemClose(models.Model):
         for vals in vals_list:
             if not vals.get("department_id") and vals.get("employee_id"):
                 employee = self.env["hr.employee"].browse(vals["employee_id"])
-                vals["department_id"] = employee.department_id.id
+                vals["department_id"] = employee.sudo().department_id.id
         records = super().create(vals_list)
         for close in records:
             close._check_department_access()
