@@ -5,13 +5,27 @@
         <field name="name">hr.version.list.kv.contract.hub</field>
         <field name="model">hr.version</field>
         <field name="inherit_id" ref="hr.hr_version_list_view"/>
+        <field name="mode">primary</field>
         <field name="arch" type="xml">
+            <!-- Remove default employee column before inserting name + employee after Số HĐ. -->
+            <xpath expr="//field[@name='employee_id']" position="replace"/>
             <xpath expr="//field[@name='date_version']" position="after">
                 <field name="name" string="Số HĐ"/>
                 <field name="contract_number" column_invisible="1"/>
+                <field name="employee_id" string="Nhân viên" optional="show"/>
             </xpath>
             <xpath expr="//field[@name='contract_type_id']" position="attributes">
                 <attribute name="optional">show</attribute>
+            </xpath>
+            <xpath expr="//field[@name='structure_type_id']" position="attributes">
+                <attribute name="column_invisible">True</attribute>
+            </xpath>
+            <xpath expr="//field[@name='resource_calendar_id']" position="attributes">
+                <attribute name="column_invisible">True</attribute>
+            </xpath>
+            <xpath expr="//list" position="attributes">
+                <attribute name="action">action_kv_open_employee_contract</attribute>
+                <attribute name="type">object</attribute>
             </xpath>
         </field>
     </record>
@@ -40,6 +54,11 @@
         <field name="name">Hợp đồng</field>
         <field name="res_model">hr.version</field>
         <field name="view_mode">list,graph,pivot</field>
+        <field name="view_ids" eval="[(5, 0, 0),
+            (0, 0, {'view_mode': 'list', 'view_id': ref('kv_hr_version_list_view_contract_hub')}),
+            (0, 0, {'view_mode': 'graph', 'view_id': ref('hr.hr_version_graph_view')}),
+            (0, 0, {'view_mode': 'pivot', 'view_id': ref('hr.hr_version_pivot_view')}),
+        ]"/>
         <field name="search_view_id" ref="hr.hr_version_search_view"/>
         <field name="domain">[
             ('employee_id', '!=', False),
