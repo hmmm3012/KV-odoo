@@ -359,7 +359,8 @@
           <field name="emp_code" string="Mã nhân viên"/>
         </div>
       </xpath>
-      <xpath expr="//div[@class='d-flex']//div[field[@name='work_phone']]" position="replace">
+      <!-- CI stack (/opt/odoo image): work_phone may sit directly under d-flex, not in an inner div -->
+      <xpath expr="//field[@name='work_phone']" position="replace">
         <div t-if="record.mobile_phone.raw_value">
           <i class="fa fa-fw me-2 fa-mobile text-primary" title="Điện thoại di động"/>
           <field name="mobile_phone" string="Điện thoại di động"/>
