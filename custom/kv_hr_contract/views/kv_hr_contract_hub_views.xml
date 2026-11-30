@@ -60,4 +60,13 @@
         action="action_kv_hr_contract_hub"
         groups="hr.group_hr_manager"
         sequence="5"/>
+
+    <record id="action_kv_remove_contract_binding" model="ir.actions.server">
+        <field name="name">Gỡ HĐ / xóa số HĐ</field>
+        <field name="model_id" ref="hr.model_hr_version"/>
+        <field name="binding_model_id" ref="hr.model_hr_version"/>
+        <field name="binding_view_types">list</field>
+        <field name="state">code</field>
+        <field name="code">action = records.action_kv_remove_contract()</field>
+    </record>
 </odoo>
