@@ -144,6 +144,49 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         self.assertEqual(attendance.overtime_candidate_hours, 0)
         self.assertEqual(attendance.overtime_state, "not_required")
 
+    def test_recognized_hours_auto_checkout_on_missing_checkout(self):
+        now = fields.Datetime.now()
+        attendance = self.env["hr.attendance"].create({
+            "employee_id": self.employee.id,
+            "check_in": now - timedelta(hours=20),
+        })
+        self.assertEqual(attendance.exception_code, "missing_checkout")
+        self.assertFalse(attendance.check_out)
+        action = attendance.with_user(self.captain).action_open_correction_wizard()
+        self.assertTrue(action["context"]["default_can_set_recognized_hours"])
+        self.assertEqual(action["context"]["default_adjustment_mode"], "punch")
+        wizard = self.env["hr.attendance.correction.wizard"].with_user(self.captain).with_context(
+            **action["context"],
+            default_adjustment_mode="recognized",
+        ).create({
+            "reason": "forgot checkout, worked eight",
+            "recognized_hours": 8.0,
+        })
+        self.assertTrue(wizard.can_set_recognized_hours)
+        self.assertEqual(wizard.adjustment_mode, "recognized")
+        wizard.action_apply()
+        self.assertTrue(attendance.check_out)
+        self.assertLessEqual(attendance.check_out, now)
+        self.assertEqual(attendance.exception_code, "none")
+        self.assertEqual(attendance.session_state, "validated")
+        self.assertAlmostEqual(attendance.payroll_regular_hours, 8.0, places=2)
+        self.assertEqual(attendance.overtime_state, "not_required")
+        self.assertEqual(attendance.work_status, "finished")
+        self.assertEqual(attendance.employee_id.attendance_state, "checked_out")
+
+    def test_reduce_regular_auto_checkout_caps_at_now(self):
+        now = fields.Datetime.now()
+        check_in = now - timedelta(hours=2)
+        attendance = self.env["hr.attendance"].create({
+            "employee_id": self.employee.id,
+            "check_in": check_in,
+        })
+        attendance.with_user(self.captain).action_reduce_regular(8.0, "still on site")
+        self.assertLessEqual(attendance.check_out, now)
+        self.assertGreater(attendance.check_out, check_in)
+        self.assertAlmostEqual(attendance.payroll_regular_hours, 8.0, places=2)
+        self.assertEqual(attendance.session_state, "validated")
+
     def test_captain_reduces_several_forgotten_checkout_shifts_at_once(self):
         now = fields.Datetime.now()
 

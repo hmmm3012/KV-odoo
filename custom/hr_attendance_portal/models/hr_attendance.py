@@ -800,12 +800,40 @@ class HrAttendance(models.Model):
             raise UserError(self.env._("A closed session cannot be changed."))
 
     def _can_set_recognized_hours(self):
-        """Captain/HR may set a recognized total on open, non-denied shifts with an end."""
+        """Captain/HR may set a recognized total on open, non-denied shifts.
+
+        Missing check-out is allowed: applying recognized hours auto-closes
+        the punch from check-in + recognized total (capped at now).
+        """
         self.ensure_one()
-        return (
-            self.session_state not in ("closed", "denied")
-            and bool(self._session_bounds()[1])
-        )
+        return self.session_state not in ("closed", "denied")
+
+    def _checkout_from_recognized_hours(self, hours):
+        """Proposed check-out when the employee never punched out."""
+        self.ensure_one()
+        start = self.effective_check_in or self.check_in
+        if not start:
+            raise UserError(self.env._("A check-in time is required."))
+        hours = self._round_worked_hours(hours)
+        if float_compare(hours, 0.0, precision_digits=4) <= 0:
+            raise UserError(self.env._(
+                "Recognized hours must be positive to close a missing checkout."
+            ))
+        checkout = start + timedelta(hours=hours)
+        now = fields.Datetime.now()
+        if checkout > now:
+            checkout = now
+        if checkout <= start:
+            checkout = start + timedelta(minutes=1)
+        return checkout
+
+    def _auto_checkout_for_recognized_hours(self, hours):
+        """Close an open punch before applying recognized hours."""
+        self.ensure_one()
+        if self.check_out or self.effective_check_out:
+            return False
+        checkout = self._checkout_from_recognized_hours(hours)
+        return self._close_open_punch(checkout)
 
     def _current_recognized_total(self):
         """Hours currently counted for payroll, else elapsed duration.
@@ -1013,14 +1041,16 @@ class HrAttendance(models.Model):
             ))
         role = self._session_actor_role()
         reason = self._require_reason(reason)
-        _start, end = self._session_bounds()
-        if not end:
-            raise UserError(self.env._(
-                "Confirm checkout before setting recognized hours."
-            ))
         company = self.employee_id.company_id or self.env.company
         standard = self.standard_hours or company.attendance_standard_hours or 8.0
         hours = self._round_worked_hours(hours)
+        _start, end = self._session_bounds()
+        if not end:
+            if not self._auto_checkout_for_recognized_hours(hours):
+                raise UserError(self.env._(
+                    "Confirm checkout before setting recognized hours."
+                ))
+            _start, end = self._session_bounds()
         if float_compare(hours, 0.0, precision_digits=4) < 0:
             raise UserError(self.env._("Recognized hours cannot be negative."))
         before = self.recognized_regular_hours
