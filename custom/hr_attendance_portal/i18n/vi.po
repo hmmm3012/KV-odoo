@@ -1410,3 +1410,66 @@ msgstr "Nhân viên %(name)s cần mã nhân viên có chữ số để hệ th�
 #: code:addons/hr_attendance_portal/models/hr_employee.py:0
 msgid "Employee %(name)s must have an attendance PIN (last 5 digits of the employee code)."
 msgstr "Nhân viên %(name)s phải có mã PIN chấm công (5 số cuối của mã nhân viên)."
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance__validating_department_id
+msgid "Validating Department"
+msgstr "Bãi duyệt ca"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance__validating_department_manual_id
+msgid "Validating Department Override"
+msgstr "Ghi đè bãi duyệt ca"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance__is_cross_site
+msgid "Cross-Site Shift"
+msgstr "Ca chuyển bãi"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance__captain_visibility_role
+msgid "Captain Visibility Role"
+msgstr "Vai trò xem ca"
+
+#. module: hr_attendance_portal
+#: model:ir.actions.act_window,name:hr_attendance_portal.action_hr_cross_site_attendance
+#: model:ir.ui.menu,name:hr_attendance_portal.menu_hr_cross_site_attendance
+msgid "Cross-Site Shifts"
+msgstr "Vào A ra B"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields.selection,name:hr_attendance_portal.selection__hr_attendance__captain_visibility_role__owner
+msgid "Validating Lot"
+msgstr "Bãi duyệt"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields.selection,name:hr_attendance_portal.selection__hr_attendance__captain_visibility_role__mirror
+msgid "Mirror (Read Only)"
+msgstr "Theo dõi (chỉ xem)"
+
+#. module: hr_attendance_portal
+#: model:ir.actions.act_window,name:hr_attendance_portal.action_open_transfer_validating_wizard
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.view_hr_attendance_validating_transfer_wizard_form
+msgid "Transfer Validating Lot"
+msgstr "Chuyển quyền bãi chủ"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_hour_decision__validating_department_before_id
+msgid "Validating Lot Before"
+msgstr "Bãi duyệt trước"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_hour_decision__validating_department_after_id
+msgid "Validating Lot After"
+msgstr "Bãi duyệt sau"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields.selection,name:hr_attendance_portal.selection__hr_attendance_hour_decision__decision_type__transfer_validating
+msgid "Transfer Validating Lot"
+msgstr "Chuyển quyền bãi chủ"
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/hr_attendance.py:0
+msgid "This cross-site shift is validated at %(lot)s. You can view it only."
+msgstr "Ca chuyển bãi này do %(lot)s duyệt. Bạn chỉ được xem."

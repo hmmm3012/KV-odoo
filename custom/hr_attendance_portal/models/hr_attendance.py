@@ -48,6 +48,37 @@ class HrAttendance(models.Model):
         readonly=True,
         ondelete="set null",
     )
+    validating_department_manual_id = fields.Many2one(
+        "hr.department",
+        string="Validating Department Override",
+        copy=False,
+        groups="hr_attendance.group_hr_attendance_officer",
+        help="When HR reassigns validating lot ownership for a cross-site shift.",
+    )
+    validating_department_id = fields.Many2one(
+        "hr.department",
+        string="Validating Department",
+        compute="_compute_cross_site_fields",
+        store=True,
+        index=True,
+        readonly=True,
+    )
+    is_cross_site = fields.Boolean(
+        string="Cross-Site Shift",
+        compute="_compute_cross_site_fields",
+        store=True,
+        index=True,
+        readonly=True,
+    )
+    captain_visibility_role = fields.Selection(
+        [
+            ("owner", "Validating Lot"),
+            ("mirror", "Mirror (Read Only)"),
+            ("hr", "HR"),
+            ("none", "None"),
+        ],
+        compute="_compute_captain_visibility_role",
+    )
     in_gps_accuracy = fields.Float(string="Check-in GPS Accuracy (m)", readonly=True)
     out_gps_accuracy = fields.Float(string="Check-out GPS Accuracy (m)", readonly=True)
     in_face_image = fields.Binary(
@@ -318,20 +349,107 @@ class HrAttendance(models.Model):
             )
             attendance.work_status = "finished" if finished else "at_work"
 
-    @api.depends("session_state", "overtime_candidate_hours", "overtime_state")
+    @api.model
+    def _department_for_location(self, location):
+        if not location:
+            return self.env["hr.department"]
+        return self.env["hr.department"].search(
+            [("attendance_location_id", "=", location.id)],
+            limit=1,
+        )
+
+    def _resolve_punch_department(self, side):
+        """Department tied to the check-in or check-out mark on this shift."""
+        self.ensure_one()
+        if side == "in":
+            if self.in_department_id:
+                return self.in_department_id
+            if self.in_location_id:
+                return self._department_for_location(self.in_location_id)
+            return self.env["hr.department"]
+        if self.out_department_id:
+            return self.out_department_id
+        if self.out_location_id:
+            return self._department_for_location(self.out_location_id)
+        return self.env["hr.department"]
+
+    def _auto_validating_department(self):
+        """Primary lot for approvals; matches timesheet check-in priority."""
+        self.ensure_one()
+        department = self._resolve_punch_department("in")
+        if department:
+            return department
+        department = self._resolve_punch_department("out")
+        if department:
+            return department
+        return self.employee_id.department_id
+
+    @api.depends(
+        "in_department_id",
+        "out_department_id",
+        "in_location_id",
+        "out_location_id",
+        "employee_id",
+        "employee_id.department_id",
+        "validating_department_manual_id",
+    )
+    def _compute_cross_site_fields(self):
+        for attendance in self:
+            validating = (
+                attendance.validating_department_manual_id
+                or attendance._auto_validating_department()
+            )
+            attendance.validating_department_id = validating
+            in_dept = attendance._resolve_punch_department("in")
+            out_dept = attendance._resolve_punch_department("out")
+            attendance.is_cross_site = bool(
+                in_dept and out_dept and in_dept != out_dept
+            )
+
+    def _user_owns_validating_lot(self, user=None):
+        self.ensure_one()
+        user = user or self.env.user
+        if user.has_group("hr_attendance.group_hr_attendance_officer"):
+            return True
+        if not user.has_group("hr_attendance_portal.group_hr_attendance_site_captain"):
+            return False
+        validating = self.validating_department_id
+        if not validating:
+            return True
+        return validating.id in user._hr_site_captain_department_ids()
+
+    @api.depends("validating_department_id")
+    def _compute_captain_visibility_role(self):
+        user = self.env.user
+        is_hr = user.has_group("hr_attendance.group_hr_attendance_officer")
+        is_captain = user.has_group("hr_attendance_portal.group_hr_attendance_site_captain")
+        for attendance in self:
+            if is_hr:
+                attendance.captain_visibility_role = "hr"
+            elif is_captain and attendance._user_owns_validating_lot(user):
+                attendance.captain_visibility_role = "owner"
+            elif is_captain:
+                attendance.captain_visibility_role = "mirror"
+            else:
+                attendance.captain_visibility_role = "none"
+
+    @api.depends("session_state", "overtime_candidate_hours", "overtime_state", "validating_department_id")
     def _compute_session_buttons(self):
         user = self.env.user
         is_captain = user.has_group("hr_attendance_portal.group_hr_attendance_site_captain")
         is_hr = user.has_group("hr_attendance.group_hr_attendance_officer")
         for attendance in self:
             open_session = attendance.session_state != "closed"
-            attendance.can_decide_session = open_session and (is_captain or is_hr)
+            can_decide = is_hr or (
+                is_captain and attendance._user_owns_validating_lot(user)
+            )
+            attendance.can_decide_session = open_session and can_decide
             attendance.can_review_overtime = (
                 open_session
                 and attendance.session_state != "denied"
                 and attendance.overtime_state == "pending_captain"
                 and bool(attendance.overtime_case_ids)
-                and (is_captain or is_hr)
+                and can_decide
             )
             attendance.can_hr_review = (
                 is_hr
@@ -863,6 +981,18 @@ class HrAttendance(models.Model):
         self.ensure_one()
         self.check_access("read")
 
+    def _check_session_decidable(self):
+        """Block captain payroll actions on mirror (non-validating) lots."""
+        self.ensure_one()
+        if self.env.user.has_group("hr_attendance.group_hr_attendance_officer"):
+            return
+        if not self._user_owns_validating_lot():
+            lot = self.validating_department_id.display_name if self.validating_department_id else "?"
+            raise AccessError(self.env._(
+                "This cross-site shift is validated at %(lot)s. You can view it only.",
+                lot=lot,
+            ))
+
     def _require_reason(self, reason):
         reason = (reason or "").strip()
         if not reason:
@@ -902,6 +1032,7 @@ class HrAttendance(models.Model):
     def action_deny_session(self, reason=None):
         self.ensure_one()
         self._check_session_visible()
+        self._check_session_decidable()
         self._ensure_session_open()
         role = self._session_actor_role()
         reason = (reason or "").strip() or self.env._("Deny Session")
@@ -1031,6 +1162,7 @@ class HrAttendance(models.Model):
         """
         self.ensure_one()
         self._check_session_visible()
+        self._check_session_decidable()
         self._ensure_session_open()
         if self.session_state == "denied":
             raise UserError(self.env._(
@@ -1148,6 +1280,7 @@ class HrAttendance(models.Model):
     def action_captain_overtime(self, hours, reason, rejected=False):
         self.ensure_one()
         self._check_session_visible()
+        self._check_session_decidable()
         self._ensure_session_open()
         if self.session_state == "denied":
             raise UserError(self.env._("A denied session has no overtime to review."))
@@ -1179,6 +1312,7 @@ class HrAttendance(models.Model):
     def action_request_correction(self, correction_type, proposed, reason, attachment=False):
         self.ensure_one()
         self._check_session_visible()
+        self._check_session_decidable()
         self._ensure_session_open()
         self._session_actor_role()
         return self.env["hr.attendance.correction"].sudo().submit_for(
@@ -1260,6 +1394,7 @@ class HrAttendance(models.Model):
     def _open_hour_wizard(self, decision_type):
         self.ensure_one()
         self._check_session_visible()
+        self._check_session_decidable()
         self._ensure_session_open()
         default_hours = self.recognized_regular_hours
         if decision_type == "reduce_regular" and self._session_bounds()[1]:
@@ -1322,6 +1457,7 @@ class HrAttendance(models.Model):
             ))
         for attendance in waiting:
             attendance._check_session_visible()
+            attendance._check_session_decidable()
         return {
             "type": "ir.actions.act_window",
             "name": self.env._("Approve Selected Overtime"),
@@ -1337,6 +1473,7 @@ class HrAttendance(models.Model):
     def action_open_overtime_wizard(self):
         self.ensure_one()
         self._check_session_visible()
+        self._check_session_decidable()
         return {
             "type": "ir.actions.act_window",
             "name": self.env._("Overtime Decision"),
@@ -1384,6 +1521,7 @@ class HrAttendance(models.Model):
             ))
         for attendance in waiting:
             attendance._check_session_visible()
+            attendance._check_session_decidable()
         lines = [
             (0, 0, {
                 "attendance_id": attendance.id,
@@ -1420,6 +1558,7 @@ class HrAttendance(models.Model):
             raise UserError(self.env._("No selected shift can have hours reduced."))
         for attendance in waiting:
             attendance._check_session_visible()
+            attendance._check_session_decidable()
         first = waiting[:1]
         company = first.employee_id.company_id or self.env.company
         default_hours = first.standard_hours or company.attendance_standard_hours or 8.0
@@ -1438,6 +1577,7 @@ class HrAttendance(models.Model):
     def action_open_correction_wizard(self):
         self.ensure_one()
         self._check_session_visible()
+        self._check_session_decidable()
         self._ensure_session_open()
         proposed_out = (
             self.effective_check_out
@@ -1466,3 +1606,46 @@ class HrAttendance(models.Model):
                 "default_can_set_recognized_hours": self._can_set_recognized_hours(),
             },
         }
+
+    def action_open_transfer_validating_wizard(self):
+        self.ensure_one()
+        self._check_session_visible()
+        if self._session_actor_role() != "hr":
+            raise AccessError(self.env._("Only HR can transfer validating lot ownership."))
+        if not self.is_cross_site:
+            raise UserError(self.env._("This shift is not marked as cross-site."))
+        return {
+            "type": "ir.actions.act_window",
+            "name": self.env._("Transfer Validating Lot"),
+            "res_model": "hr.attendance.validating.transfer.wizard",
+            "view_mode": "form",
+            "target": "new",
+            "context": {
+                "default_attendance_id": self.id,
+                "default_department_id": self.validating_department_id.id,
+            },
+        }
+
+    def action_hr_transfer_validating_department(self, department, reason):
+        self.ensure_one()
+        if self._session_actor_role() != "hr":
+            raise AccessError(self.env._("Only HR can transfer validating lot ownership."))
+        if not self.is_cross_site:
+            raise UserError(self.env._("This shift is not marked as cross-site."))
+        reason = self._require_reason(reason)
+        before = self.validating_department_id
+        if before == department:
+            raise UserError(self.env._("The validating lot is already assigned to this department."))
+        self.env["hr.attendance.hour.decision"].sudo().create({
+            "attendance_id": self.id,
+            "decision_type": "transfer_validating",
+            "regular_before": self.recognized_regular_hours,
+            "regular_after": self.recognized_regular_hours,
+            "reason": reason,
+            "user_id": self.env.uid,
+            "role": "hr",
+            "validating_department_before_id": before.id if before else False,
+            "validating_department_after_id": department.id,
+        })
+        self.sudo().write({"validating_department_manual_id": department.id})
+        return True

@@ -20,6 +20,7 @@ class IrUiMenu(models.Model):
             allowed_xmlids = (
                 "hr_attendance.menu_hr_attendance_view_attendances",
                 "hr_attendance_portal.menu_hr_overtime_to_approve",
+                "hr_attendance_portal.menu_hr_cross_site_attendance",
                 "hr_attendance_portal.menu_hr_attendance_timesheet",
                 "hr_attendance_portal.menu_hr_attendance_event",
                 "hr_attendance_portal.menu_hr_overtime_approved",
@@ -84,6 +85,8 @@ class IrUiMenu(models.Model):
             "hr_attendance_portal.action_hr_attendance_event": "Cần xác minh",
             "hr_attendance_portal.menu_hr_overtime_approved": "Đã duyệt",
             "hr_attendance_portal.action_hr_overtime_approved": "Đã duyệt",
+            "hr_attendance_portal.menu_hr_cross_site_attendance": "Vào A ra B",
+            "hr_attendance_portal.action_hr_cross_site_attendance": "Vào A ra B",
         }
         for xmlid, label in labels.items():
             record = self.env.ref(xmlid, raise_if_not_found=False)
@@ -113,6 +116,9 @@ class IrUiMenu(models.Model):
             "hr_attendance_portal.field_hr_attendance__approved_list_status": "Trạng thái",
             "hr_attendance_portal.field_hr_attendance__effective_check_in": "Giờ vào đã chỉnh sửa",
             "hr_attendance_portal.field_hr_attendance__effective_check_out": "Giờ ra đã chỉnh sửa",
+            "hr_attendance_portal.field_hr_attendance__validating_department_id": "Bãi duyệt ca",
+            "hr_attendance_portal.field_hr_attendance__is_cross_site": "Ca chuyển bãi",
+            "hr_attendance_portal.field_hr_attendance__captain_visibility_role": "Vai trò xem ca",
         }
         selection_labels = {
             "hr_attendance_portal.selection__hr_attendance__session_state__active": "Đang mở",
@@ -144,6 +150,9 @@ class IrUiMenu(models.Model):
             "hr_attendance_portal.selection__hr_attendance__approved_list_status__denied": "Từ chối",
             "hr_attendance_portal.selection__hr_attendance__approved_list_status__closed": "Đã chốt",
             "hr_attendance_portal.selection__hr_attendance__approved_list_status__done": "Hợp lệ",
+            "hr_attendance_portal.selection__hr_attendance__captain_visibility_role__owner": "Bãi duyệt",
+            "hr_attendance_portal.selection__hr_attendance__captain_visibility_role__mirror": "Theo dõi (chỉ xem)",
+            "hr_attendance_portal.selection__hr_attendance_hour_decision__decision_type__transfer_validating": "Chuyển quyền bãi chủ",
         }
         for xmlid, label in field_labels.items():
             record = self.env.ref(xmlid, raise_if_not_found=False)
@@ -368,6 +377,10 @@ class IrUiMenu(models.Model):
             "Load Timesheet": "Xem bảng công",
             "Timesheet Preview": "Bảng công tổng",
             "Timesheet": "Bảng công",
+            "Cross-Site Shifts": "Vào A ra B",
+            "Transfer Validating Lot": "Chuyển quyền bãi chủ",
+            "Cross-Site": "Chuyển bãi",
+            "My Validating Lot": "Ca bãi tôi duyệt",
         }
         for xmlid in (
             "hr_attendance_portal.view_hr_attendance_form_portal",
@@ -389,6 +402,8 @@ class IrUiMenu(models.Model):
             "hr_attendance_portal.view_hr_attendance_overtime_hr_bulk_wizard_form",
             "hr_attendance_portal.view_hr_attendance_form_captain",
             "hr_attendance_portal.view_hr_attendance_timesheet_wizard_form",
+            "hr_attendance_portal.view_hr_attendance_validating_transfer_wizard_form",
+            "hr_attendance_portal.view_attendance_tree_cross_site_hr",
         ):
             view = self.env.ref(xmlid, raise_if_not_found=False)
             if view:
