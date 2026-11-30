@@ -170,6 +170,31 @@
         <attribute name="invisible">1</attribute>
       </xpath>
 
+      <!-- Tab Cá nhân: hide Education group (Odoo 19 hr_education_group) -->
+      <xpath expr="//group[@name='hr_education_group']" position="attributes">
+        <attribute name="invisible">1</attribute>
+      </xpath>
+
+      <!-- Tab Hợp đồng &amp; Lương: hide employee type and salary structure (defaults kept) -->
+      <xpath expr="//field[@name='employee_type']" position="attributes">
+        <attribute name="invisible">1</attribute>
+      </xpath>
+      <xpath expr="//field[@name='structure_type_id']" position="attributes">
+        <attribute name="invisible">1</attribute>
+      </xpath>
+
+    </field>
+  </record>
+
+  <!-- Tab Công việc: hide Remote Work / usual workplace (hr_homeworking) -->
+  <record id="view_employee_form_hide_homeworking" model="ir.ui.view">
+    <field name="name">hr.employee.form.hide.homeworking</field>
+    <field name="model">hr.employee</field>
+    <field name="inherit_id" ref="hr_homeworking.view_employee_form"/>
+    <field name="arch" type="xml">
+      <xpath expr="//group[field[@name='monday_location_id']]" position="attributes">
+        <attribute name="invisible">1</attribute>
+      </xpath>
     </field>
   </record>
 

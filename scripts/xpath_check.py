@@ -184,8 +184,15 @@ def apply(base, spec):
             continue
         if node.tag == "xpath":
             expr = node.get("expr")
-        elif node.tag == "field" and node.get("name") and node.get("position"):
-            expr = f"//field[@name='{node.get('name')}']"
+        elif node.get("position"):
+            if node.tag == "field" and node.get("name"):
+                expr = f"//field[@name='{node.get('name')}']"
+            elif node.get("id"):
+                expr = f"//*[@id='{node.get('id')}']"
+            elif node.get("name"):
+                expr = f"//*[@name='{node.get('name')}']"
+            else:
+                continue
         else:
             continue
         try:
@@ -198,7 +205,12 @@ def apply(base, spec):
             continue
         tgt = found[0]
         pos = node.get("position", "inside")
-        kids = [etree.fromstring(etree.tostring(k)) for k in node if isinstance(k.tag, str)]
+        if node.tag == "xpath" or node.tag == "field":
+            kids = [etree.fromstring(etree.tostring(k)) for k in node if isinstance(k.tag, str)]
+        else:
+            snippet = etree.fromstring(etree.tostring(node))
+            snippet.attrib.pop("position", None)
+            kids = [snippet]
         parent = tgt.getparent()
         if pos == "inside":
             tgt.extend(kids)
