@@ -216,6 +216,26 @@ class KVHRVersion(models.Model):
         )
         return True
 
+    def action_kv_open_employee_contract(self):
+        """Contract hub: open the linked employee on tab Hợp đồng & Lương."""
+        self.ensure_one()
+        employee = self.employee_id
+        if not employee:
+            raise UserError(_("Không có nhân viên liên kết với phiên bản này."))
+        return {
+            "type": "ir.actions.act_window",
+            "name": employee.display_name,
+            "res_model": "hr.employee",
+            "res_id": employee.id,
+            "views": [[False, "form"]],
+            "target": "current",
+            "context": dict(
+                self.env.context,
+                version_id=self.id,
+                kv_focus_payroll_tab=True,
+            ),
+        }
+
     def generate_pdf_action(self):
         self.ensure_one()
         if not self.env.user._kv_has_hr_contract_manager_access():
