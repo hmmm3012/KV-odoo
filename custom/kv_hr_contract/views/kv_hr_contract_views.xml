@@ -22,6 +22,7 @@
                     <!-- Fallback only: numbering is automatic when contract_date_start is saved -->
                     <button name="action_kv_assign_contract_number" type="object"
                             string="Cấp số HĐ" class="btn btn-link"
+                            groups="hr.group_hr_manager"
                             invisible="not id or not contract_date_start or kv_contract_number"/>
                 </div>
             </xpath>
