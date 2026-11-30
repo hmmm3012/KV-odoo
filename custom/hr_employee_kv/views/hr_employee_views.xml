@@ -198,28 +198,6 @@
     </field>
   </record>
 
-  <!-- Tab Công việc: hide hr_org_chart sidebar and stat button (inherit base form after org_chart modules) -->
-  <record id="view_employee_form_hide_org_chart" model="ir.ui.view">
-    <field name="name">hr.employee.form.hide.org.chart</field>
-    <field name="model">hr.employee</field>
-    <field name="inherit_id" ref="hr.view_employee_form"/>
-    <field name="priority" eval="99"/>
-    <field name="arch" type="xml">
-      <xpath expr="//div[@id='o_employee_right']" position="attributes">
-        <attribute name="invisible">1</attribute>
-      </xpath>
-      <xpath expr="//field[@widget='hr_org_chart']" position="attributes">
-        <attribute name="invisible">1</attribute>
-      </xpath>
-      <xpath expr="//separator[@string='Organization Chart']" position="attributes">
-        <attribute name="invisible">1</attribute>
-      </xpath>
-      <xpath expr="//button[@icon='fa-users' and @type='action']" position="attributes">
-        <attribute name="invisible">1</attribute>
-      </xpath>
-    </field>
-  </record>
-
   <!-- LIST: Set default visible fields in employee list view -->
   <record id="view_employee_list_inherit_addresses" model="ir.ui.view">
     <field name="name">hr.employee.list.addresses</field>

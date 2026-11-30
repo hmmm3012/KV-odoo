@@ -61,7 +61,6 @@ class TestMenusAndI18n(TransactionCase):
         view_xmlids = [
             "hr_employee_kv.view_employee_form_inherit_addresses",
             "hr_employee_kv.view_employee_form_hide_homeworking",
-            "hr_employee_kv.view_employee_form_hide_org_chart",
         ]
         arch_blob = "".join(
             self.env.ref(xmlid).arch for xmlid in view_xmlids
@@ -71,8 +70,6 @@ class TestMenusAndI18n(TransactionCase):
             'name="employee_type"',
             'name="structure_type_id"',
             "monday_location_id",
-            "o_employee_right",
-            'widget="hr_org_chart"',
         ):
             self.assertIn(needle, arch_blob, f"missing hide target {needle!r} in KV employee views")
 
