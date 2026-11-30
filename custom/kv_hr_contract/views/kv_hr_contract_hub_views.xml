@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Contract-centric list/search on Odoo 19 hr.version (see hr.hr_version_* views). -->
+    <record id="kv_hr_version_list_view_contract_hub" model="ir.ui.view">
+        <field name="name">hr.version.list.kv.contract.hub</field>
+        <field name="model">hr.version</field>
+        <field name="inherit_id" ref="hr.hr_version_list_view"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='date_version']" position="after">
+                <field name="name" string="Số HĐ"/>
+                <field name="contract_number" column_invisible="1"/>
+            </xpath>
+            <xpath expr="//field[@name='contract_type_id']" position="attributes">
+                <attribute name="optional">show</attribute>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="kv_hr_version_search_view_contract_hub" model="ir.ui.view">
+        <field name="name">hr.version.search.kv.contract.hub</field>
+        <field name="model">hr.version</field>
+        <field name="inherit_id" ref="hr.hr_version_search_view"/>
+        <field name="arch" type="xml">
+            <field name="employee_id" position="before">
+                <field name="name" string="Số HĐ"/>
+            </field>
+            <xpath expr="//filter[@name='running_contract']" position="before">
+                <filter string="Chưa có số HĐ" name="kv_missing_contract_number"
+                        domain="[('contract_date_start', '!=', False), ('contract_number', '=', 0)]"/>
+                <separator/>
+            </xpath>
+            <xpath expr="//filter[@name='group_by_department']" position="after">
+                <filter string="Loại hợp đồng" name="group_by_contract_type" domain="[]"
+                        context="{'group_by': 'contract_type_id'}"/>
+            </xpath>
+        </field>
+    </record>
+
+    <record id="action_kv_hr_contract_hub" model="ir.actions.act_window">
+        <field name="name">Hợp đồng</field>
+        <field name="res_model">hr.version</field>
+        <field name="view_mode">list,graph,pivot</field>
+        <field name="search_view_id" ref="hr.hr_version_search_view"/>
+        <field name="domain">[
+            ('employee_id', '!=', False),
+            ('contract_date_start', '!=', False),
+        ]</field>
+        <field name="context">{'search_default_running_contract': 1}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">
+                Danh sách hợp đồng theo phiên bản nhân sự (hr.version) — lọc theo số HĐ, phòng ban, trạng thái.
+            </p>
+        </field>
+    </record>
+
+    <menuitem
+        id="menu_kv_hr_contract_hub"
+        name="Hợp đồng"
+        parent="hr.menu_hr_root"
+        action="action_kv_hr_contract_hub"
+        groups="hr.group_hr_manager"
+        sequence="5"/>
+</odoo>
