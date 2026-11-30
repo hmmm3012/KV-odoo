@@ -72,7 +72,7 @@ class TestMenusAndI18n(TransactionCase):
             'name="structure_type_id"',
             "monday_location_id",
             "o_employee_right",
-            "o_employee_org_chart",
+            'widget="hr_org_chart"',
         ):
             self.assertIn(needle, arch_blob, f"missing hide target {needle!r} in KV employee views")
 
