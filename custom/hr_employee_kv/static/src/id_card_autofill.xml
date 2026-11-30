@@ -6,7 +6,7 @@
                 t-on-click="onClick"
                 t-att-disabled="props.readonly or state.busy">
             <t t-if="state.busy">Đang đọc CCCD...</t>
-            <t t-else="">Tự nhập thông tin</t>
+            <t t-else="">Nhập hồ sơ bằng CCCD</t>
         </button>
     </t>
 </templates>

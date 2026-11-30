@@ -47,7 +47,7 @@ class TestMenusAndI18n(TransactionCase):
         self.assertTrue(views, "expected an inherited view that adds kv_id_card_autofill")
         self.assertTrue(
             any("hr.group_hr_user" in (view.arch or "") for view in views),
-            "Tự nhập thông tin must stay limited to hr.group_hr_user",
+            "Nhập hồ sơ bằng CCCD must stay limited to hr.group_hr_user",
         )
         captain = new_test_user(
             self.env,

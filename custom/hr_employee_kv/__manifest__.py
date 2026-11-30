@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     "name": "HR Employee Kien Viet",
-    "version": "19.0.1.4.5",
+    "version": "19.0.1.4.6",
     "summary": "Adds custom fields to Employees",
     "author": "Kien Viet",
     "depends": ["hr", "mail", "calendar", "hr_homeworking"],
