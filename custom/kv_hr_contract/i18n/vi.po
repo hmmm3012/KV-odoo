@@ -35,6 +35,40 @@ msgid "Cấp số HĐ"
 msgstr "Cấp số HĐ"
 
 #. module: kv_hr_contract
+#: model_terms:ir.ui.view,arch_db:kv_hr_contract.view_hr_employee_form_kv_contract
+msgid "Gỡ HĐ"
+msgstr "Gỡ HĐ"
+
+#. module: kv_hr_contract
+#: model_terms:ir.ui.view,arch_db:kv_hr_contract.view_hr_employee_form_kv_contract
+msgid "Ngày bắt đầu HĐ"
+msgstr "Ngày bắt đầu HĐ"
+
+#. module: kv_hr_contract
+#: model_terms:ir.ui.view,arch_db:kv_hr_contract.view_hr_employee_form_kv_contract
+msgid "Ngày kết thúc HĐ"
+msgstr "Ngày kết thúc HĐ"
+
+#. module: kv_hr_contract
+#: model_terms:ir.ui.view,arch_db:kv_hr_contract.view_hr_employee_form_kv_contract
+msgid "Chưa có HĐ"
+msgstr "Chưa có HĐ"
+
+#. module: kv_hr_contract
+#: model_terms:ir.ui.view,arch_db:kv_hr_contract.view_hr_employee_form_kv_contract
+msgid "Không thời hạn"
+msgstr "Không thời hạn"
+
+#. module: kv_hr_contract
+#: model_terms:ir.ui.view,arch_db:kv_hr_contract.view_hr_employee_form_kv_contract
+msgid ""
+"Xóa ngày HĐ và số HD trên phiên bản nhân sự hiện tại (không xóa bản ghi "
+"hr.version). Tiếp tục?"
+msgstr ""
+"Xóa ngày HĐ và số HD trên phiên bản nhân sự hiện tại (không xóa bản ghi "
+"hr.version). Tiếp tục?"
+
+#. module: kv_hr_contract
 #: model:ir.model.fields,field_description:kv_hr_contract.field_hr_employee__display_name
 #: model:ir.model.fields,field_description:kv_hr_contract.field_hr_version__display_name
 msgid "Display Name"

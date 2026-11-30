@@ -14,10 +14,12 @@
                 <button name="action_kv_print_contract" string="IN HĐ" type="object"
                         class="oe_highlight" groups="hr.group_hr_manager" invisible="not id or not kv_contract_number"/>
             </xpath>
-            <xpath expr="//div[@name='contract_dates']" position="before">
-                <label for="kv_contract_name"/>
-                <div class="o_row" name="kv_contract_name">
-                    <field name="kv_contract_name" placeholder="Tự cấp khi có ngày bắt đầu HĐ"/>
+            <xpath expr="//page[@name='payroll_information']//group[@name='contract']/div[contains(@class, 'o_horizontal_separator')]"
+                   position="after">
+                <label for="kv_contract_name" string="Số hợp đồng"/>
+                <div class="o_row" name="kv_contract_number_row">
+                    <field name="kv_contract_name" nolabel="1"
+                           placeholder="Tự cấp khi có ngày bắt đầu HĐ"/>
                     <field name="kv_contract_number" invisible="1"/>
                     <!-- Fallback only: numbering is automatic when contract_date_start is saved -->
                     <button name="action_kv_assign_contract_number" type="object"
@@ -29,6 +31,22 @@
                             groups="hr.group_hr_manager"
                             confirm="Xóa ngày HĐ và số HD trên phiên bản nhân sự hiện tại (không xóa bản ghi hr.version). Tiếp tục?"
                             invisible="not id or not contract_date_start"/>
+                </div>
+            </xpath>
+            <xpath expr="//page[@name='payroll_information']//label[@for='contract_date_start']" position="replace">
+                <label for="contract_date_start" string="Ngày bắt đầu HĐ"/>
+                <div class="o_row" name="contract_date_start_row">
+                    <field name="contract_date_start" nolabel="1"
+                           placeholder="Chưa có HĐ" class="o_hr_narrow_field"/>
+                </div>
+                <label for="contract_date_end" string="Ngày kết thúc HĐ"/>
+            </xpath>
+            <xpath expr="//div[@name='contract_dates']" position="replace">
+                <div class="o_row" name="contract_dates">
+                    <field name="contract_date_end" nolabel="1"
+                           placeholder="Không thời hạn" class="o_hr_narrow_field"
+                           invisible="not contract_date_start"/>
+                    <widget name="button_new_contract"/>
                 </div>
             </xpath>
         </field>
