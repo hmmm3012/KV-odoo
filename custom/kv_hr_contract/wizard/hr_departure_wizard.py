@@ -7,6 +7,11 @@ class HrDepartureWizard(models.TransientModel):
     _inherit = "hr.departure.wizard"
 
     kv_has_contract = fields.Boolean(compute="_compute_kv_has_contract")
+    set_date_end = fields.Boolean(
+        string="Close contract",
+        default=False,
+        help="Set the end date on the current employee contract (hr.version).",
+    )
 
     @api.depends("employee_id", "employee_id.kv_has_contract")
     def _compute_kv_has_contract(self):

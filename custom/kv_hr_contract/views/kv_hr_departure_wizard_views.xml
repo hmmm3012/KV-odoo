@@ -12,19 +12,17 @@
                 <field name="departure_date" string="Ngày nghỉ việc" invisible="kv_has_contract"/>
                 <field name="departure_date" string="Ngày kết thúc hợp đồng" invisible="not kv_has_contract"/>
             </xpath>
-        </field>
-    </record>
-
-    <record id="kv_hr_departure_wizard_view_form_hr_contract" model="ir.ui.view">
-        <field name="name">hr.departure.wizard.form.kv.contract.hr_contract</field>
-        <field name="model">hr.departure.wizard</field>
-        <field name="inherit_id" ref="hr_contract.hr_departure_wizard_view_form"/>
-        <field name="arch" type="xml">
-            <xpath expr="//div[@id='activities']/div[field[@name='set_date_end']]" position="attributes">
+            <xpath expr="//div[@id='activities_label']" position="attributes">
                 <attribute name="invisible">not kv_has_contract</attribute>
             </xpath>
-            <xpath expr="//div[@id='activities']/div[field[@name='set_date_end']]/label[@for='set_date_end']" position="attributes">
-                <attribute name="string">Đóng hợp đồng</attribute>
+            <xpath expr="//div[@id='activities']" position="attributes">
+                <attribute name="invisible">not kv_has_contract</attribute>
+            </xpath>
+            <xpath expr="//div[@id='activities']" position="inside">
+                <div invisible="not kv_has_contract">
+                    <field name="set_date_end"/>
+                    <label for="set_date_end" string="Đóng hợp đồng"/>
+                </div>
             </xpath>
         </field>
     </record>
