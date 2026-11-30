@@ -88,6 +88,7 @@ class HrKpiHub(models.TransientModel):
                 "month_date": month_start,
             })
         else:
+            sheet._normalize_legacy_submitted()
             sheet._ensure_employee_lines()
         return sheet
 
@@ -210,14 +211,6 @@ class HrKpiHub(models.TransientModel):
         if not self.sheet_id:
             raise UserError(self.env._("Chọn bãi xe và tháng trước."))
         return self.sheet_id
-
-    def action_sheet_submit(self):
-        self._require_sheet().action_submit()
-        return self.action_reload()
-
-    def action_sheet_recompute(self):
-        self._require_sheet().action_recompute_all()
-        return self.action_reload()
 
     def action_sheet_export(self):
         return self._require_sheet().action_export_xlsx()

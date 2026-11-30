@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     "name": "HR Attendance KPI",
-    "version": "19.0.1.0.6",
+    "version": "19.0.1.0.7",
     "category": "Human Resources/Attendances",
     "summary": "Parking-lot employee KPI: daily entry, monthly rollup, HR lock",
     "author": "Kien Viet",

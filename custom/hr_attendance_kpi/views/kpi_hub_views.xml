@@ -80,10 +80,6 @@
         <field name="arch" type="xml">
             <form string="Đánh giá KPI" create="false" duplicate="false" class="o_hr_kpi_hub_form">
                 <header>
-                    <button name="action_sheet_submit" type="object" string="Gửi bảng tháng"
-                            class="btn-primary" invisible="sheet_state != 'draft'"/>
-                    <button name="action_sheet_recompute" type="object" string="Tính lại %"
-                            class="btn-secondary" invisible="sheet_state == 'locked'"/>
                     <button name="action_sheet_export" type="object" string="Xuất Excel"
                             class="btn-secondary" invisible="not sheet_id"/>
                     <button name="action_sheet_hr_lock" type="object" string="HR chốt tháng"
@@ -94,7 +90,7 @@
                             groups="hr.group_hr_user,hr_attendance.group_hr_attendance_officer"
                             invisible="sheet_state != 'locked'"/>
                     <field name="sheet_state" widget="statusbar"
-                           statusbar_visible="draft,submitted,locked"
+                           statusbar_visible="draft,locked"
                            invisible="not sheet_id"/>
                 </header>
                 <sheet>

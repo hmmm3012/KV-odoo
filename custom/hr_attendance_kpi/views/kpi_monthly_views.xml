@@ -34,8 +34,7 @@
                 <field name="month_date"/>
                 <field name="lock_deadline"/>
                 <field name="state" widget="badge"
-                       decoration-info="state == 'draft'"
-                       decoration-warning="state == 'submitted'"
+                       decoration-info="state in ('draft', 'submitted')"
                        decoration-success="state == 'locked'"/>
             </list>
         </field>
@@ -47,10 +46,6 @@
         <field name="arch" type="xml">
             <form>
                 <header>
-                    <button name="action_submit" type="object" string="Gửi" class="btn-primary"
-                            invisible="state != 'draft'"/>
-                    <button name="action_recompute_all" type="object" string="Tính lại %"
-                            invisible="state == 'locked'"/>
                     <button name="action_export_xlsx" type="object" string="Xuất Excel" class="btn-secondary"/>
                     <button name="action_hr_lock" type="object" string="HR chốt tháng" class="btn-primary"
                             groups="hr.group_hr_user,hr_attendance.group_hr_attendance_officer"
@@ -58,7 +53,7 @@
                     <button name="action_unlock_draft" type="object" string="Mở khóa"
                             groups="hr.group_hr_user,hr_attendance.group_hr_attendance_officer"
                             invisible="state != 'locked'"/>
-                    <field name="state" widget="statusbar" statusbar_visible="draft,submitted,locked"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,locked"/>
                 </header>
                 <sheet>
                     <group>

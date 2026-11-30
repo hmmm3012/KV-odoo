@@ -225,7 +225,6 @@ class TestHrAttendanceKpi(TransactionCase):
         ], limit=1)
         self.assertTrue(line.is_fail)
         self.assertEqual(line.note, "Không mặc đồng phục")
-        self.line.action_recompute()
         self.assertGreater(self.line.group_c_percent, 0)
 
     def test_action_open_kpi_hub_creates_record(self):
@@ -300,3 +299,31 @@ class TestHrAttendanceKpi(TransactionCase):
         self._daily_fail(self.month, self.criterion_safety)
         self.line.action_recompute()
         self.assertEqual(self.line.group_a_percent, 20.0)
+
+    def test_daily_fail_auto_recomputes_without_manual_action(self):
+        self.assertEqual(self.line.group_c_percent, 0.0)
+        self._daily_fail(self.month, self.criterion_uniform)
+        self.line.invalidate_recordset()
+        self.assertEqual(self.line.group_c_percent, 5.0)
+
+    def test_manual_ab_write_auto_recomputes_total(self):
+        self._daily_fail(self.month, self.criterion_late)
+        self.line.write({"manual_a_percent": 10})
+        self.line.invalidate_recordset()
+        self.assertEqual(self.line.group_d_percent, 20.0)
+        self.assertEqual(self.line.total_deduction_percent, 30.0)
+
+    def test_legacy_submitted_normalized_when_hub_opens_sheet(self):
+        self.sheet.write({"state": "submitted"})
+        hub = self.env["hr.kpi.hub"].create({
+            "department_id": self.department.id,
+            "month_date": self.month,
+        })
+        self.assertEqual(hub.sheet_id.state, "draft")
+
+    def test_hr_lock_from_draft_without_captain_submit(self):
+        self._daily_fail(self.month, self.criterion_uniform)
+        self.line.invalidate_recordset()
+        self.assertGreater(self.line.group_c_percent, 0)
+        self.sheet.with_user(self.hr_user).action_hr_lock()
+        self.assertEqual(self.sheet.state, "locked")
