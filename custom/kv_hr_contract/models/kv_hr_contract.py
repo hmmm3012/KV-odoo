@@ -1,7 +1,8 @@
 import logging
 import re
 
-from odoo import api, fields, models
+from odoo import _, api, fields, models
+from odoo.exceptions import AccessError
 
 _logger = logging.getLogger(__name__)
 
@@ -132,11 +133,28 @@ class KVHRVersion(models.Model):
     # ------------------------------------------------------------------
     @api.model_create_multi
     def create(self, vals_list):
+        if not self.env.su:
+            for vals in vals_list:
+                if vals.get("name") and _is_contract_number(vals["name"]):
+                    if not self.env.user._kv_has_hr_contract_manager_access():
+                        raise AccessError(_("Chỉ Quản trị HR được đặt số hợp đồng."))
         versions = super().create(vals_list)
         versions._kv_ensure_contract_number()
         return versions
 
     def write(self, vals):
+        if (
+            not self.env.su
+            and "name" in vals
+            and not self.env.user._kv_has_hr_contract_manager_access()
+        ):
+            new_name = vals.get("name") or ""
+            touches_contract_number = (
+                _is_contract_number(new_name)
+                or any(_is_contract_number(version.name) for version in self)
+            )
+            if touches_contract_number:
+                raise AccessError(_("Chỉ Quản trị HR được sửa số hợp đồng."))
         res = super().write(vals)
         if (
             {"contract_date_start", "name", "employee_id"} & set(vals)
@@ -150,11 +168,15 @@ class KVHRVersion(models.Model):
     # ------------------------------------------------------------------
     def action_kv_assign_contract_number(self):
         """Fallback button: same rule as the automatic numbering."""
+        if not self.env.user._kv_has_hr_contract_manager_access():
+            raise AccessError(_("Chỉ Quản trị HR được cấp số hợp đồng."))
         self.with_context(kv_skip_contract_number=False)._kv_ensure_contract_number()
         return True
 
     def generate_pdf_action(self):
         self.ensure_one()
+        if not self.env.user._kv_has_hr_contract_manager_access():
+            raise AccessError(_("Chỉ Quản trị HR được in hợp đồng."))
         return {
             "type": "ir.actions.act_url",
             "url": f"/contracts/pdf/{self.id}",
@@ -179,8 +201,12 @@ class KVHREmployee(models.Model):
 
     def action_kv_assign_contract_number(self):
         self.ensure_one()
+        if not self.env.user._kv_has_hr_contract_manager_access():
+            raise AccessError(_("Chỉ Quản trị HR được cấp số hợp đồng."))
         return self.version_id.action_kv_assign_contract_number()
 
     def action_kv_print_contract(self):
         self.ensure_one()
+        if not self.env.user._kv_has_hr_contract_manager_access():
+            raise AccessError(_("Chỉ Quản trị HR được in hợp đồng."))
         return self.version_id.generate_pdf_action()

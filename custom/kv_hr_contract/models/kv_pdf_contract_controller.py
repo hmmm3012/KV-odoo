@@ -393,9 +393,7 @@ class ContractPDFController(http.Controller):
         contract = request.env["hr.version"].browse(contract_id)
         
         # Ensure the user has access to the contract
-        if not contract.exists() or not request.env.user.has_group(
-            "hr.group_hr_manager"
-        ):
+        if not contract.exists() or not request.env.user._kv_has_hr_contract_manager_access():
             return request.not_found()
         pdf_res = create_pdf(contract)
 
