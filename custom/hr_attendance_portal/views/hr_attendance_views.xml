@@ -191,6 +191,10 @@
             <xpath expr="//field[@name='check_out']" position="after">
                 <field name="session_state" column_invisible="1"/>
                 <field name="exception_code" optional="show"/>
+                <field name="is_cross_site" widget="boolean" optional="show" readonly="1"/>
+                <field name="validating_department_id" optional="hide" readonly="1"/>
+                <field name="captain_visibility_role" widget="badge" optional="show" readonly="1"/>
+                <field name="can_decide_session" column_invisible="1"/>
             </xpath>
         </field>
     </record>
