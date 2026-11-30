@@ -152,6 +152,12 @@ class HrKpiMonthlySheet(models.Model):
             return False
         return employee_id in department.sudo().member_ids.ids
 
+    def _normalize_legacy_submitted(self):
+        """Captain submit flow removed; legacy rows stay editable until HR lock."""
+        legacy = self.filtered(lambda s: s.state == "submitted")
+        if legacy:
+            legacy.sudo().write({"state": "draft"})
+
     def _ensure_employee_lines(self):
         EmployeeMonth = self.env["hr.kpi.monthly.employee"]
         for sheet in self:
@@ -163,14 +169,6 @@ class HrKpiMonthlySheet(models.Model):
                         "sheet_id": sheet.id,
                         "employee_id": employee.id,
                     })
-
-    def action_submit(self):
-        for sheet in self:
-            sheet._check_captain_editable()
-            sheet._check_department_access()
-            sheet.employee_ids.action_recompute()
-            sheet.state = "submitted"
-        return True
 
     def action_unlock_draft(self):
         if not self._user_is_hr():
