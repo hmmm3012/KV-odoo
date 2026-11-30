@@ -19,7 +19,7 @@
                 <button name="action_register_attendance_face" type="object" string="Register Face" class="btn-secondary" invisible="not attendance_face_image"/>
             </xpath>
             <xpath expr="//field[@name='department_id']" position="after">
-                <field name="attendance_location_ids" widget="many2many_tags" groups="base.group_system"/>
+                <field name="attendance_location_ids" widget="many2many_tags" invisible="1"/>
             </xpath>
         </field>
     </record>

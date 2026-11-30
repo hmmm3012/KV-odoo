@@ -55,3 +55,33 @@ class TestMenusAndI18n(TransactionCase):
             groups="hr_attendance_portal.group_hr_attendance_site_captain",
         )
         self.assertFalse(captain.has_group("hr.group_hr_user"))
+
+    def test_employee_form_hides_clutter_in_source_views(self):
+        """KV hides unused employee form groups/fields via inherited views."""
+        view_xmlids = [
+            "hr_employee_kv.view_employee_form_inherit_addresses",
+            "hr_employee_kv.view_employee_form_hide_homeworking",
+            "hr_employee_kv.view_employee_form_hide_org_chart",
+        ]
+        arch_blob = "".join(
+            self.env.ref(xmlid).arch for xmlid in view_xmlids
+        )
+        for needle in (
+            "hr_education_group",
+            'name="employee_type"',
+            'name="structure_type_id"',
+            "monday_location_id",
+            "o_employee_right",
+            "o_employee_org_chart",
+        ):
+            self.assertIn(needle, arch_blob, f"missing hide target {needle!r} in KV employee views")
+
+        portal_views = self.env["ir.ui.view"].search(
+            [("arch_db", "ilike", "attendance_location_ids")],
+            limit=5,
+        )
+        self.assertTrue(portal_views, "expected hr_attendance_portal employee form inherit")
+        self.assertTrue(
+            any('name="attendance_location_ids"' in (v.arch or "") and "invisible" in (v.arch or "") for v in portal_views),
+            "attendance_location_ids should be invisible on employee form for everyone",
+        )
