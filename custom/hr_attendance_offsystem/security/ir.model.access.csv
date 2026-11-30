@@ -1,0 +1,7 @@
+id,name,model_id:id,group_id:id,perm_read,perm_write,perm_create,perm_unlink
+access_hr_offsystem_close_officer,hr.attendance.offsystem.close.officer,model_hr_attendance_offsystem_close,hr_attendance.group_hr_attendance_officer,1,1,1,1
+access_hr_offsystem_close_hr,hr.attendance.offsystem.close.hr,model_hr_attendance_offsystem_close,hr.group_hr_user,1,1,1,1
+access_hr_offsystem_close_captain,hr.attendance.offsystem.close.captain,model_hr_attendance_offsystem_close,hr_attendance_portal.group_hr_attendance_site_captain,1,1,1,0
+access_hr_offsystem_hub_officer,hr.attendance.offsystem.hub.officer,model_hr_attendance_offsystem_hub,hr_attendance.group_hr_attendance_officer,1,1,1,1
+access_hr_offsystem_hub_hr,hr.attendance.offsystem.hub.hr,model_hr_attendance_offsystem_hub,hr.group_hr_user,1,1,1,1
+access_hr_offsystem_hub_captain,hr.attendance.offsystem.hub.captain,model_hr_attendance_offsystem_hub,hr_attendance_portal.group_hr_attendance_site_captain,1,1,1,1

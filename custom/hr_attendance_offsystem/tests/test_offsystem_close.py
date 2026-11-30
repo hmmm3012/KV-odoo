@@ -1,0 +1,135 @@
+# -*- coding: utf-8 -*-
+
+from io import BytesIO
+
+from dateutil.relativedelta import relativedelta
+
+from odoo import fields
+from odoo.exceptions import AccessError
+from odoo.tests.common import TransactionCase, new_test_user, tagged
+
+try:
+    from openpyxl import load_workbook
+except ImportError:
+    load_workbook = None
+
+
+@tagged("post_install", "-at_install")
+class TestHrAttendanceOffsystem(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.location = cls.env["hr.attendance.location"].create({
+            "name": "Offsystem Lot",
+            "latitude": 10.8231,
+            "longitude": 106.6297,
+            "company_id": cls.env.company.id,
+        })
+        cls.department = cls.env["hr.department"].create({
+            "name": "Offsystem Site",
+            "company_id": cls.env.company.id,
+            "attendance_location_id": cls.location.id,
+        })
+        cls.employee = cls.env["hr.employee"].create({
+            "name": "Offsystem Worker",
+            "department_id": cls.department.id,
+            "emp_code": "KV-OFF-001",
+        })
+        cls.other_department = cls.env["hr.department"].create({
+            "name": "Other Site",
+            "company_id": cls.env.company.id,
+        })
+        cls.other_employee = cls.env["hr.employee"].create({
+            "name": "Other Worker",
+            "department_id": cls.other_department.id,
+        })
+        cls.month = fields.Date.today().replace(day=1)
+        cls.captain = new_test_user(
+            cls.env,
+            login="offsystem_captain",
+            groups="hr_attendance_portal.group_hr_attendance_site_captain",
+        )
+        cls.captain.sudo().write({
+            "hr_authorized_department_ids": [(6, 0, [cls.department.id])],
+        })
+        cls.hr_user = new_test_user(
+            cls.env,
+            login="offsystem_hr",
+            groups="hr.group_hr_user",
+        )
+
+    def _close_vals(self, **extra):
+        check_in = fields.Datetime.to_datetime("2026-11-10 08:00:00")
+        check_out = fields.Datetime.to_datetime("2026-11-10 17:00:00")
+        values = {
+            "employee_id": self.employee.id,
+            "department_id": self.department.id,
+            "check_in": check_in,
+            "check_out": check_out,
+            "reason": "Quên chấm công trên app",
+        }
+        values.update(extra)
+        return values
+
+    def test_create_close_and_attendance(self):
+        close = self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
+            self._close_vals()
+        )
+        self.assertTrue(close.attendance_id)
+        self.assertEqual(close.attendance_id.in_mode, "offsystem_close")
+        self.assertGreater(close.regular_hours, 0.0)
+        self.assertEqual(close.attendance_id.offsystem_close_id, close)
+
+    def test_captain_cannot_create_out_of_scope(self):
+        with self.assertRaises(AccessError):
+            self.env["hr.attendance.offsystem.close"].with_user(self.captain).create({
+                "employee_id": self.other_employee.id,
+                "department_id": self.other_department.id,
+                "check_in": fields.Datetime.now() - relativedelta(hours=10),
+                "check_out": fields.Datetime.now() - relativedelta(hours=1),
+                "reason": "Test",
+            })
+
+    def test_export_bm02_columns(self):
+        if not load_workbook:
+            self.skipTest("openpyxl not installed")
+        self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
+            self._close_vals()
+        )
+        hub = self.env["hr.attendance.offsystem.hub"].with_user(self.captain).create({
+            "department_id": self.department.id,
+            "month_date": self.month,
+        })
+        hub.action_export_bm02()
+        content = BytesIO(hub.export_file)
+        wb = load_workbook(content, data_only=True)
+        sheet = wb["BM02"]
+        self.assertIn(self.env.company.name or "", sheet.cell(row=1, column=1).value or "")
+        self.assertEqual(sheet.cell(row=10, column=2).value, "KV-OFF-001")
+        self.assertEqual(sheet.cell(row=10, column=3).value, "Offsystem Worker")
+        self.assertGreater(sheet.cell(row=10, column=9).value or 0, 0)
+        self.assertEqual(
+            sheet.cell(row=10, column=11).value,
+            "Quên chấm công trên app",
+        )
+
+    def test_hub_lists_month_closes(self):
+        self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
+            self._close_vals()
+        )
+        hub = self.env["hr.attendance.offsystem.hub"].with_user(self.captain).create({
+            "department_id": self.department.id,
+            "month_date": fields.Date.to_date("2026-11-01"),
+        })
+        self.assertEqual(hub.close_count, 1)
+
+    def test_menu_xml_id_exists(self):
+        menu = self.env.ref("hr_attendance_offsystem.menu_hr_offsystem_hub")
+        self.assertEqual(menu.name, "Chốt công ngoài")
+
+    def test_captain_cannot_unlink(self):
+        close = self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
+            self._close_vals()
+        )
+        with self.assertRaises(AccessError):
+            close.with_user(self.captain).unlink()

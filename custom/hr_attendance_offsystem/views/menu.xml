@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_hr_offsystem_hub"
+              name="Chốt công ngoài"
+              parent="hr_attendance.menu_hr_attendance_root"
+              action="action_hr_offsystem_hub"
+              sequence="9"
+              groups="hr_attendance_portal.group_hr_attendance_site_captain,hr_attendance.group_hr_attendance_officer,hr.group_hr_user"/>
+</odoo>
