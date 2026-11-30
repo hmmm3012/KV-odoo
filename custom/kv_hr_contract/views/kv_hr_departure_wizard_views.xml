@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="kv_hr_departure_wizard_view_form" model="ir.ui.view">
+        <field name="name">hr.departure.wizard.form.kv.contract</field>
+        <field name="model">hr.departure.wizard</field>
+        <field name="inherit_id" ref="hr.hr_departure_wizard_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//field[@name='departure_date']" position="before">
+                <field name="kv_has_contract" invisible="1"/>
+            </xpath>
+            <xpath expr="//field[@name='departure_date']" position="replace">
+                <field name="departure_date" string="Ngày nghỉ việc" invisible="kv_has_contract"/>
+                <field name="departure_date" string="Ngày kết thúc hợp đồng" invisible="not kv_has_contract"/>
+            </xpath>
+            <xpath expr="//group[@id='info']" position="inside">
+                <p class="o_row" invisible="not kv_has_contract">
+                    <field name="set_date_end"/>
+                    <label for="set_date_end" string="Đóng hợp đồng"/>
+                </p>
+            </xpath>
+        </field>
+    </record>
+</odoo>

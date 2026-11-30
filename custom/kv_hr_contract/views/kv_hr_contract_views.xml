@@ -39,13 +39,17 @@
                     <field name="contract_date_start" nolabel="1"
                            placeholder="Chưa có HĐ" class="o_hr_narrow_field"/>
                 </div>
-                <label for="contract_date_end" string="Ngày kết thúc HĐ"/>
+                <label for="contract_date_end" string="Ngày kết thúc HĐ"
+                       invisible="not kv_has_contract"/>
+            </xpath>
+            <xpath expr="//page[@name='payroll_information']" position="inside">
+                <field name="kv_has_contract" invisible="1"/>
             </xpath>
             <xpath expr="//div[@name='contract_dates']" position="replace">
                 <div class="o_row" name="contract_dates">
                     <field name="contract_date_end" nolabel="1"
                            placeholder="Không thời hạn" class="o_hr_narrow_field"
-                           invisible="not contract_date_start"/>
+                           invisible="not kv_has_contract"/>
                     <widget name="button_new_contract"/>
                 </div>
             </xpath>
