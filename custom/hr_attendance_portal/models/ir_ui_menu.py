@@ -25,6 +25,7 @@ class IrUiMenu(models.Model):
                 "hr_attendance_portal.menu_hr_overtime_approved",
                 "hr_attendance_portal.menu_hr_department_off",
                 "hr_attendance.menu_hr_attendance_reporting",
+                "hr_attendance_offsystem.menu_hr_offsystem_hub",
             )
             allowed = set()
             for xmlid in allowed_xmlids:
