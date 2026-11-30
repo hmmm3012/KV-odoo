@@ -131,3 +131,28 @@ msgstr "Loại hợp đồng"
 #: model_terms:ir.ui.view,arch_db:kv_hr_contract.kv_hr_version_search_view_contract_hub
 msgid "Số HĐ"
 msgstr "Số HĐ"
+
+#. module: kv_hr_contract
+#: model:ir.model.fields,field_description:kv_hr_contract.field_hr_employee__kv_has_contract
+msgid "Has KV contract"
+msgstr "Có hợp đồng KV"
+
+#. module: kv_hr_contract
+#: model:ir.model.fields,field_description:kv_hr_contract.field_hr_departure_wizard__set_date_end
+msgid "Close contract"
+msgstr "Đóng hợp đồng"
+
+#. module: kv_hr_contract
+#: model:ir.model.fields,help:kv_hr_contract.field_hr_departure_wizard__set_date_end
+msgid "Set the end date on the current employee contract (hr.version)."
+msgstr "Đặt ngày kết thúc trên hợp đồng hiện tại (hr.version)."
+
+#. module: kv_hr_contract
+#: model_terms:ir.ui.view,arch_db:kv_hr_contract.kv_hr_departure_wizard_view_form
+msgid "Ngày kết thúc hợp đồng"
+msgstr "Ngày kết thúc hợp đồng"
+
+#. module: kv_hr_contract
+#: model_terms:ir.ui.view,arch_db:kv_hr_contract.kv_hr_departure_wizard_view_form
+msgid "Đóng hợp đồng"
+msgstr "Đóng hợp đồng"

@@ -230,6 +230,12 @@ class KVHRVersion(models.Model):
 class KVHREmployee(models.Model):
     _inherit = "hr.employee"
 
+    kv_has_contract = fields.Boolean(
+        string="Has KV contract",
+        compute="_compute_kv_has_contract",
+        help="True when the employee has a real contract (start date and/or HD number).",
+    )
+
     # hr.employee has its own `name`, so expose the version's contract number.
     kv_contract_name = fields.Char(
         string="Số hợp đồng",
@@ -241,6 +247,13 @@ class KVHREmployee(models.Model):
         related="version_id.contract_number",
         groups="hr.group_hr_manager",
     )
+
+    @api.depends("contract_date_start", "kv_contract_number")
+    def _compute_kv_has_contract(self):
+        for employee in self:
+            employee.kv_has_contract = bool(
+                employee.contract_date_start or employee.kv_contract_number
+            )
 
     def action_kv_assign_contract_number(self):
         self.ensure_one()
