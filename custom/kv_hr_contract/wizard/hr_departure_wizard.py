@@ -8,22 +8,11 @@ class HrDepartureWizard(models.TransientModel):
 
     kv_has_contract = fields.Boolean(compute="_compute_kv_has_contract")
 
-    set_date_end = fields.Boolean(
-        string="Close contract",
-        default=False,
-        help="Set the end date on the current employee contract (hr.version).",
-    )
-
-    @api.depends("employee_ids", "employee_ids.kv_has_contract")
+    @api.depends("employee_id", "employee_id.kv_has_contract")
     def _compute_kv_has_contract(self):
         for wizard in self:
-            employees = wizard.employee_ids
-            if len(employees) == 1:
-                wizard.kv_has_contract = employees.kv_has_contract
-            elif employees:
-                wizard.kv_has_contract = all(employees.mapped("kv_has_contract"))
-            else:
-                wizard.kv_has_contract = False
+            employee = wizard._kv_departure_employee()
+            wizard.kv_has_contract = bool(employee and employee.kv_has_contract)
 
     @staticmethod
     def _employees_from_context(env):
@@ -36,6 +25,8 @@ class HrDepartureWizard(models.TransientModel):
     def default_get(self, fields_list):
         res = super().default_get(fields_list)
         employees = self._employees_from_context(self.env)
+        if not employees and res.get("employee_id"):
+            employees = self.env["hr.employee"].browse(res["employee_id"])
         if employees and not any(employees.mapped("kv_has_contract")):
             res["set_date_end"] = False
         elif employees and any(employees.mapped("kv_has_contract")):
@@ -47,8 +38,8 @@ class HrDepartureWizard(models.TransientModel):
 
     def _kv_departure_employee(self):
         self.ensure_one()
-        if self.employee_ids:
-            return self.employee_ids[:1]
+        if self.employee_id:
+            return self.employee_id
         return self._employees_from_context(self.env)[:1]
 
     def _get_employee_departure_date(self):
@@ -69,7 +60,9 @@ class HrDepartureWizard(models.TransientModel):
         return fields.Date.today()
 
     def action_register_departure(self):
-        employees = self.employee_ids or self._employees_from_context(self.env)
+        employees = self._employees_from_context(self.env)
+        if self.employee_id:
+            employees = employees or self.employee_id
         if self.set_date_end:
             for employee in employees.filtered("kv_has_contract"):
                 version = employee.version_id

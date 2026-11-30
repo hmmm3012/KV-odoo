@@ -2,7 +2,6 @@
 """Archive (departure) wizard: hide contract close when employee has no HĐ."""
 from datetime import date
 
-from odoo import Command
 from odoo.tests import Form
 from odoo.tests.common import TransactionCase, tagged
 
@@ -10,9 +9,7 @@ from odoo.tests.common import TransactionCase, tagged
 @tagged("post_install", "-at_install")
 class TestDepartureWizardArchive(TransactionCase):
     def _wizard_view_arch(self):
-        return self.env.ref(
-            "kv_hr_contract.kv_hr_departure_wizard_view_form"
-        ).get_combined_arch()
+        return self.env.ref("hr.hr_departure_wizard_view_form").get_combined_arch()
 
     def test_kv_has_contract_false_without_start_or_number(self):
         employee = self.env["hr.employee"].create({"name": "KV ARCHIVE NO HĐ"})
@@ -28,6 +25,7 @@ class TestDepartureWizardArchive(TransactionCase):
 
     def test_departure_view_hides_contract_controls_without_contract(self):
         arch = self._wizard_view_arch()
+        self.assertEqual(arch.count('name="set_date_end"'), 1)
         self.assertIn('invisible="not kv_has_contract"', arch)
         self.assertIn('string="Ngày kết thúc hợp đồng"', arch)
         self.assertIn('string="Đóng hợp đồng"', arch)
@@ -48,7 +46,7 @@ class TestDepartureWizardArchive(TransactionCase):
         })
         reason = self.env["hr.departure.reason"].search([], limit=1)
         wizard = self.env["hr.departure.wizard"].create({
-            "employee_ids": [Command.link(employee.id)],
+            "employee_id": employee.id,
             "departure_reason_id": reason.id,
             "departure_date": date(2026, 6, 30),
             "set_date_end": True,
