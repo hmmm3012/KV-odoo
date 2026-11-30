@@ -96,7 +96,7 @@ class HrEmployee(models.Model):
         max_height=1920,
         copy=False,
         groups="hr.group_hr_user",
-        help="Ảnh mặt trước CCCD. Sau khi tải ảnh lên, bấm Tự nhập thông tin để đọc mã QR hoặc chữ in trên thẻ. Quê quán in trên CCCD được đọc từ ảnh này.",
+        help="Ảnh mặt trước CCCD. Sau khi tải ảnh lên, bấm Nhập hồ sơ bằng CCCD để đọc mã QR hoặc chữ in trên thẻ. Quê quán in trên CCCD được đọc từ ảnh này.",
     )
     id_card_back = fields.Image(
         string="CCCD mặt sau",
@@ -104,7 +104,7 @@ class HrEmployee(models.Model):
         max_height=1920,
         copy=False,
         groups="hr.group_hr_user",
-        help="Ảnh mặt sau CCCD. Dùng khi mã QR nằm ở mặt sau thay vì mặt trước. Sau khi tải ảnh lên, bấm Tự nhập thông tin để bắt đầu đọc.",
+        help="Ảnh mặt sau CCCD. Dùng khi mã QR nằm ở mặt sau thay vì mặt trước. Sau khi tải ảnh lên, bấm Nhập hồ sơ bằng CCCD để bắt đầu đọc.",
     )
 
     # Date of import
@@ -192,7 +192,7 @@ class HrEmployee(models.Model):
         return super().create(vals_list)
 
     def _id_card_user_feedback(self, status, values):
-        """Vietnamese notification for the Tự nhập thông tin button."""
+        """Vietnamese notification for the Nhập hồ sơ bằng CCCD button."""
         if status == "qr":
             message = "Đã đọc thông tin từ mã QR trên ảnh CCCD."
             if values.get("emp_place_of_origin"):
@@ -206,7 +206,7 @@ class HrEmployee(models.Model):
         if status == "empty":
             return (
                 "warning",
-                "Chưa có ảnh CCCD. Hãy tải lên ảnh mặt trước hoặc mặt sau rồi bấm Tự nhập thông tin.",
+                "Chưa có ảnh CCCD. Hãy tải lên ảnh mặt trước hoặc mặt sau rồi bấm Nhập hồ sơ bằng CCCD.",
             )
         if status == "unreadable":
             return (
@@ -232,7 +232,7 @@ class HrEmployee(models.Model):
     def read_id_card_from_images(self, front=None, back=None, employee_id=False):
         """Read QR (then OCR) from CCCD photos without writing the employee.
 
-        Called by the Tự nhập thông tin form widget so it also works on a
+        Called by the Nhập hồ sơ bằng CCCD form widget so it also works on a
         new, unsaved employee. Dates are returned as ISO strings.
         """
         front, back = self._resolve_id_card_images(front, back, employee_id)
@@ -245,7 +245,7 @@ class HrEmployee(models.Model):
             "source": status if status in ("qr", "ocr") else False,
             "status": status,
             "values": values,
-            "title": "Tự nhập thông tin",
+            "title": "Nhập hồ sơ bằng CCCD",
             "message": message,
             "notification_type": notification_type,
         }

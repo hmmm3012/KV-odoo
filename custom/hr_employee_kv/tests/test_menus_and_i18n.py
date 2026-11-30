@@ -47,7 +47,7 @@ class TestMenusAndI18n(TransactionCase):
         self.assertTrue(views, "expected an inherited view that adds kv_id_card_autofill")
         self.assertTrue(
             any("hr.group_hr_user" in (view.arch or "") for view in views),
-            "Tự nhập thông tin must stay limited to hr.group_hr_user",
+            "Nhập hồ sơ bằng CCCD must stay limited to hr.group_hr_user",
         )
         captain = new_test_user(
             self.env,
@@ -96,3 +96,12 @@ class TestMenusAndI18n(TransactionCase):
         self.assertIn("mobile_phone", arch)
         self.assertIn("Mã nhân viên", arch)
         self.assertIn("Điện thoại di động", arch)
+
+    def test_documents_group_limited_to_hr_officers(self):
+        view = self.env.ref(
+            "hr_employee_kv.view_employee_form_hide_documents_self_service",
+            raise_if_not_found=False,
+        )
+        self.assertTrue(view, "expected KV inherit hiding Documents for self-service")
+        self.assertIn("hr_document_group", view.arch)
+        self.assertIn("hr.group_hr_user", view.arch)

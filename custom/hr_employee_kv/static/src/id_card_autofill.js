@@ -51,7 +51,7 @@ export class IdCardAutofillWidget extends Component {
                 await this.props.record.update(result.values);
             }
             this.notification.add(result.message, {
-                title: result.title || _t("Tự nhập thông tin"),
+                title: result.title || _t("Nhập hồ sơ bằng CCCD"),
                 type: result.notification_type || "warning",
             });
         } catch (error) {
@@ -60,7 +60,7 @@ export class IdCardAutofillWidget extends Component {
                 (error && error.message) ||
                 _t("Không đọc được ảnh CCCD. Vui lòng thử lại.");
             this.notification.add(message, {
-                title: _t("Tự nhập thông tin"),
+                title: _t("Nhập hồ sơ bằng CCCD"),
                 type: "danger",
             });
         } finally {

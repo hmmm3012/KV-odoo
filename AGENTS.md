@@ -28,7 +28,7 @@ Không sửa core `odoo/` hay `addons/`.
 ## Bản đồ ngắn (chi tiết nằm ở docs/)
 
 - `custom/hr_attendance_portal` — cổng `/attendance`, GPS/WiFi, PIN, kiosk, Đội trưởng bộ phận
-- `custom/hr_employee_kv` — mã NV, CCCD (nút Tự nhập thông tin), badge, giấy GT, ẩn menu thừa, i18n
+- `custom/hr_employee_kv` — mã NV, CCCD (nút Nhập hồ sơ bằng CCCD), badge, giấy GT, ẩn menu thừa, i18n
 - `custom/hr_department_access` — giới hạn user theo phòng ban (`hr_authorized_department_ids`)
 - `custom/kv_hr_contract` — số HĐ `HD.YYYY.NNN` trên `hr.version`, PDF `/contracts/pdf/<id>`
 - Stack test: project Docker `kv-odoo-19-test`, image `kv-odoo:19`, cổng `127.0.0.1:8269`, DB tay `odoo_19_test`, 73 module chỉ HR

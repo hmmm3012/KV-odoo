@@ -201,9 +201,12 @@ class HrEmployee(models.Model):
             self._ensure_attendance_pin()
         watched = {"department_id", "image_1920", "emp_code"}
         if not self.env.context.get("skip_auto_attendance") and watched.intersection(vals):
-            self._apply_auto_attendance_setup(
-                sync_face="image_1920" in vals or "department_id" in vals,
+            # Re-enroll only when a new HR photo is written; clearing image_1920 must
+            # not wipe an existing attendance face enrollment.
+            sync_face = bool(vals.get("image_1920")) if "image_1920" in vals else (
+                "department_id" in vals
             )
+            self._apply_auto_attendance_setup(sync_face=sync_face)
         return res
 
     @api.model

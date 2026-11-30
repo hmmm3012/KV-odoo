@@ -320,6 +320,36 @@ class TestAttendancePortalSecurity(AttendancePortalMixin, TransactionCase):
                 "company_id": self.company.id,
             })
 
+    def test_clearing_hr_photo_keeps_face_enrollment(self):
+        with self._fake_face_embedding():
+            employee = self.env["hr.employee"].create({
+                "name": "Face Keep",
+                "emp_code": "KV0011122",
+                "department_id": self.department.id,
+                "image_1920": TINY_JPEG_B64,
+                "company_id": self.company.id,
+            })
+        self.assertTrue(employee.attendance_face_is_enrolled)
+        embedding = employee.sudo().attendance_face_embedding
+        employee.write({"image_1920": False})
+        self.assertFalse(employee.image_1920)
+        self.assertTrue(employee.sudo().attendance_face_embedding)
+        self.assertEqual(employee.sudo().attendance_face_embedding, embedding)
+        self.assertTrue(employee.attendance_face_is_enrolled)
+
+    def test_hr_photo_update_reenrolls_attendance_face(self):
+        with self._fake_face_embedding():
+            employee = self.env["hr.employee"].create({
+                "name": "Face Update",
+                "emp_code": "KV0012233",
+                "department_id": self.department.id,
+                "company_id": self.company.id,
+            })
+            self.assertFalse(employee.attendance_face_is_enrolled)
+            employee.write({"image_1920": TINY_JPEG_B64})
+        self.assertTrue(employee.attendance_face_image)
+        self.assertTrue(employee.attendance_face_is_enrolled)
+
     def test_aeon_bad_photo_still_saves_employee(self):
         department = self.env["hr.department"].create({
             "name": "AEONHL",
