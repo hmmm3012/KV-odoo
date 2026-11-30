@@ -69,6 +69,7 @@
                     <button name="action_open_correction_wizard" type="object" string="Adjust Work Hours" class="btn btn-secondary" invisible="not can_decide_session"/>
                     <button name="action_open_overtime_wizard" type="object" string="Review Overtime" class="btn btn-primary" invisible="not can_review_overtime"/>
                     <button name="action_deny_session" type="object" string="Deny Session" class="btn btn-secondary" confirm="Deny this shift?" invisible="not can_decide_session or session_state == 'denied'"/>
+                    <button name="action_open_transfer_validating_wizard" type="object" string="Transfer Validating Lot" class="btn btn-secondary" invisible="not is_cross_site" groups="hr_attendance.group_hr_attendance_officer"/>
                     <button name="action_open_hr_overtime_wizard" type="object" string="HR Overtime Review" class="btn btn-primary" invisible="not can_hr_review"/>
                     <button name="action_open_restore_wizard" type="object" string="Restore Session" class="btn btn-secondary" invisible="session_state != 'denied'" groups="hr_attendance.group_hr_attendance_officer"/>
                     <button name="action_close_session" type="object" string="Close Session" class="btn btn-secondary" invisible="session_state == 'closed'" groups="hr_attendance.group_hr_attendance_officer"/>
@@ -82,6 +83,7 @@
                 <button name="action_open_correction_wizard" type="object" string="Adjust Work Hours" invisible="not can_decide_session"/>
                 <button name="action_open_overtime_wizard" type="object" string="Review Overtime" invisible="not can_review_overtime"/>
                 <button name="action_deny_session" type="object" string="Deny Session" confirm="Deny this shift?" invisible="not can_decide_session or session_state == 'denied'"/>
+                <button name="action_open_transfer_validating_wizard" type="object" string="Transfer Validating Lot" invisible="not is_cross_site" groups="hr_attendance.group_hr_attendance_officer"/>
                 <button name="action_open_hr_overtime_wizard" type="object" string="HR Overtime Review" invisible="not can_hr_review"/>
                 <button name="action_open_restore_wizard" type="object" string="Restore Session" invisible="session_state != 'denied'" groups="hr_attendance.group_hr_attendance_officer"/>
                 <button name="action_close_session" type="object" string="Close Session" invisible="session_state == 'closed'" groups="hr_attendance.group_hr_attendance_officer"/>
@@ -117,6 +119,9 @@
                 <attribute name="invisible">1</attribute>
             </xpath>
             <xpath expr="//field[@name='employee_id']" position="after">
+                <field name="is_cross_site" widget="boolean_toggle" readonly="1"/>
+                <field name="validating_department_id" readonly="1"/>
+                <field name="validating_department_manual_id" readonly="1" groups="hr_attendance.group_hr_attendance_officer"/>
                 <field name="portal_review_status" widget="badge" invisible="1"/>
                 <field name="session_state" widget="badge"/>
                 <field name="exception_code"/>

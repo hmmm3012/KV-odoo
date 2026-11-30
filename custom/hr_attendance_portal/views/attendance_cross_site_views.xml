@@ -19,33 +19,6 @@
         </field>
     </record>
 
-    <record id="view_hr_attendance_form_cross_site_hr" model="ir.ui.view">
-        <field name="name">hr.attendance.form.cross.site.hr</field>
-        <field name="model">hr.attendance</field>
-        <field name="inherit_id" ref="view_hr_attendance_form_portal"/>
-        <field name="mode">primary</field>
-        <field name="arch" type="xml">
-            <xpath expr="//field[@name='employee_id']" position="after">
-                <field name="is_cross_site" widget="boolean_toggle" readonly="1"/>
-                <field name="validating_department_id" readonly="1"/>
-                <field name="validating_department_manual_id" readonly="1" groups="hr_attendance.group_hr_attendance_officer"/>
-            </xpath>
-            <xpath expr="//div[@name='session_actions']" position="inside">
-                <button name="action_open_transfer_validating_wizard" type="object"
-                        string="Transfer Validating Lot"
-                        class="btn btn-secondary"
-                        invisible="not is_cross_site"
-                        groups="hr_attendance.group_hr_attendance_officer"/>
-            </xpath>
-            <xpath expr="//form/header" position="inside">
-                <button name="action_open_transfer_validating_wizard" type="object"
-                        string="Transfer Validating Lot"
-                        invisible="not is_cross_site"
-                        groups="hr_attendance.group_hr_attendance_officer"/>
-            </xpath>
-        </field>
-    </record>
-
     <record id="action_hr_cross_site_attendance" model="ir.actions.act_window">
         <field name="name">Cross-Site Shifts</field>
         <field name="res_model">hr.attendance</field>
@@ -64,7 +37,7 @@
     <record id="action_hr_cross_site_attendance_view_form" model="ir.actions.act_window.view">
         <field name="sequence" eval="2"/>
         <field name="view_mode">form</field>
-        <field name="view_id" ref="view_hr_attendance_form_cross_site_hr"/>
+        <field name="view_id" ref="view_hr_attendance_form_portal"/>
         <field name="act_window_id" ref="action_hr_cross_site_attendance"/>
     </record>
 
