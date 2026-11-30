@@ -75,3 +75,25 @@ msgstr "Số hợp đồng"
 #: model_terms:ir.ui.view,arch_db:kv_hr_contract.view_hr_employee_form_kv_contract
 msgid "Tự cấp khi có ngày bắt đầu HĐ"
 msgstr "Tự cấp khi có ngày bắt đầu HĐ"
+
+#. module: kv_hr_contract
+#: model:ir.actions.act_window,name:kv_hr_contract.action_kv_hr_contract_hub
+#: model:ir.ui.menu,name:kv_hr_contract.menu_kv_hr_contract_hub
+msgid "Hợp đồng"
+msgstr "Hợp đồng"
+
+#. module: kv_hr_contract
+#: model_terms:ir.ui.view,arch_db:kv_hr_contract.kv_hr_version_search_view_contract_hub
+msgid "Chưa có số HĐ"
+msgstr "Chưa có số HĐ"
+
+#. module: kv_hr_contract
+#: model_terms:ir.ui.view,arch_db:kv_hr_contract.kv_hr_version_search_view_contract_hub
+msgid "Loại hợp đồng"
+msgstr "Loại hợp đồng"
+
+#. module: kv_hr_contract
+#: model_terms:ir.ui.view,arch_db:kv_hr_contract.kv_hr_version_list_view_contract_hub
+#: model_terms:ir.ui.view,arch_db:kv_hr_contract.kv_hr_version_search_view_contract_hub
+msgid "Số HĐ"
+msgstr "Số HĐ"
