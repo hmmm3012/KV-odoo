@@ -8,11 +8,14 @@ from odoo.tools import frozendict
 class ResUsers(models.Model):
     _inherit = "res.users"
 
+    @tools.ormcache("self.id")
     def _hr_site_captain_department_ids(self):
         """Departments this captain may view, including sub-departments.
 
         Read the relation table directly. The authorized-department field is
         restricted to Settings, and captains must not need that group.
+        Cached per user; hr_department_access clears the registry cache when
+        authorized departments change.
         """
         self.ensure_one()
         self.env.cr.execute(
@@ -25,14 +28,17 @@ class ResUsers(models.Model):
         )
         root_ids = [row[0] for row in self.env.cr.fetchall()]
         if not root_ids:
-            return []
-        return self.env["hr.department"].sudo().search([("id", "child_of", root_ids)]).ids
+            return ()
+        return tuple(self.env["hr.department"].sudo().search([("id", "child_of", root_ids)]).ids)
 
+    @tools.ormcache("self.id")
     def _hr_site_captain_location_ids(self):
         department_ids = self._hr_site_captain_department_ids()
         if not department_ids:
-            return []
-        return self.env["hr.department"].sudo().browse(department_ids).mapped("attendance_location_id").ids
+            return ()
+        return tuple(
+            self.env["hr.department"].sudo().browse(department_ids).mapped("attendance_location_id").ids
+        )
 
     def _hr_site_captain_employee_domain(self):
         """Own staff, plus people who punched at this captain's workplace."""

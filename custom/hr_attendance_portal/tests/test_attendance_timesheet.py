@@ -316,3 +316,29 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
         })
         with self.assertRaises(AccessError):
             wizard.action_export()
+
+    def test_captain_cannot_open_other_lot_timesheet(self):
+        wizard = self.env["hr.attendance.timesheet.wizard"].with_user(self.captain).create({
+            "department_id": self.other_department.id,
+            "date_from": fields.Date.to_date("2026-09-01"),
+            "date_to": fields.Date.to_date("2026-09-02"),
+        })
+        with self.assertRaises(AccessError):
+            wizard._prepare_timesheet()
+
+    def test_timesheet_attendances_are_cached_on_the_wizard(self):
+        day = datetime(2026, 9, 1, 1, 0, 0)
+        self._shift(self.employee, day, 8, self.department)
+        wizard = self.env["hr.attendance.timesheet.wizard"].with_user(self.captain).create({
+            "department_id": self.department.id,
+            "date_from": fields.Date.to_date("2026-09-01"),
+            "date_to": fields.Date.to_date("2026-09-01"),
+        })
+        departments = wizard._timesheet_departments()
+        department_ids = set(departments.ids)
+        location_ids = set(departments.mapped("attendance_location_id").ids)
+        first = wizard._timesheet_attendances(department_ids, location_ids)
+        second = wizard._timesheet_attendances(department_ids, location_ids)
+        self.assertEqual(first, second)
+        self.assertIs(first, second)
+

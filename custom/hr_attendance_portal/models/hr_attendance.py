@@ -29,24 +29,28 @@ class HrAttendance(models.Model):
         string="Check-in Workplace",
         readonly=True,
         ondelete="set null",
+        index=True,
     )
     out_location_id = fields.Many2one(
         "hr.attendance.location",
         string="Check-out Workplace",
         readonly=True,
         ondelete="set null",
+        index=True,
     )
     in_department_id = fields.Many2one(
         "hr.department",
         string="Check-in Department",
         readonly=True,
         ondelete="set null",
+        index=True,
     )
     out_department_id = fields.Many2one(
         "hr.department",
         string="Check-out Department",
         readonly=True,
         ondelete="set null",
+        index=True,
     )
     validating_department_manual_id = fields.Many2one(
         "hr.department",

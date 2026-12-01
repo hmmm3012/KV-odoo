@@ -207,6 +207,21 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         self.preview_html = self._render_preview_html()
         return True
 
+    def _check_department_access(self):
+        """Ensure the current user may build a timesheet for this parking lot."""
+        self.ensure_one()
+        department = self.sudo().department_id
+        if not department:
+            raise UserError(self.env._("Choose the parking lot to export."))
+        user = self.env.user
+        if user.has_group("hr_attendance.group_hr_attendance_officer") or user.has_group("base.group_system"):
+            return department
+        if user.has_group("hr_attendance_portal.group_hr_attendance_site_captain"):
+            if department.id not in user._hr_site_captain_department_ids():
+                raise AccessError(self.env._("You cannot open this parking lot timesheet."))
+            return department
+        raise AccessError(self.env._("You cannot open this parking lot timesheet."))
+
     def _check_export(self):
         self.ensure_one()
         if not self.date_from or not self.date_to:
@@ -215,18 +230,12 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             raise UserError(self.env._("The start date must be on or before the end date."))
         if (self.date_to - self.date_from).days + 1 > MAX_EXPORT_DAYS:
             raise UserError(self.env._("Export at most %s days at a time.", MAX_EXPORT_DAYS))
-        department = self.sudo().department_id
-        if not department:
-            raise UserError(self.env._("Choose the parking lot to export."))
-        department.with_user(self.env.user).check_access("read")
+        self._check_department_access()
 
     def _check_allowance(self):
         self.ensure_one()
         self._allowance_period()
-        department = self.sudo().department_id
-        if not department:
-            raise UserError(self.env._("Choose the parking lot to export."))
-        department.with_user(self.env.user).check_access("read")
+        self._check_department_access()
 
     @api.model
     def _check_row_order_department(self, department):
@@ -322,8 +331,10 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         one day at one lot do not inherit hours from every sibling lot.
         """
         self.ensure_one()
-        department = self.department_id
-        child_lots = self.env["hr.department"].search([
+        self._check_department_access()
+        department = self.sudo().department_id
+        Depart = self.sudo().env["hr.department"]
+        child_lots = Depart.search([
             ("id", "child_of", department.id),
             ("id", "!=", department.id),
             ("attendance_location_id", "!=", False),
@@ -337,7 +348,7 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
                 "lots": ", ".join(child_lots.mapped("name")[:8])
                 + ("…" if len(child_lots) > 8 else ""),
             })
-        return self.env["hr.department"].search([("id", "child_of", department.id)])
+        return Depart.search([("id", "child_of", department.id)])
 
     def _prepare_timesheet(self):
         """Build official, mobile, and support rows for the selected parking lot.
@@ -376,8 +387,9 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             slot["overtime"] = float_round((slot.get("overtime") or 0.0) + overtime, precision_digits=2)
 
         order_map = self._timesheet_row_order_map()
+        Employees = self.sudo().env["hr.employee"]
         official_employees = self._sort_employees_for_timesheet(
-            self.env["hr.employee"].search(
+            Employees.search(
                 [("department_id", "in", list(department_ids))],
                 order="name, id",
             ),
@@ -385,7 +397,7 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         )
         official_ids = set(official_employees.ids)
         support_employees = self._sort_employees_for_timesheet(
-            self.env["hr.employee"].browse([
+            Employees.browse([
                 employee_id for employee_id in buckets if employee_id not in official_ids
             ]),
             order_map,
@@ -431,6 +443,22 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         }
 
     def _timesheet_attendances(self, department_ids, location_ids):
+        cache_key = (
+            self.date_from,
+            self.date_to,
+            frozenset(department_ids),
+            frozenset(location_ids),
+        )
+        # Recordsets reject unknown attributes, so keep the cache on the cursor.
+        cache_store = getattr(self.env.cr, "_kv_timesheet_attendance_cache", None)
+        if cache_store is None:
+            cache_store = {}
+            setattr(self.env.cr, "_kv_timesheet_attendance_cache", cache_store)
+        record_key = (self._ids, cache_key)
+        cached = cache_store.get(record_key)
+        if cached is not None:
+            return cached
+        self._check_department_access()
         start = fields.Datetime.to_datetime(self.date_from) - timedelta(days=1)
         end = fields.Datetime.to_datetime(self.date_to) + timedelta(days=2)
         domain = [
@@ -459,10 +487,12 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             ("out_location_id", "=", False),
         ]
         site = ["|"] * len(alternatives) + alternatives + unmarked_home
-        attendances = self.env["hr.attendance"].search(domain + site)
-        return attendances.filtered(
+        attendances = self.sudo().env["hr.attendance"].search(domain + site)
+        attendances = attendances.filtered(
             lambda attendance: self._matches_site(attendance, department_ids, location_ids)
         )
+        cache_store[record_key] = attendances
+        return attendances
 
     @api.model
     def _matches_site(self, attendance, department_ids, location_ids):
