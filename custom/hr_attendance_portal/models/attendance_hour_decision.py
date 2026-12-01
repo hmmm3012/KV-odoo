@@ -46,6 +46,7 @@ class HrAttendanceHourDecision(models.Model):
             ("deny_session", "Deny Session"),
             ("reduce_regular", "Adjust Work Hours"),
             ("restore_session", "Restore Session"),
+            ("undo_deny", "Undo Deny"),
             ("confirm_checkout", "Confirm Checkout"),
             ("transfer_validating", "Transfer Validating Lot"),
         ],
