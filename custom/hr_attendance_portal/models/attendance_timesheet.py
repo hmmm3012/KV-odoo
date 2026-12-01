@@ -819,6 +819,27 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         return self.env["hr.employee"].sudo().search(domain)
 
     @api.model
+    def allowance_employees_without_hours(self, department_id, work_date, employee_ids):
+        """Employee ids (subset of ``employee_ids``) with no payroll hours on ``work_date``."""
+        department = self._ensure_allowance_department(
+            self.env["hr.department"].browse(int(department_id))
+        )
+        work_date = fields.Date.to_date(work_date)
+        if not work_date:
+            return []
+        ids = sorted({int(employee_id) for employee_id in (employee_ids or []) if employee_id})
+        if not ids:
+            return []
+        probe = self.new({
+            "department_id": department.id,
+            "date_from": work_date,
+            "date_to": work_date,
+            "allowance_date": work_date,
+        })
+        worked = set(probe._employees_with_hours_on(work_date).ids)
+        return [employee_id for employee_id in ids if employee_id not in worked]
+
+    @api.model
     def search_allowance_employees(self, department_id, term="", limit=15):
         """Autocomplete for the day grid: employees at the selected lot."""
         department = self._ensure_allowance_department(
@@ -1267,6 +1288,7 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         if not work_date:
             raise UserError(self.env._("Chọn ngày cần ghi phụ cấp."))
         lines = self._normalize_daily_allowance_lines(lines)
+        line_employee_ids = {line["employee_id"] for line in lines}
         probe = self.new({
             "department_id": department.id,
             "date_from": work_date,
@@ -1283,7 +1305,9 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
                 ("date", "=", work_date),
             ])
         }
-        allowed_ids = set(worked.ids) | set(existing) | eligible
+        allowed_ids = (
+            set(worked.ids) | set(existing) | eligible | line_employee_ids
+        )
         for line in lines:
             employee_id = line["employee_id"]
             if employee_id not in allowed_ids:
