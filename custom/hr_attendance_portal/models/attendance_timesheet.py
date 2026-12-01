@@ -449,9 +449,15 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             frozenset(department_ids),
             frozenset(location_ids),
         )
-        cached = getattr(self, "_timesheet_attendance_cache", None)
-        if cached and cached[0] == cache_key:
-            return cached[1]
+        # Recordsets reject unknown attributes, so keep the cache on the cursor.
+        cache_store = getattr(self.env.cr, "_kv_timesheet_attendance_cache", None)
+        if cache_store is None:
+            cache_store = {}
+            setattr(self.env.cr, "_kv_timesheet_attendance_cache", cache_store)
+        record_key = (self._ids, cache_key)
+        cached = cache_store.get(record_key)
+        if cached is not None:
+            return cached
         self._check_department_access()
         start = fields.Datetime.to_datetime(self.date_from) - timedelta(days=1)
         end = fields.Datetime.to_datetime(self.date_to) + timedelta(days=2)
@@ -485,7 +491,7 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         attendances = attendances.filtered(
             lambda attendance: self._matches_site(attendance, department_ids, location_ids)
         )
-        self._timesheet_attendance_cache = (cache_key, attendances)
+        cache_store[record_key] = attendances
         return attendances
 
     @api.model
