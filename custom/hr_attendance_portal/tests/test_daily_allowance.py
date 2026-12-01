@@ -206,6 +206,30 @@ class TestDailyAllowance(AttendancePortalMixin, TransactionCase):
         with self.assertRaises(AccessError):
             self._save(self.department, self.employee, "co", user=self.other_captain)
 
+    def test_new_allowance_roster_without_hours_saves_stale_grid(self):
+        """Roster employee with no payroll hours that day can receive a new allowance."""
+        payload = self._save(self.department, self.idle, "co", user=self.captain)
+        stored = self.env["hr.attendance.daily.allowance"].search([
+            ("employee_id", "=", self.idle.id),
+            ("department_id", "=", self.department.id),
+            ("date", "=", "2026-09-01"),
+        ])
+        self.assertEqual(len(stored), 1)
+        self.assertEqual(stored.allowance_type, "co")
+        self.assertIn("An Idle", payload["grid_html"])
+        self.assertIn("không có ca làm việc", payload["grid_html"])
+
+    def test_allowance_employees_without_hours(self):
+        wizard = self.env["hr.attendance.timesheet.wizard"]
+        day = datetime(2026, 9, 2, 1, 0, 0)
+        self._shift(self.employee, day, 4, self.department)
+        stale = wizard.allowance_employees_without_hours(
+            self.department.id,
+            "2026-09-02",
+            [self.employee.id, self.idle.id],
+        )
+        self.assertEqual(stale, [self.idle.id])
+
     def test_stale_allowance_can_be_cleared(self):
         self.env["hr.attendance.daily.allowance"].create({
             "employee_id": self.idle.id,

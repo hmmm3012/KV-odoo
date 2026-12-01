@@ -187,10 +187,22 @@ function uniqueAllowanceLines(rawLines) {
     return [...byEmployee.values()];
 }
 
+function appendAllowanceStaleNotice(nameCell) {
+    if (!nameCell || nameCell.querySelector(".kv-allowance-stale")) {
+        return;
+    }
+    nameCell.appendChild(document.createTextNode(" "));
+    const notice = document.createElement("span");
+    notice.className = "kv-allowance-stale";
+    notice.textContent = "không có ca làm việc";
+    nameCell.appendChild(notice);
+}
+
 function enableAllowanceEditor(root, {
     getWorkDate,
     onSave,
     onSearchEmployees,
+    onCheckHours,
     onGetDefaultConfig,
     onSaveDefaultConfig,
 }) {
@@ -233,13 +245,45 @@ function enableAllowanceEditor(root, {
         return row;
     };
 
-    const ensureRow = (employee) => {
+    const markStaleRows = async (rows) => {
+        if (!onCheckHours || !rows.length) {
+            return;
+        }
+        const currentGrid = grid();
+        if (!currentGrid) {
+            return;
+        }
+        const departmentId = Number(currentGrid.dataset.departmentId || 0);
+        const date = resolveAllowanceWorkDate(getWorkDate, currentGrid);
+        const employeeIds = rows
+            .map((row) => Number(row.dataset.employeeId || 0))
+            .filter((employeeId) => employeeId > 0);
+        if (!departmentId || !date || !employeeIds.length) {
+            return;
+        }
+        try {
+            const staleIds = new Set(
+                (await onCheckHours(departmentId, date, employeeIds)).map(Number)
+            );
+            for (const row of rows) {
+                const employeeId = Number(row.dataset.employeeId || 0);
+                if (staleIds.has(employeeId)) {
+                    appendAllowanceStaleNotice(row.querySelector(".kv-allowance-name"));
+                }
+            }
+        } catch (_error) {
+            /* Stale hint is optional; saving still works without it. */
+        }
+    };
+
+    const ensureRow = async (employee) => {
         const currentGrid = grid();
         if (!currentGrid) {
             return null;
         }
         const existing = scrollToRow(employee.id);
         if (existing) {
+            await markStaleRows([existing]);
             return existing;
         }
         const tbody = currentGrid.querySelector(".kv-allowance-table tbody");
@@ -260,6 +304,7 @@ function enableAllowanceEditor(root, {
         row.appendChild(nameCell);
         row.appendChild(selectCell);
         tbody.appendChild(row);
+        await markStaleRows([row]);
         row.scrollIntoView({ block: "nearest" });
         row.querySelector("select")?.focus();
         return row;
@@ -523,7 +568,7 @@ function enableAllowanceEditor(root, {
         const suggestItem = event.target.closest(".kv-allowance-suggest-item");
         if (suggestItem) {
             event.preventDefault();
-            ensureRow({
+            await ensureRow({
                 id: Number(suggestItem.dataset.employeeId),
                 name: suggestItem.dataset.employeeName,
             });
@@ -563,7 +608,7 @@ function enableAllowanceEditor(root, {
                             `.kv-allowance-row[data-employee-id="${employeeId}"]`
                         );
                         if (!row) {
-                            row = ensureRow({
+                            row = await ensureRow({
                                 id: employeeId,
                                 name: employee.employee_name || "",
                             });
@@ -864,6 +909,12 @@ export class TimesheetPreviewField extends Component {
                                 "hr.attendance.timesheet.wizard",
                                 "search_allowance_employees",
                                 [departmentId, term]
+                            ),
+                        onCheckHours: (departmentId, workDate, employeeIds) =>
+                            this.orm.call(
+                                "hr.attendance.timesheet.wizard",
+                                "allowance_employees_without_hours",
+                                [departmentId, workDate, employeeIds]
                             ),
                         onGetDefaultConfig: (departmentId) =>
                             this.orm.call(
