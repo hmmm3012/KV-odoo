@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <!-- Vietnamese UI: day/month/two-digit year (was %d/%m/%Y from base data). -->
+    <record id="base.lang_vi_VN" model="res.lang">
+        <field name="date_format">%d/%m/%y</field>
+    </record>
+</odoo>
