@@ -2,6 +2,7 @@
 
 import { Component, useState } from "@odoo/owl";
 import { _t } from "@web/core/l10n/translation";
+import { parseDate, parseDateTime } from "@web/core/l10n/dates";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { standardWidgetProps } from "@web/views/widgets/standard_widget_props";
@@ -23,6 +24,26 @@ function imageArg(value) {
         return FROM_RECORD;
     }
     return FROM_RECORD;
+}
+
+/** Odoo 19 form records keep dates as Luxon values; RPC returns "YYYY-MM-DD" strings. */
+function valuesForRecordUpdate(record, values) {
+    const parsed = {};
+    for (const [fieldName, value] of Object.entries(values || {})) {
+        const field = record.fields[fieldName];
+        if (!field || value === false || value === null || value === undefined) {
+            parsed[fieldName] = value;
+            continue;
+        }
+        if (field.type === "date" && typeof value === "string") {
+            parsed[fieldName] = parseDate(value);
+        } else if (field.type === "datetime" && typeof value === "string") {
+            parsed[fieldName] = parseDateTime(value);
+        } else {
+            parsed[fieldName] = value;
+        }
+    }
+    return parsed;
 }
 
 export class IdCardAutofillWidget extends Component {
@@ -48,7 +69,9 @@ export class IdCardAutofillWidget extends Component {
                 employee_id: this.props.record.resId || false,
             });
             if (result.ok && result.values) {
-                await this.props.record.update(result.values);
+                await this.props.record.update(
+                    valuesForRecordUpdate(this.props.record, result.values)
+                );
             }
             this.notification.add(result.message, {
                 title: result.title || _t("Nhập hồ sơ bằng CCCD"),
