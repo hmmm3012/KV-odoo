@@ -199,19 +199,23 @@
                         <page string="Tổng hợp tháng" name="monthly">
                             <field name="sheet_employee_ids" nolabel="1"
                                    class="o_hr_kpi_monthly_list"
-                                   domain="[('total_deduction_percent', '&gt;', 0)]"
+                                   domain="[('has_deduction', '=', True)]"
                                    context="{'default_sheet_id': sheet_id}"
                                    readonly="captain_readonly">
-                                <list editable="bottom" create="false" delete="false"
+                                <list js_class="kpi_hub_monthly_list"
+                                      editable="bottom" create="false" delete="false"
                                       open_form_view="0" no_open="1"
                                       decoration-danger="total_deduction_percent &gt;= 50">
                                     <field name="employee_id" readonly="1"/>
-                                    <field name="manual_a_percent" string="A % tay"/>
+                                    <field name="has_deduction" column_invisible="True"/>
+                                    <field name="rollup_a_percent" string="A %"/>
                                     <field name="manual_a_note" string="A mô tả" optional="hide"/>
-                                    <field name="group_a_percent" string="A %" readonly="1"/>
-                                    <field name="manual_b_percent" string="B % tay"/>
+                                    <field name="group_a_percent" column_invisible="True"/>
+                                    <field name="rollup_b_percent" string="B %"/>
                                     <field name="manual_b_note" string="B mô tả" optional="hide"/>
-                                    <field name="group_b_percent" string="B %" readonly="1"/>
+                                    <field name="group_b_percent" column_invisible="True"/>
+                                    <field name="manual_a_percent" column_invisible="True"/>
+                                    <field name="manual_b_percent" column_invisible="True"/>
                                     <field name="group_c_percent" string="C %" readonly="1"/>
                                     <field name="group_d_percent" string="D %" readonly="1"/>
                                     <field name="group_e_percent" string="E %" readonly="1"/>

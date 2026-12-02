@@ -90,6 +90,7 @@ class HrKpiHub(models.TransientModel):
         else:
             sheet._normalize_legacy_submitted()
             sheet._ensure_employee_lines()
+        sheet.employee_ids.action_recompute()
         return sheet
 
     def _update_sheet(self):

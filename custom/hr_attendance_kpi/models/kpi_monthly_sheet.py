@@ -244,12 +244,15 @@ class HrKpiMonthlySheet(models.Model):
         for col, label in enumerate(headers):
             sheet.write(2, col, label, bold)
         row = 3
-        for line in self.employee_ids.sorted(lambda l: (l.employee_id.name or "").casefold()):
+        lines = self.employee_ids.filtered(lambda l: l.has_deduction).sorted(
+            lambda l: (l.employee_id.name or "").casefold()
+        )
+        for line in lines:
             sheet.write(row, 0, line.employee_id.emp_code or "", cell)
             sheet.write(row, 1, line.employee_id.name or "", cell)
-            sheet.write(row, 2, line.manual_a_percent or 0, cell)
+            sheet.write(row, 2, line.rollup_a_percent or 0, cell)
             sheet.write(row, 3, line.manual_a_note or "", cell)
-            sheet.write(row, 4, line.manual_b_percent or 0, cell)
+            sheet.write(row, 4, line.rollup_b_percent or 0, cell)
             sheet.write(row, 5, line.manual_b_note or "", cell)
             sheet.write(row, 6, line.group_c_percent or 0, cell)
             sheet.write(row, 7, line.group_d_percent or 0, cell)

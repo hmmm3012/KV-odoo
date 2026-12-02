@@ -10,10 +10,23 @@ patch(ListRenderer.prototype, {
      */
     async onCellClicked(record, column, ev) {
         const monthlyRoot = ev.target.closest(".o_hr_kpi_monthly_list");
+        const deductionColumn =
+            column.name &&
+            [
+                "rollup_a_percent",
+                "rollup_b_percent",
+                "group_c_percent",
+                "group_d_percent",
+                "group_e_percent",
+                "group_f_percent",
+                "total_deduction_percent",
+                "kpi_remaining_percent",
+            ].includes(column.name);
         if (
             monthlyRoot &&
             record.resModel === "hr.kpi.monthly.employee" &&
-            (this.isCellReadonly(column, record) || column.type === "button")
+            ((this.isCellReadonly(column, record) || column.type === "button") &&
+                (column.type === "button" || deductionColumn || column.name === "employee_id"))
         ) {
             if (ev.target.closest("button")) {
                 return super.onCellClicked(record, column, ev);

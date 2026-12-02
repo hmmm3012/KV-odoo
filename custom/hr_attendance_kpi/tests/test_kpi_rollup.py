@@ -392,6 +392,28 @@ class TestHrAttendanceKpi(TransactionCase):
         self._daily_fail(self.month, self.criterion_uniform)
         self.line.action_recompute()
         self.assertGreater(self.line.total_deduction_percent, 0)
+        self.assertTrue(self.line.has_deduction)
         self.assertEqual(other_line.total_deduction_percent, 0.0)
-        visible = self.sheet.employee_ids.filtered(lambda l: l.total_deduction_percent > 0)
+        self.assertFalse(other_line.has_deduction)
+        visible = self.sheet.employee_ids.filtered("has_deduction")
         self.assertEqual(visible.mapped("employee_id"), self.employee)
+
+    def test_rollup_ab_single_column_combines_manual_and_daily(self):
+        self.line.write({"manual_a_percent": 5, "manual_b_percent": 3})
+        self._daily_fail(self.month, self.criterion_safety)
+        self.line.action_recompute()
+        self.assertEqual(self.line.group_a_percent, 20.0)
+        self.line.invalidate_recordset()
+        self.assertEqual(self.line.rollup_a_percent, 25.0)
+        self.assertEqual(self.line.rollup_b_percent, 3.0)
+        self.line.write({"rollup_a_percent": 12.0})
+        self.assertEqual(self.line.manual_a_percent, 12.0)
+        self.assertEqual(self.line.rollup_a_percent, 12.0)
+
+    def test_hub_monthly_list_view_one_column_per_group(self):
+        arch = self.env.ref("hr_attendance_kpi.view_hr_kpi_hub_form").arch
+        self.assertNotIn("A % tay", arch)
+        self.assertNotIn("B % tay", arch)
+        self.assertIn('name="rollup_a_percent"', arch)
+        self.assertIn('name="rollup_b_percent"', arch)
+        self.assertIn("has_deduction", arch)

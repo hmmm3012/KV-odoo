@@ -54,11 +54,54 @@ class HrKpiMonthlyEmployee(models.Model):
     group_d_percent = fields.Float(string="D — % trừ", readonly=True)
     group_e_percent = fields.Float(string="E — % trừ", readonly=True)
     group_f_percent = fields.Float(string="F — % trừ", readonly=True)
+    rollup_a_percent = fields.Float(
+        string="A %",
+        compute="_compute_rollup_ab_percent",
+        inverse="_inverse_rollup_a_percent",
+        help="Tổng trừ nhóm A (KPI ngày + nhập tay tháng).",
+    )
+    rollup_b_percent = fields.Float(
+        string="B %",
+        compute="_compute_rollup_ab_percent",
+        inverse="_inverse_rollup_b_percent",
+        help="Tổng trừ nhóm B (KPI ngày + nhập tay tháng).",
+    )
     total_deduction_percent = fields.Float(string="Tổng % trừ", readonly=True)
+    has_deduction = fields.Boolean(
+        string="Có trừ KPI",
+        compute="_compute_has_deduction",
+        store=True,
+        index=True,
+    )
     kpi_remaining_percent = fields.Float(string="Còn lại %", readonly=True)
     note = fields.Char(string="Ghi chú")
 
     daily_line_ids = fields.One2many("hr.kpi.daily.line", "monthly_employee_id", string="Chi tiết ngày")
+
+    @api.depends("manual_a_percent", "group_a_percent", "manual_b_percent", "group_b_percent")
+    def _compute_rollup_ab_percent(self):
+        for line in self:
+            line.rollup_a_percent = (line.manual_a_percent or 0.0) + (line.group_a_percent or 0.0)
+            line.rollup_b_percent = (line.manual_b_percent or 0.0) + (line.group_b_percent or 0.0)
+
+    def _inverse_rollup_a_percent(self):
+        for line in self:
+            daily = line.group_a_percent or 0.0
+            manual = max(0.0, (line.rollup_a_percent or 0.0) - daily)
+            if (line.manual_a_percent or 0.0) != manual:
+                line.manual_a_percent = manual
+
+    def _inverse_rollup_b_percent(self):
+        for line in self:
+            daily = line.group_b_percent or 0.0
+            manual = max(0.0, (line.rollup_b_percent or 0.0) - daily)
+            if (line.manual_b_percent or 0.0) != manual:
+                line.manual_b_percent = manual
+
+    @api.depends("total_deduction_percent")
+    def _compute_has_deduction(self):
+        for line in self:
+            line.has_deduction = (line.total_deduction_percent or 0.0) > 0.0
 
     _employee_sheet_uniq = models.Constraint(
         "unique(sheet_id, employee_id)",
@@ -71,7 +114,10 @@ class HrKpiMonthlyEmployee(models.Model):
             line.sheet_id._check_department_access()
 
     def write(self, vals):
-        manual_fields = {"manual_a_percent", "manual_a_note", "manual_b_percent", "manual_b_note", "note"}
+        manual_fields = {
+            "manual_a_percent", "manual_a_note", "manual_b_percent", "manual_b_note",
+            "note", "rollup_a_percent", "rollup_b_percent",
+        }
         if manual_fields.intersection(vals) and not self.env["hr.kpi.monthly.sheet"]._user_is_hr():
             self._check_sheet_editable()
         res = super().write(vals)
