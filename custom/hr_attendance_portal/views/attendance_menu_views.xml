@@ -8,7 +8,7 @@
     groups="hr_attendance_portal.group_hr_attendance_site_captain,hr_attendance.group_hr_attendance_officer,hr.group_hr_user"
   />
 
-  <record id="hr_attendance.menu_hr_attendance_view_attendances" model="ir.ui.menu">
+  <record id="hr_attendance.menu_hr_attendance_view_attendances_management" model="ir.ui.menu">
     <field name="sequence" eval="10"/>
   </record>
 
