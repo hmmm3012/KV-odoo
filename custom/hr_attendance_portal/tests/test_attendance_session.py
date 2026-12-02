@@ -53,19 +53,24 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
             (timedelta(hours=1, minutes=25), 1.5),
             (timedelta(hours=1, minutes=30), 1.5),
             (timedelta(hours=1, minutes=31), 1.5),
-            (timedelta(hours=1, minutes=49), 1.5),
+            (timedelta(hours=1, minutes=44), 1.5),
+            (timedelta(hours=1, minutes=45), 2.0),
+            (timedelta(hours=1, minutes=49), 2.0),
+            (timedelta(hours=1, minutes=59), 2.0),
             (timedelta(hours=4, minutes=31), 4.5),
             (timedelta(hours=1, minutes=50), 2.0),
             (timedelta(hours=1, minutes=52), 2.0),
             (timedelta(hours=2, minutes=20), 2.0),
             (timedelta(hours=2, minutes=28), 2.5),
             (timedelta(hours=2, minutes=40), 2.5),
+            (timedelta(hours=2, minutes=45), 3.0),
             (timedelta(hours=2, minutes=55), 3.0),
             (timedelta(hours=7, minutes=27), 7.5),
             (timedelta(hours=9, minutes=15), 9.0),
             (timedelta(hours=12, minutes=24), 12.0),
             (timedelta(hours=12, minutes=30), 12.5),
-            (timedelta(hours=12, minutes=49), 12.5),
+            (timedelta(hours=12, minutes=44), 12.5),
+            (timedelta(hours=12, minutes=49), 13.0),
             (timedelta(hours=12, minutes=50), 13.0),
             (timedelta(hours=12), 12.0),
         )
@@ -81,8 +86,8 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
 
         under = self._session(7 + 44 / 60)
         self.assertAlmostEqual(under.raw_elapsed_hours, 7 + 44 / 60, places=2)
-        self.assertAlmostEqual(under.recognized_regular_hours, 7.0, places=4)
-        self.assertAlmostEqual(under.payroll_regular_hours, 7.0, places=4)
+        self.assertAlmostEqual(under.recognized_regular_hours, 7.5, places=4)
+        self.assertAlmostEqual(under.payroll_regular_hours, 7.5, places=4)
         self.assertEqual(under.overtime_candidate_hours, 0)
 
         over_end = under.check_in - timedelta(minutes=1)
