@@ -22,11 +22,10 @@ class IrUiMenu(models.Model):
                 "hr_attendance_portal.menu_hr_overtime_to_approve",
                 "hr_attendance_portal.menu_hr_cross_site_attendance",
                 "hr_attendance_portal.menu_hr_attendance_timesheet",
-                "hr_attendance_portal.menu_hr_attendance_event",
                 "hr_attendance_portal.menu_hr_overtime_approved",
-                "hr_attendance_portal.menu_hr_department_off",
                 "hr_attendance.menu_hr_attendance_reporting",
                 "hr_attendance_offsystem.menu_hr_offsystem_hub",
+                "hr_attendance_portal.menu_hr_attendance_more",
             )
             allowed = set()
             for xmlid in allowed_xmlids:
@@ -46,9 +45,10 @@ class IrUiMenu(models.Model):
             "hr_attendance_portal.menu_site_captain_attendance",
             "hr_attendance_portal.menu_site_captain_session",
             "hr_attendance_portal.menu_hr_attendance_timesheet",
-            "hr_attendance_portal.menu_site_captain_exception",
             "hr_attendance_portal.menu_hr_overtime_approved",
             "hr_attendance_portal.menu_site_captain_event",
+            "hr_attendance_portal.menu_hr_attendance_more",
+            "hr_attendance_portal.menu_site_captain_exception",
             "hr_attendance_portal.menu_hr_department_off",
             "hr_attendance_portal.menu_hr_department_off_calendar",
             "hr_attendance_portal.menu_hr_department_off_list",
@@ -87,6 +87,9 @@ class IrUiMenu(models.Model):
             "hr_attendance_portal.action_hr_overtime_approved": "Đã duyệt",
             "hr_attendance_portal.menu_hr_cross_site_attendance": "Vào A ra B",
             "hr_attendance_portal.action_hr_cross_site_attendance": "Vào A ra B",
+            "hr_attendance_portal.menu_hr_attendance_more": "Khác",
+            "hr_attendance_portal.menu_site_captain_event": "Tất cả các lượt",
+            "hr_attendance_portal.action_site_captain_event": "Tất cả các lượt",
         }
         for xmlid, label in labels.items():
             record = self.env.ref(xmlid, raise_if_not_found=False)

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+  <menuitem
+    id="menu_hr_attendance_more"
+    name="More"
+    parent="hr_attendance.menu_hr_attendance_root"
+    sequence="70"
+    groups="hr_attendance_portal.group_hr_attendance_site_captain,hr_attendance.group_hr_attendance_officer,hr.group_hr_user"
+  />
+
+  <record id="hr_attendance.menu_hr_attendance_view_attendances" model="ir.ui.menu">
+    <field name="sequence" eval="10"/>
+  </record>
+
+  <record id="menu_site_captain_attendance" model="ir.ui.menu">
+    <field name="sequence" eval="10"/>
+  </record>
+
+  <record id="menu_site_captain_session" model="ir.ui.menu">
+    <field name="sequence" eval="20"/>
+  </record>
+
+  <record id="menu_hr_overtime_to_approve" model="ir.ui.menu">
+    <field name="sequence" eval="20"/>
+  </record>
+
+  <record id="menu_hr_attendance_timesheet" model="ir.ui.menu">
+    <field name="sequence" eval="30"/>
+  </record>
+
+  <record id="menu_hr_overtime_approved" model="ir.ui.menu">
+    <field name="sequence" eval="40"/>
+  </record>
+
+  <record id="menu_site_captain_event" model="ir.ui.menu">
+    <field name="sequence" eval="60"/>
+  </record>
+
+  <record id="menu_hr_attendance_event" model="ir.ui.menu">
+    <field name="parent_id" ref="menu_hr_attendance_more"/>
+    <field name="sequence" eval="10"/>
+  </record>
+
+  <record id="menu_site_captain_exception" model="ir.ui.menu">
+    <field name="parent_id" ref="menu_hr_attendance_more"/>
+    <field name="sequence" eval="10"/>
+  </record>
+
+  <record id="menu_hr_department_off" model="ir.ui.menu">
+    <field name="parent_id" ref="menu_hr_attendance_more"/>
+    <field name="sequence" eval="20"/>
+  </record>
+
+  <function model="ir.ui.menu" name="_sync_valid_attendance_label"/>
+</odoo>

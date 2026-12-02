@@ -43,3 +43,25 @@ class TestWebclientMenus(TransactionCase):
             groups="hr_attendance_portal.group_hr_attendance_site_captain",
         )
         self._assert_menu_paths_ok(captain)
+
+    def test_site_captain_attendance_menu_reorder_layout(self):
+        captain = new_test_user(
+            self.env,
+            login="webclient_menu_captain_reorder",
+            groups="hr_attendance_portal.group_hr_attendance_site_captain",
+        )
+        Menu = self.env["ir.ui.menu"]
+        more = self.env.ref("hr_attendance_portal.menu_hr_attendance_more")
+        exception = self.env.ref("hr_attendance_portal.menu_site_captain_exception")
+        off_parent = self.env.ref("hr_attendance_portal.menu_hr_department_off")
+        valid = self.env.ref("hr_attendance_portal.menu_site_captain_attendance")
+        all_events = self.env.ref("hr_attendance_portal.menu_site_captain_event")
+        offsystem = self.env.ref("hr_attendance_offsystem.menu_hr_offsystem_hub")
+        self.assertEqual(exception.parent_id, more)
+        self.assertEqual(off_parent.parent_id, more)
+        self.assertLess(valid.sequence, offsystem.sequence)
+        self.assertLess(offsystem.sequence, all_events.sequence)
+        self.assertLess(all_events.sequence, more.sequence)
+        visible = Menu.with_user(captain)._visible_menu_ids(debug=False)
+        self.assertIn(more.id, visible)
+        self.assertIn(exception.id, visible)
