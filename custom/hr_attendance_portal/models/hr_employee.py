@@ -3,6 +3,7 @@
 import base64
 import hmac
 import logging
+from datetime import timedelta
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, ValidationError
@@ -409,6 +410,28 @@ class HrEmployee(models.Model):
         if len(employee) == 1:
             return employee
         return self.browse()
+
+    def action_archive(self):
+        """Pre-close open punches so Odoo 19 hr_attendance archive does not fail.
+
+        Stock ``hr_attendance`` sets ``check_out`` on open attendances when an
+        employee is archived. Portal blocks raw punch edits without
+        ``attendance_original_punch`` / ``attendance_captain_checkout``.
+        """
+        open_attendances = self.env["hr.attendance"].sudo().search([
+            ("employee_id", "in", self.ids),
+            ("check_out", "=", False),
+        ])
+        if open_attendances:
+            now = fields.Datetime.now()
+            for attendance in open_attendances:
+                checkout = now
+                if checkout <= attendance.check_in:
+                    checkout = attendance.check_in + timedelta(minutes=1)
+                attendance.with_context(attendance_captain_checkout=True).write({
+                    "check_out": checkout,
+                })
+        return super().action_archive()
 
     def _attendance_action_change(self, geo_information=None):
         """Mark the stock check-in/out write as the original punch.
