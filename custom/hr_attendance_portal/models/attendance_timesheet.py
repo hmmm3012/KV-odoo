@@ -14,7 +14,7 @@ from odoo.exceptions import AccessError, UserError
 from odoo.osv import expression
 from odoo.tools import float_compare, float_is_zero, float_round, html_escape
 
-from kv_locale.models.tools import format_user_date
+from odoo.addons.kv_locale.models.tools import format_user_date
 import xlsxwriter  # Odoo 19: no longer re-exported by odoo.tools.misc
 
 WEEKDAYS = ("T2", "T3", "T4", "T5", "T6", "T7", "CN")

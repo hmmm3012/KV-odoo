@@ -5,7 +5,7 @@ import base64
 from odoo import api, fields, models
 from odoo.exceptions import UserError
 
-from kv_locale.models.tools import format_user_date
+from odoo.addons.kv_locale.models.tools import format_user_date
 
 from .intro_letter_docx import build_intro_letter_docx
 from .intro_letter_odt import export_intro_letter_pdf_from_odt

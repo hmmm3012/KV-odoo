@@ -10,7 +10,7 @@ from dateutil.relativedelta import relativedelta
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
-from kv_locale.models.tools import format_user_date, format_user_day_month
+from odoo.addons.kv_locale.models.tools import format_user_date, format_user_day_month
 import xlsxwriter  # Odoo 19: no longer re-exported by odoo.tools.misc
 
 SHIFT_SELECTION = [("day", "Ca ngày"), ("night", "Ca đêm")]

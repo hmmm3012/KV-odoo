@@ -3,7 +3,7 @@
 from odoo import api, fields, models
 from odoo.exceptions import UserError
 
-from kv_locale.models.tools import format_user_date
+from odoo.addons.kv_locale.models.tools import format_user_date
 
 
 class HrKpiDailyEntry(models.TransientModel):

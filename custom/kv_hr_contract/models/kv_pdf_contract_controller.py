@@ -6,7 +6,7 @@ from pathlib import Path
 from odoo import http
 from odoo.http import content_disposition, request
 
-from kv_locale.models.tools import format_user_date
+from odoo.addons.kv_locale.models.tools import format_user_date
 from pdfrw import PageMerge, PdfReader, PdfWriter
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfbase import pdfmetrics

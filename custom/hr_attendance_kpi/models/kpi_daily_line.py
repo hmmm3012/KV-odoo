@@ -5,7 +5,7 @@ from dateutil.relativedelta import relativedelta
 from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
-from kv_locale.models.tools import format_user_date
+from odoo.addons.kv_locale.models.tools import format_user_date
 
 
 class HrKpiDailyLine(models.Model):

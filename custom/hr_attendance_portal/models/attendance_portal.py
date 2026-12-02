@@ -12,7 +12,7 @@ from psycopg2 import IntegrityError
 
 from odoo import api, fields, models
 
-from kv_locale.models.tools import format_user_date
+from odoo.addons.kv_locale.models.tools import format_user_date
 from odoo.exceptions import ValidationError
 from odoo.http import request
 from odoo.tools import mute_logger

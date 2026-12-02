@@ -4,7 +4,7 @@ from datetime import date
 
 from odoo.tests.common import TransactionCase, tagged
 
-from kv_locale.models.tools import format_user_date
+from odoo.addons.kv_locale.models.tools import format_user_date
 
 
 @tagged("post_install", "-at_install")
