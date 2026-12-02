@@ -198,6 +198,46 @@ function appendAllowanceStaleNotice(nameCell) {
     nameCell.appendChild(notice);
 }
 
+const ALLOWANCE_EMPTY_ROW_MESSAGE =
+    "Chưa có nhân viên. Dùng ô tìm kiếm phía trên để thêm.";
+
+function ensureAllowanceEmptyRow(tbody) {
+    if (!tbody || tbody.querySelector(".kv-allowance-row")) {
+        return;
+    }
+    if (tbody.querySelector(".kv-allowance-empty-row")) {
+        return;
+    }
+    const row = document.createElement("tr");
+    row.className = "kv-allowance-empty-row";
+    const cell = document.createElement("td");
+    cell.colSpan = 3;
+    cell.textContent = ALLOWANCE_EMPTY_ROW_MESSAGE;
+    row.appendChild(cell);
+    tbody.appendChild(row);
+}
+
+function appendAllowanceRowRemoveButton(row) {
+    if (!row) {
+        return;
+    }
+    let actionsCell = row.querySelector(".kv-allowance-row-actions");
+    if (!actionsCell) {
+        actionsCell = document.createElement("td");
+        actionsCell.className = "kv-allowance-row-actions";
+        row.appendChild(actionsCell);
+    }
+    if (actionsCell.querySelector(".kv-allowance-row-remove")) {
+        return;
+    }
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "btn btn-link btn-sm kv-allowance-row-remove";
+    removeBtn.textContent = "Xóa";
+    removeBtn.setAttribute("aria-label", "Xóa nhân viên khỏi danh sách");
+    actionsCell.appendChild(removeBtn);
+}
+
 function enableAllowanceEditor(root, {
     getWorkDate,
     onSave,
@@ -213,6 +253,7 @@ function enableAllowanceEditor(root, {
 
     let saving = false;
     let searchTimer = null;
+    const removedPersistedIds = new Set();
 
     const grid = () => root.querySelector(".kv-allowance-grid");
 
@@ -283,6 +324,7 @@ function enableAllowanceEditor(root, {
         }
         const existing = scrollToRow(employee.id);
         if (existing) {
+            removedPersistedIds.delete(employee.id);
             await markStaleRows([existing]);
             return existing;
         }
@@ -303,6 +345,7 @@ function enableAllowanceEditor(root, {
         );
         row.appendChild(nameCell);
         row.appendChild(selectCell);
+        appendAllowanceRowRemoveButton(row);
         tbody.appendChild(row);
         await markStaleRows([row]);
         row.scrollIntoView({ block: "nearest" });
@@ -639,6 +682,26 @@ function enableAllowanceEditor(root, {
             return;
         }
 
+        const removeButton = event.target.closest(".kv-allowance-row-remove");
+        if (removeButton) {
+            event.preventDefault();
+            const row = removeButton.closest(".kv-allowance-row");
+            const tbody = row?.closest("tbody");
+            if (!row || !tbody) {
+                return;
+            }
+            const employeeId = Number(row.dataset.employeeId || 0);
+            if (row.dataset.persisted === "1" && employeeId > 0) {
+                removedPersistedIds.add(employeeId);
+            } else if (employeeId > 0) {
+                removedPersistedIds.delete(employeeId);
+            }
+            row.remove();
+            ensureAllowanceEmptyRow(tbody);
+            setStatus("");
+            return;
+        }
+
         const saveButton = event.target.closest(".kv-allowance-save");
         const currentGrid = grid();
         if (!saveButton || saving || !currentGrid) {
@@ -654,6 +717,11 @@ function enableAllowanceEditor(root, {
                 allowance_type: row.querySelector("select")?.value || false,
             }))
         );
+        for (const employeeId of removedPersistedIds) {
+            if (!lines.some((line) => line.employee_id === employeeId)) {
+                lines.push({ employee_id: employeeId, allowance_type: false });
+            }
+        }
         if (!departmentId || !date) {
             setStatus("Thiếu bãi xe hoặc ngày.", true);
             return;
@@ -681,6 +749,7 @@ function enableAllowanceEditor(root, {
             } else if (typeof result === "string" && result && summaryHost) {
                 replaceAllowanceSummary(summaryHost, result);
             }
+            removedPersistedIds.clear();
             setStatus("Đã lưu");
         } catch (error) {
             setStatus(error?.data?.message || error?.message || "Không lưu được phụ cấp.", true);

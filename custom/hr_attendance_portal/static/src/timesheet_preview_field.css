@@ -460,10 +460,17 @@
 }
 
 .kv-allowance-default-add,
-.kv-allowance-default-remove {
+.kv-allowance-default-remove,
+.kv-allowance-row-remove {
     padding-left: 0;
     padding-right: 0;
     font-size: 0.75rem;
+}
+
+.kv-allowance-row-actions {
+    width: 3.5rem;
+    text-align: right;
+    white-space: nowrap;
 }
 
 .kv-allowance-modal-actions {

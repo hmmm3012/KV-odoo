@@ -426,6 +426,57 @@ class TestDailyAllowance(AttendancePortalMixin, TransactionCase):
         self.assertIn("Mai Official", grid)
         self.assertNotIn("An Idle", grid)
 
+    def test_allowance_grid_includes_row_remove_control(self):
+        day = "2026-09-08"
+        self._save(self.department, self.employee, "co", day=day)
+        html = str(self._wizard(self.department, day)._render_allowance_grid_html())
+        self.assertIn("kv-allowance-row-remove", html)
+        self.assertIn(
+            'data-persisted="1"',
+            html,
+            msg="Saved rows must be marked so remove + Lưu can unlink them.",
+        )
+
+        wizard = self.env["hr.attendance.timesheet.wizard"]
+        wizard.save_allowance_defaults(self.department.id, [
+            {"allowance_type": "co", "employee_id": self.idle.id},
+        ])
+        preview = wizard.apply_daily_allowance_defaults(
+            self.department.id, day, "2026-09-01", "2026-09-30", True
+        )
+        self.assertIn("kv-allowance-row-remove", preview)
+        idle_row = next(
+            part
+            for part in preview.split("<tr ")
+            if 'data-employee-id="%s"' % self.idle.id in part
+        )
+        self.assertNotIn('data-persisted="1"', idle_row)
+
+    def test_save_removed_persisted_allowance_via_clear_line(self):
+        """Matches client remove on a saved row: absent from visible rows, explicit clear."""
+        day = "2026-09-09"
+        self._save(self.department, self.employee, "co", day=day)
+        self._save(self.department, self.idle, "gate_out", day=day)
+        wizard = self.env["hr.attendance.timesheet.wizard"]
+        wizard.with_user(self.captain).save_daily_allowances(
+            self.department.id,
+            day,
+            [{"employee_id": self.idle.id, "allowance_type": False}],
+            "2026-09-01",
+            "2026-09-30",
+        )
+        self.assertEqual(
+            self.env["hr.attendance.daily.allowance"].search_count([
+                ("department_id", "=", self.department.id),
+                ("date", "=", day),
+            ]),
+            1,
+        )
+        self.assertTrue(self.env["hr.attendance.daily.allowance"].search([
+            ("employee_id", "=", self.employee.id),
+            ("date", "=", day),
+        ]))
+
     def test_search_finds_support_punch_at_lot(self):
         support = self.env["hr.employee"].create({
             "name": "Visitor Punch",

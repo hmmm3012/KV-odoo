@@ -1008,17 +1008,26 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         parts.append("</select>")
         return "".join(parts)
 
-    def _allowance_row_html(self, employee, current_type, stale, allowed, Allowance):
+    def _allowance_row_html(
+        self, employee, current_type, stale, allowed, Allowance, persisted=False
+    ):
         name = employee.sudo().name or ""
+        persisted_attr = ' data-persisted="1"' if persisted else ""
         parts = [
-            '<tr class="kv-allowance-row" data-employee-id="%s">' % int(employee.id),
+            '<tr class="kv-allowance-row" data-employee-id="%s"%s>'
+            % (int(employee.id), persisted_attr),
             '<td class="kv-allowance-name">%s' % html_escape(name),
         ]
         if stale:
             parts.append(' <span class="kv-allowance-stale">không có ca làm việc</span>')
         parts.append("</td><td>")
         parts.append(self._allowance_select_html(name, allowed, current_type, Allowance))
-        parts.append("</td></tr>")
+        parts.append(
+            '</td><td class="kv-allowance-row-actions">'
+            '<button type="button" class="btn btn-link btn-sm kv-allowance-row-remove" '
+            'aria-label="Xóa nhân viên khỏi danh sách">Xóa</button>'
+            "</td></tr>"
+        )
         return "".join(parts)
 
     def _merge_default_allowance_types(self, department, day, by_employee, only_empty=True):
@@ -1102,7 +1111,7 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         parts.append('<table class="kv-allowance-table"><tbody>')
         if not employees:
             parts.append(
-                '<tr class="kv-allowance-empty-row"><td colspan="2">'
+                '<tr class="kv-allowance-empty-row"><td colspan="3">'
                 "Chưa có nhân viên. Dùng ô tìm kiếm phía trên để thêm."
                 "</td></tr>"
             )
@@ -1112,7 +1121,12 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
                 stale = employee not in worked
                 parts.append(
                     self._allowance_row_html(
-                        employee, current_type, stale, allowed, Allowance
+                        employee,
+                        current_type,
+                        stale,
+                        allowed,
+                        Allowance,
+                        persisted=employee.id in by_employee,
                     )
                 )
         parts.extend(["</tbody></table>", "</div>"])
