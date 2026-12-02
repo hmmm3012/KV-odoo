@@ -126,6 +126,17 @@ class TestIdCardQr(TransactionCase):
         self.assertEqual(result["values"]["identification_date"], "2021-08-15")
         self.assertIn("mã QR", result["message"])
 
+    def test_read_id_card_from_images_ocr_fallback_message(self):
+        with patch(
+            "odoo.addons.hr_employee_kv.models.models.inspect_id_card",
+            return_value=({}, "not_found"),
+        ):
+            result = self.env["hr.employee"].read_id_card_from_images(front=b"x")
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["status"], "not_found")
+        self.assertIn("OCR", result["message"])
+        self.assertIn("mã QR", result["message"])
+
     def test_read_id_card_from_images_without_photo(self):
         result = self.env["hr.employee"].read_id_card_from_images()
         self.assertFalse(result["ok"])

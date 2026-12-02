@@ -104,3 +104,39 @@ class TestIdCardOcr(TransactionCase):
         self.assertEqual(values["identification_id"], "079203042389")
         self.assertEqual(values["identification_date"], date(2023, 5, 22))
         self.assertEqual(values["emp_place_of_origin"], "Dưỡng Điểm, Châu Thành, Tiền Giang")
+
+    def test_qr_fail_then_ocr_fills_fields(self):
+        with patch(
+            "odoo.addons.hr_employee_kv.models.id_card_qr.decode_id_card_front",
+            return_value={},
+        ), patch(
+            "odoo.addons.hr_employee_kv.models.id_card_ocr._read_text",
+            return_value=(SAMPLE_TEXT, "ok"),
+        ):
+            values, status = inspect_id_card(b"FRONT", b"BACK")
+        self.assertEqual(status, "ocr")
+        self.assertEqual(values["identification_id"], "079203042389")
+        self.assertEqual(values["birthday"], date(2003, 12, 30))
+
+    def test_qr_fail_ocr_runs_on_both_sides(self):
+        seen = []
+
+        def read_side(raw):
+            seen.append(raw)
+            if raw == b"FRONT":
+                return ("", "not_found 100x100")
+            if raw == b"BACK":
+                return (SAMPLE_TEXT, "ok")
+            return ("", "unreadable")
+
+        with patch(
+            "odoo.addons.hr_employee_kv.models.id_card_qr.decode_id_card_front",
+            return_value={},
+        ), patch(
+            "odoo.addons.hr_employee_kv.models.id_card_ocr._read_text",
+            side_effect=read_side,
+        ):
+            values, status = inspect_id_card(b"FRONT", b"BACK")
+        self.assertEqual(seen, [b"FRONT", b"BACK"])
+        self.assertEqual(status, "ocr")
+        self.assertEqual(values["identification_id"], "079203042389")

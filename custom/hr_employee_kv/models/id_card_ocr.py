@@ -109,8 +109,8 @@ def inspect_id_card(front=None, back=None, prefer="front"):
     """Read QR from either side, then OCR.
 
     QR is tried on the preferred side first, then the other side. A decoded
-    QR fills the card fields. OCR of the front (or the only photo) adds
-    place of origin, or fills every field when no QR is found.
+    QR fills the card fields. OCR on the front adds place of origin, or when
+    no QR is found OCR runs on each uploaded side before manual entry.
     """
     if not front and not back:
         return {}, "empty"
@@ -129,22 +129,52 @@ def inspect_id_card(front=None, back=None, prefer="front"):
             qr_values = values
             qr_side = side
             break
-    ocr_raw = front or back
-    text, status = _read_text(ocr_raw) if ocr_raw else ("", "empty")
     if qr_values:
+        text, status = _read_text_for_origin(front, back)
         _logger.info(
             "CCCD QR decoded from %s; OCR is used for place of origin only.",
             qr_side,
         )
         return merge_card_reads(qr_values, text if status == "ok" else ""), "qr"
+    text, status = _read_text_combined(front, back)
     if status != "ok":
-        _logger.warning("CCCD was not read: %s", status)
+        _logger.warning("CCCD QR failed; OCR was not readable: %s", status)
         return {}, status.split()[0]
     values = parse_cccd_text(text)
     if not values:
-        _logger.warning("CCCD OCR found text but not a 12-digit ID and birth date.")
+        _logger.warning(
+            "CCCD QR failed; OCR read text but not a 12-digit ID and birth date.",
+        )
         return {}, "not_found"
+    _logger.info("CCCD filled from OCR after QR could not be decoded.")
     return values, "ocr"
+
+
+def _read_text_for_origin(front, back):
+    """Printed place of origin is on the card front; prefer that side for OCR."""
+    if front:
+        return _read_text(front)
+    if back:
+        return _read_text(back)
+    return "", "empty"
+
+
+def _read_text_combined(front, back):
+    """Run OCR on each uploaded side and merge text (QR-fallback path)."""
+    if not front and not back:
+        return "", "empty"
+    chunks = []
+    last_status = "not_found"
+    for raw in (front, back):
+        if not raw:
+            continue
+        text, status = _read_text(raw)
+        last_status = status
+        if status == "ok" and (text or "").strip():
+            chunks.append(text.strip())
+    if chunks:
+        return "\n\n".join(chunks), "ok"
+    return "", last_status.split()[0] if last_status else "not_found"
 
 
 def _read_text(raw):

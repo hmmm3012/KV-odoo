@@ -211,7 +211,14 @@ class HrEmployee(models.Model):
         if status == "unreadable":
             return (
                 "warning",
-                "Không mở được ảnh CCCD. Hãy tải lên ảnh JPG, PNG hoặc WebP rõ nét.",
+                "Không mở được ảnh CCCD (hoặc máy chủ chưa cài Tesseract OCR). "
+                "Hãy tải lên ảnh JPG, PNG hoặc WebP rõ nét.",
+            )
+        if status in ("not_found", "not_cccd"):
+            return (
+                "warning",
+                "Đã thử mã QR rồi đọc chữ in (OCR) trên ảnh CCCD nhưng không trích xuất đủ "
+                "số thẻ và ngày sinh. Ảnh vẫn được giữ lại — hãy nhập tay hoặc tải ảnh rõ hơn.",
             )
         return (
             "warning",
