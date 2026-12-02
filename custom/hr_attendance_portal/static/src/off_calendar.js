@@ -3,6 +3,7 @@
 import { Component, onWillStart, useState } from "@odoo/owl";
 import { ConfirmationDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
 import { registry } from "@web/core/registry";
+import { deserializeDate, formatDate } from "@web/core/l10n/dates";
 import { useBus, useService } from "@web/core/utils/hooks";
 import { useSetupAction } from "@web/search/action_hook";
 import { Layout } from "@web/search/layout";
@@ -183,23 +184,23 @@ export class OffCalendar extends Component {
         if (!lock) {
             return null;
         }
-        const formatDate = (value) => value.split("-").reverse().join("/");
+        const formatUserDate = (value) => formatDate(deserializeDate(value));
         const month = `${pad(this.state.month)}/${this.state.year}`;
         if (!lock.locked) {
             return {
                 cls: "alert-light",
-                text: `Đội trưởng chỉnh sửa lịch OFF tháng ${month} được đến hết ngày ${formatDate(lock.last_day)}.`,
+                text: `Đội trưởng chỉnh sửa lịch OFF tháng ${month} được đến hết ngày ${formatUserDate(lock.last_day)}.`,
             };
         }
         if (lock.is_hr) {
             return {
                 cls: "alert-info",
-                text: `Lịch OFF tháng ${month} đã chốt với đội trưởng từ ngày ${formatDate(lock.date)}. Bạn đang chỉnh sửa với quyền nhân sự.`,
+                text: `Lịch OFF tháng ${month} đã chốt với đội trưởng từ ngày ${formatUserDate(lock.date)}. Bạn đang chỉnh sửa với quyền nhân sự.`,
             };
         }
         return {
             cls: "alert-warning",
-            text: `Lịch OFF tháng ${month} đã chốt từ ngày ${formatDate(lock.date)}. Chỉ nhân sự được chỉnh sửa.`,
+            text: `Lịch OFF tháng ${month} đã chốt từ ngày ${formatUserDate(lock.date)}. Chỉ nhân sự được chỉnh sửa.`,
         };
     }
 
@@ -323,7 +324,7 @@ export class OffCalendar extends Component {
         }
         const [year, month, day] = key.split("-").map(Number);
         const weekday = (new Date(year, month - 1, day).getDay() + 6) % 7;
-        return `${WEEKDAYS[weekday]}, ${pad(day)}/${pad(month)}/${year}`;
+        return `${WEEKDAYS[weekday]}, ${formatDate(deserializeDate(key))}`;
     }
 
     get panels() {

@@ -9,6 +9,8 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 import xlsxwriter  # Odoo 19: no longer re-exported by odoo.tools.misc
 
+from kv_locale.models.tools import format_user_date
+
 
 class HrKpiMonthlySheet(models.Model):
     _name = "hr.kpi.monthly.sheet"
@@ -93,7 +95,7 @@ class HrKpiMonthlySheet(models.Model):
         if self.lock_deadline and today >= self.lock_deadline and not self._user_is_hr():
             raise UserError(self.env._(
                 "Đã quá hạn nhập KPI (chốt ngày %(lock)s). Chỉ nhân sự được chỉnh sửa.",
-                lock=self.lock_deadline.strftime("%d/%m/%Y"),
+                lock=format_user_date(self.env, self.lock_deadline),
             ))
 
     def _check_department_access(self):

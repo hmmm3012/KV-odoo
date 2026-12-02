@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     "name": "HR Attendance Portal",
-    "version": "19.0.1.3.25",
+    "version": "19.0.1.3.26",
     "category": "Human Resources/Attendances",
     "summary": "PIN-based attendance portal for employees without Odoo user accounts",
     "description": """
@@ -20,6 +20,7 @@ routed through the same business logic.
         "hr_attendance",
         "hr_employee_kv",
         "hr_department_access",
+        "kv_locale",
     ],
     "data": [
         "security/security.xml",

@@ -5,6 +5,8 @@ from pathlib import Path
 
 from odoo import http
 from odoo.http import content_disposition, request
+
+from kv_locale.models.tools import format_user_date
 from pdfrw import PageMerge, PdfReader, PdfWriter
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfbase import pdfmetrics
@@ -133,11 +135,9 @@ def _pdf_text(value, default=""):
     return str(value)
 
 
-def _fmt_date(value, fmt="%d/%m/%Y"):
-    """Format a date field; empty Odoo dates are False and have no strftime."""
-    if not value:
-        return ""
-    return value.strftime(fmt)
+def _fmt_date(env, value):
+    """Format a date field for PDF output using the active language."""
+    return format_user_date(env, value)
 
 
 def _fmt_date_long(value):
@@ -149,6 +149,7 @@ def _fmt_date_long(value):
 
 def create_pdf(contract):
     _register_pdf_fonts()
+    env = contract.env
     employee = contract.employee_id
     contract_name = _pdf_text(contract.name)
     employee_name = _pdf_text(employee.name)
@@ -199,7 +200,7 @@ def create_pdf(contract):
         295.94403076171875 - 1,
         1,
     )
-    birthday = _fmt_date(employee_birthday)
+    birthday = _fmt_date(env, employee_birthday)
     add_text_to_page(
         c1,
         birthday,
@@ -245,7 +246,7 @@ def create_pdf(contract):
         356.9640197753906 - 1,
         1,
     )
-    id_date = _fmt_date(employee_id_date)
+    id_date = _fmt_date(env, employee_id_date)
     add_text_to_page(
         c1,
         id_date,
@@ -276,7 +277,7 @@ def create_pdf(contract):
         460.9840087890625 + 13,
         1,
     )
-    date_start_s = _fmt_date(date_start)
+    date_start_s = _fmt_date(env, date_start)
     add_text_to_page(
         c2,
         ("ngày " + date_start_s) if date_start_s else "",
@@ -309,7 +310,7 @@ def create_pdf(contract):
     if date_end:
         add_text_to_page(
             c1,
-            _fmt_date(date_end),
+            _fmt_date(env, date_end),
             "tiro",
             12,
             295.6300048828125,
