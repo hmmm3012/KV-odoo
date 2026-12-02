@@ -31,6 +31,7 @@ class HrKpiDailyEntry(models.TransientModel):
         domain=lambda self: self.env["hr.kpi.criterion"]._daily_criteria_domain(),
     )
     note = fields.Char(string="Ghi chú")
+    deduction_percent = fields.Float(string="% bị trừ")
     daily_line_id = fields.Many2one(
         "hr.kpi.daily.line",
         string="Dòng KPI",
@@ -106,6 +107,13 @@ class HrKpiDailyEntry(models.TransientModel):
             },
         }
 
+    def _daily_line_write_vals(self):
+        self.ensure_one()
+        vals = {"is_fail": True, "note": self.note}
+        if self.criterion_id.group_code in ("A", "B"):
+            vals["deduction_percent"] = self.deduction_percent
+        return vals
+
     def _get_or_create_monthly_employee(self):
         self.ensure_one()
         Sheet = self.env["hr.kpi.monthly.sheet"]
@@ -147,15 +155,9 @@ class HrKpiDailyEntry(models.TransientModel):
                     raise UserError(
                         self.env._("Đã có dòng KPI cho tiêu chí này trong ngày đó.")
                     )
-                line.write({
-                    "monthly_employee_id": monthly.id,
-                    "date": self.date,
-                    "criterion_id": self.criterion_id.id,
-                    "is_fail": True,
-                    "note": self.note,
-                })
+                line.write(self._daily_line_write_vals())
             else:
-                line.write({"is_fail": True, "note": self.note})
+                line.write(self._daily_line_write_vals())
             return line
 
         line = Daily.search([
@@ -163,7 +165,7 @@ class HrKpiDailyEntry(models.TransientModel):
             ("date", "=", self.date),
             ("criterion_id", "=", self.criterion_id.id),
         ], limit=1)
-        vals = {"is_fail": True, "note": self.note}
+        vals = self._daily_line_write_vals()
         if line:
             line.write(vals)
         else:

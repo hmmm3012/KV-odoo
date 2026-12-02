@@ -10,13 +10,16 @@
                   default_order="employee_id,criterion_id">
                 <field name="employee_id" options="{'no_open': True, 'no_create': True}"/>
                 <field name="criterion_id" options="{'no_open': True, 'no_create': True}"/>
+                <field name="group_code" column_invisible="True"/>
+                <field name="deduction_percent" string="% bị trừ"
+                       invisible="group_code not in ('A', 'B')"
+                       required="group_code in ('A', 'B')"/>
                 <field name="note" optional="show"/>
                 <field name="date" column_invisible="True" readonly="1" force_save="1"/>
                 <field name="monthly_employee_id" column_invisible="True"/>
                 <field name="sheet_id" column_invisible="True"/>
                 <field name="department_id" column_invisible="True"/>
                 <field name="is_fail" column_invisible="True" readonly="1" force_save="1"/>
-                <field name="group_code" column_invisible="True"/>
             </list>
         </field>
     </record>
@@ -31,6 +34,9 @@
                   default_order="employee_id,criterion_id">
                 <field name="employee_id" readonly="1" options="{'no_open': True}"/>
                 <field name="criterion_id" readonly="1" options="{'no_open': True}"/>
+                <field name="group_code" column_invisible="True"/>
+                <field name="deduction_percent" string="% bị trừ" readonly="1"
+                       invisible="group_code not in ('A', 'B')"/>
                 <field name="note" readonly="1"/>
                 <field name="date" column_invisible="True"/>
             </list>
@@ -67,6 +73,9 @@
                               default_order="date desc, criterion_id">
                             <field name="date" string="Ngày"/>
                             <field name="criterion_id" string="Tiêu chí"/>
+                            <field name="group_code" column_invisible="True"/>
+                            <field name="deduction_percent" string="% trừ"
+                                   invisible="group_code not in ('A', 'B')"/>
                             <field name="note" string="Ghi chú"/>
                         </list>
                     </field>
@@ -94,6 +103,9 @@
                         </group>
                         <group>
                             <field name="criterion_id"/>
+                            <field name="deduction_percent"
+                                   invisible="criterion_id.group_code not in ('A', 'B')"
+                                   required="criterion_id.group_code in ('A', 'B')"/>
                             <field name="note" placeholder="Mô tả ngắn..."/>
                         </group>
                     </group>

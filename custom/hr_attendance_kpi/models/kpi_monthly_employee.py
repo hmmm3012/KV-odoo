@@ -129,19 +129,30 @@ class HrKpiMonthlyEmployee(models.Model):
         Daily = self.env["hr.kpi.daily.line"]
         for line in self:
             grouped_hits = {}
+            ab_line_sums = {}
             for daily in Daily.search([("monthly_employee_id", "=", line.id), ("is_fail", "=", True)]):
                 criterion = daily.criterion_id
-                grouped_hits.setdefault(criterion.id, 0)
-                grouped_hits[criterion.id] += 1
+                if criterion.group_code in ("A", "B"):
+                    ab_line_sums.setdefault(criterion.id, 0.0)
+                    ab_line_sums[criterion.id] += daily.deduction_percent or 0.0
+                else:
+                    grouped_hits.setdefault(criterion.id, 0)
+                    grouped_hits[criterion.id] += 1
 
             group_totals = {key: 0.0 for key in "ABCDEF"}
-            criteria = self.env["hr.kpi.criterion"].search([
-                ("id", "in", list(grouped_hits.keys())),
-            ])
+            all_criterion_ids = set(grouped_hits.keys()) | set(ab_line_sums.keys())
+            criteria = self.env["hr.kpi.criterion"].search([("id", "in", list(all_criterion_ids))])
             for criterion in criteria:
-                hits = grouped_hits.get(criterion.id, 0)
                 group_code = criterion.group_code
-                if group_code in group_totals:
+                if group_code not in group_totals:
+                    continue
+                if criterion.group_code in ("A", "B"):
+                    deduction = ab_line_sums.get(criterion.id, 0.0)
+                    if criterion.cap_percent:
+                        deduction = min(deduction, criterion.cap_percent)
+                    group_totals[group_code] += deduction
+                else:
+                    hits = grouped_hits.get(criterion.id, 0)
                     group_totals[group_code] += criterion._deduction_for_hits(hits)
 
             values = {field: group_totals[code] for code, field in GROUP_ROLLUP_FIELDS.items()}

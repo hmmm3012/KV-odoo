@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from dateutil.relativedelta import relativedelta
 
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo import fields
 from odoo.fields import Date
 from odoo.tests.common import TransactionCase, new_test_user, tagged
@@ -61,8 +61,13 @@ class TestHrAttendanceKpi(TransactionCase):
         super().setUp()
         self.addCleanup(self.env.registry.clear_cache)
 
-    def _daily_fail(self, day, criterion, note=False):
+    def _daily_fail(self, day, criterion, note=False, deduction_percent=False):
         Daily = self.env["hr.kpi.daily.line"]
+        vals = {"is_fail": True, "note": note}
+        if criterion.group_code in ("A", "B"):
+            vals["deduction_percent"] = (
+                deduction_percent if deduction_percent is not False else criterion._deduction_for_hits(1)
+            )
         line = Daily.search([
             ("monthly_employee_id", "=", self.line.id),
             ("date", "=", day),
@@ -73,11 +78,10 @@ class TestHrAttendanceKpi(TransactionCase):
                 "monthly_employee_id": self.line.id,
                 "date": day,
                 "criterion_id": criterion.id,
-                "is_fail": True,
-                "note": note,
+                **vals,
             })
         else:
-            line.write({"is_fail": True, "note": note or line.note})
+            line.write(vals)
         return line
 
     def test_tiered_uniform_three_hits_caps_at_twenty(self):
@@ -417,3 +421,42 @@ class TestHrAttendanceKpi(TransactionCase):
         self.assertIn('name="rollup_a_percent"', arch)
         self.assertIn('name="rollup_b_percent"', arch)
         self.assertIn("has_deduction", arch)
+
+    def test_daily_ab_requires_deduction_percent(self):
+        Daily = self.env["hr.kpi.daily.line"]
+        with self.assertRaises(ValidationError):
+            Daily.create({
+                "monthly_employee_id": self.line.id,
+                "date": self.month,
+                "criterion_id": self.criterion_safety.id,
+                "is_fail": True,
+            })
+        with self.assertRaises(ValidationError):
+            Daily.create({
+                "monthly_employee_id": self.line.id,
+                "date": self.month + relativedelta(days=1),
+                "criterion_id": self.env.ref("hr_attendance_kpi.kpi_criterion_skill").id,
+                "is_fail": True,
+                "deduction_percent": 0,
+            })
+        ok = Daily.create({
+            "monthly_employee_id": self.line.id,
+            "date": self.month + relativedelta(days=2),
+            "criterion_id": self.criterion_safety.id,
+            "is_fail": True,
+            "deduction_percent": 25,
+        })
+        self.assertEqual(ok.deduction_percent, 25)
+
+    def test_daily_ab_rollup_sums_line_percents(self):
+        skill = self.env.ref("hr_attendance_kpi.kpi_criterion_skill")
+        self._daily_fail(self.month, self.criterion_safety, deduction_percent=20)
+        self._daily_fail(self.month + relativedelta(days=1), skill, deduction_percent=10)
+        self._daily_fail(self.month + relativedelta(days=2), self.criterion_safety, deduction_percent=30)
+        self.line.action_recompute()
+        self.assertEqual(self.line.group_a_percent, 50.0)
+        self.assertEqual(self.line.group_b_percent, 10.0)
+
+    def test_daily_uniform_line_has_no_required_deduction(self):
+        line = self._daily_fail(self.month, self.criterion_uniform)
+        self.assertFalse(line.deduction_percent)

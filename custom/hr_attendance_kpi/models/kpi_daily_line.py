@@ -42,6 +42,10 @@ class HrKpiDailyLine(models.Model):
     )
     group_code = fields.Selection(related="criterion_id.group_code", store=True)
     is_fail = fields.Boolean(string="Lỗi", default=False)
+    deduction_percent = fields.Float(
+        string="% bị trừ",
+        help="Bắt buộc khi ghi lỗi nhóm A hoặc B; cộng vào tổng hợp tháng (nhóm A/B từ KPI ngày).",
+    )
     note = fields.Char(string="Ghi chú")
 
     display_name = fields.Char(compute="_compute_display_name")
@@ -160,6 +164,26 @@ class HrKpiDailyLine(models.Model):
             if not (start <= line.date <= end):
                 raise ValidationError(self.env._("Ngày KPI phải thuộc tháng của bảng."))
 
+    @api.constrains("is_fail", "criterion_id", "deduction_percent")
+    def _check_ab_deduction_percent(self):
+        for line in self:
+            if not line.is_fail or not line.criterion_id:
+                continue
+            if line.criterion_id.group_code in ("A", "B"):
+                if not line.deduction_percent or line.deduction_percent <= 0:
+                    raise ValidationError(
+                        self.env._("Nhóm A/B: nhập % bị trừ (lớn hơn 0) trước khi lưu.")
+                    )
+                if line.criterion_id.cap_percent:
+                    cap = line.criterion_id.cap_percent
+                    if line.deduction_percent > cap:
+                        raise ValidationError(
+                            self.env._(
+                                "% bị trừ vượt trần %(cap)s%% cho tiêu chí này.",
+                                cap=cap,
+                            )
+                        )
+
     @api.model_create_multi
     def create(self, vals_list):
         vals_list = [self._prepare_day_entry_vals(vals) for vals in vals_list]
@@ -168,7 +192,7 @@ class HrKpiDailyLine(models.Model):
         return lines
 
     def write(self, vals):
-        edit_fields = {"is_fail", "note", "criterion_id", "employee_id"}
+        edit_fields = {"is_fail", "note", "criterion_id", "employee_id", "deduction_percent"}
         if edit_fields.intersection(vals):
             for line in self:
                 line.monthly_employee_id.sheet_id._check_captain_editable()
@@ -180,7 +204,8 @@ class HrKpiDailyLine(models.Model):
             sheet = self.sheet_id or self._sheet_from_context()
             vals["monthly_employee_id"] = self._monthly_employee_for(employee_id, sheet).id
         res = super().write(vals)
-        if {"is_fail", "note", "criterion_id", "monthly_employee_id"}.intersection(vals):
+        recompute_keys = {"is_fail", "note", "criterion_id", "monthly_employee_id", "deduction_percent"}
+        if recompute_keys.intersection(vals):
             self._after_change_recompute()
         return res
 
@@ -199,6 +224,17 @@ class HrKpiDailyLine(models.Model):
     def _onchange_is_fail(self):
         if self.is_fail and self.criterion_id.group_code == "E":
             self.note = self.note or self.env._("Vi phạm nghiêm trọng")
+
+    @api.onchange("criterion_id")
+    def _onchange_criterion_id_deduction(self):
+        if not self.criterion_id:
+            self.deduction_percent = 0.0
+            return
+        if self.criterion_id.group_code in ("A", "B"):
+            if not self.deduction_percent:
+                self.deduction_percent = self.criterion_id._deduction_for_hits(1)
+        else:
+            self.deduction_percent = 0.0
 
     @api.model
     def action_kpi_add_entry(self):
