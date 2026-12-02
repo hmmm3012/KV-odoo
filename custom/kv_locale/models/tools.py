@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""User-visible date formatting aligned with ``res.lang`` (e.g. vi_VN ``%d/%m/%y``)."""
+"""User-visible date formatting aligned with ``res.lang`` (e.g. vi_VN ``%d/%m/%Y``)."""
 
 from datetime import datetime
 
