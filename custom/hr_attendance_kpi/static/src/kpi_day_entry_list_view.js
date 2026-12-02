@@ -9,25 +9,21 @@ import { onMounted } from "@odoo/owl";
 export class KpiDayEntryListController extends ListController {
     setup() {
         super.setup();
+        if (this.props.context?.kpi_captain_readonly) {
+            this.activeActions = {
+                ...this.activeActions,
+                create: false,
+                edit: false,
+                delete: false,
+            };
+            this.editable = false;
+        }
         onMounted(() => {
             const addBtn = this.rootRef?.el?.querySelector(".o_list_button_add");
             if (addBtn) {
                 addBtn.textContent = _t("Thêm");
             }
         });
-    }
-
-    get activeActions() {
-        const actions = { ...super.activeActions };
-        if (this.props.context?.kpi_captain_readonly) {
-            return {
-                ...actions,
-                create: false,
-                edit: false,
-                delete: false,
-            };
-        }
-        return actions;
     }
 
     get display() {
