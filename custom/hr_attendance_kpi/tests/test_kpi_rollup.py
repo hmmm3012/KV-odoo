@@ -327,3 +327,71 @@ class TestHrAttendanceKpi(TransactionCase):
         self.assertGreater(self.line.group_c_percent, 0)
         self.sheet.with_user(self.hr_user).action_hr_lock()
         self.assertEqual(self.sheet.state, "locked")
+
+    def test_captain_unlink_daily_fail_line(self):
+        daily_line = self._daily_fail(self.month, self.criterion_uniform, note="sẽ xóa")
+        self.line.invalidate_recordset()
+        self.assertGreater(self.line.group_c_percent, 0)
+        daily_line.with_user(self.captain).unlink()
+        self.line.invalidate_recordset()
+        self.assertEqual(self.line.group_c_percent, 0.0)
+        self.assertFalse(daily_line.exists())
+
+    def test_unlink_blocked_when_sheet_locked(self):
+        line = self._daily_fail(self.month, self.criterion_uniform)
+        self.sheet.with_user(self.hr_user).action_hr_lock()
+        with self.assertRaises(UserError):
+            line.with_user(self.captain).unlink()
+
+    def test_day_list_action_readonly_for_captain_when_locked(self):
+        self._daily_fail(self.month, self.criterion_uniform)
+        self.sheet.with_user(self.hr_user).action_hr_lock()
+        Entry = self.env["hr.kpi.daily.entry"].with_user(self.captain)
+        action = Entry._day_list_action(self.sheet, self.month)
+        self.assertTrue(action["context"]["kpi_captain_readonly"])
+        self.assertEqual(
+            action["views"][0][0],
+            self.env.ref("hr_attendance_kpi.view_hr_kpi_daily_day_entries_list_readonly").id,
+        )
+
+    def test_day_list_action_editable_for_hr_when_locked(self):
+        self.sheet.with_user(self.hr_user).action_hr_lock()
+        action = self.env["hr.kpi.daily.entry"].with_user(self.hr_user)._day_list_action(
+            self.sheet, self.month
+        )
+        self.assertFalse(action["context"]["kpi_captain_readonly"])
+        self.assertEqual(
+            action["views"][0][0],
+            self.env.ref("hr_attendance_kpi.view_hr_kpi_daily_day_entries_list").id,
+        )
+
+    def test_month_rollup_detail_action_lists_fails(self):
+        self._daily_fail(self.month, self.criterion_uniform, note="ghi chú rollup")
+        self._daily_fail(
+            self.month + relativedelta(days=1),
+            self.criterion_late,
+            note="đi trễ",
+        )
+        action = self.line.action_open_month_deduction_detail()
+        self.assertEqual(action["res_model"], "hr.kpi.monthly.employee")
+        self.assertEqual(action["res_id"], self.line.id)
+        fail_lines = self.env["hr.kpi.daily.line"].search([
+            ("monthly_employee_id", "=", self.line.id),
+            ("is_fail", "=", True),
+        ])
+        self.assertEqual(len(fail_lines), 2)
+
+    def test_hub_monthly_domain_hides_zero_deduction(self):
+        other_emp = self.env["hr.employee"].create({
+            "name": "No KPI worker",
+            "department_id": self.department.id,
+        })
+        self.sheet._ensure_employee_lines()
+        other_line = self.sheet.employee_ids.filtered(lambda l: l.employee_id == other_emp)
+        self.assertTrue(other_line)
+        self._daily_fail(self.month, self.criterion_uniform)
+        self.line.action_recompute()
+        self.assertGreater(self.line.total_deduction_percent, 0)
+        self.assertEqual(other_line.total_deduction_percent, 0.0)
+        visible = self.sheet.employee_ids.filtered(lambda l: l.total_deduction_percent > 0)
+        self.assertEqual(visible.mapped("employee_id"), self.employee)

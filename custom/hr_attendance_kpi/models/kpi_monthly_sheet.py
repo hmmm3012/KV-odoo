@@ -98,6 +98,19 @@ class HrKpiMonthlySheet(models.Model):
                 lock=format_user_date(self.env, self.lock_deadline),
             ))
 
+    def _kpi_entry_readonly(self):
+        """Whether daily KPI lines should be view-only (no add/edit/delete) for this user."""
+        self.ensure_one()
+        if self._user_is_hr():
+            return False
+        return (
+            self.state == "locked"
+            or bool(
+                self.lock_deadline
+                and fields.Date.context_today(self) >= self.lock_deadline
+            )
+        )
+
     def _check_department_access(self):
         self.ensure_one()
         self.sudo().department_id.with_user(self.env.user).check_access("read")
