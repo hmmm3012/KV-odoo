@@ -68,6 +68,66 @@ class TestCrossSiteAttendance(AttendancePortalMixin, TransactionCase):
         self.assertTrue(attendance.is_cross_site)
         self.assertEqual(attendance.validating_department_id, self.lot_a)
 
+    def _employee_day_hours(self, wizard, employee):
+        payload = wizard._prepare_timesheet()
+        for section in (
+            payload["official_day"],
+            payload["official_night"],
+            payload["mobile_day"],
+            payload["mobile_night"],
+        ):
+            for row in section:
+                if row["employee"].id == employee.id:
+                    return sum(row["days"])
+        return 0.0
+
+    def test_timesheet_follows_validating_lot_after_hr_transfer(self):
+        attendance = self._cross_site_shift(hours=8)
+        day = fields.Datetime.context_timestamp(
+            self.env.user,
+            attendance.check_in,
+        ).date()
+        lot_a_ids = {self.lot_a.id}
+        lot_b_ids = {self.lot_b.id}
+        location_a_ids = {self.lot_a.attendance_location_id.id}
+        location_b_ids = {self.lot_b.attendance_location_id.id}
+        Timesheet = self.env["hr.attendance.timesheet.wizard"]
+
+        self.assertTrue(
+            Timesheet._matches_site(attendance, lot_a_ids, location_a_ids)
+        )
+        self.assertFalse(
+            Timesheet._matches_site(attendance, lot_b_ids, location_b_ids)
+        )
+
+        wizard_a = self.env["hr.attendance.timesheet.wizard"].with_user(self.captain_a).create({
+            "department_id": self.lot_a.id,
+            "date_from": day,
+            "date_to": day,
+        })
+        wizard_b = self.env["hr.attendance.timesheet.wizard"].with_user(self.captain_b).create({
+            "department_id": self.lot_b.id,
+            "date_from": day,
+            "date_to": day,
+        })
+        self.assertEqual(self._employee_day_hours(wizard_a, self.employee), 8.0)
+        self.assertEqual(self._employee_day_hours(wizard_b, self.employee), 0.0)
+
+        attendance.with_user(self.officer).action_hr_transfer_validating_department(
+            self.lot_b,
+            "Payroll at checkout lot",
+        )
+        attendance.invalidate_recordset()
+
+        self.assertFalse(
+            Timesheet._matches_site(attendance, lot_a_ids, location_a_ids)
+        )
+        self.assertTrue(
+            Timesheet._matches_site(attendance, lot_b_ids, location_b_ids)
+        )
+        self.assertEqual(self._employee_day_hours(wizard_a, self.employee), 0.0)
+        self.assertEqual(self._employee_day_hours(wizard_b, self.employee), 8.0)
+
     def test_captain_a_can_deny_mirror_captain_b_cannot(self):
         attendance = self._cross_site_shift()
         captain_a_view = attendance.with_user(self.captain_a)
