@@ -8,8 +8,57 @@ from .id_card_qr import _fit_long_side, _load_rgb, _unwrap_image_bytes
 
 _logger = logging.getLogger(__name__)
 
-_LABEL_NAME = re.compile(r"(họ\s*và\s*tên|ho\s*va\s*ten|full\s*name)", re.IGNORECASE)
-_LABEL_BIRTH = re.compile(r"(ngày\s*sinh|ngay\s*sinh|date\s*of\s*birth)", re.IGNORECASE)
+_LABEL_NAME = re.compile(
+    r"(họ\s*và\s*tên|ho\s*va\s*ten|full\s*name|"
+    r"họ\s*,\s*chữ\s*đệm|chữ\s*đệm\s*và\s*tên|"
+    r"tên\s*khai\s*sinh|họ\s*chữ\s*đệm)",
+    re.IGNORECASE,
+)
+_LABEL_BIRTH = re.compile(
+    r"(ngày\s*,?\s*tháng\s*,?\s*năm\s*sinh|ngày\s*sinh|ngay\s*sinh|"
+    r"date\s*of\s*birth|năm\s*sinh)",
+    re.IGNORECASE,
+)
+_LABEL_ID = re.compile(
+    r"(số\s*định\s*danh|định\s*danh\s*cá\s*nhân|personal\s*identification|"
+    r"identification\s*number|số\s*cccd|\bso\s*:\s*)",
+    re.IGNORECASE,
+)
+_NAME_JUNK = frozenset(
+    {
+        "ho",
+        "họ",
+        "va",
+        "và",
+        "ten",
+        "tên",
+        "chữ",
+        "chu",
+        "đệm",
+        "dem",
+        "khai",
+        "sinh",
+        "full",
+        "name",
+        "nt",
+        "seo",
+        "bet",
+        "lên",
+        "lí",
+        "li",
+        "mm",
+        "là",
+        "la",
+        "ay",
+        "yt",
+        "vụ",
+        "vu",
+        "ad",
+        "nt",
+    }
+)
+_OCR_LONG_SIDE = 3000
+_OCR_PSMS = (4, 6, 11)
 _LABEL_SEX = re.compile(
     r"(?:giới\s*tính|gioi\s*tinh|sex)\s*:?\s*(nam|nữ|nu)\b",
     re.IGNORECASE,
@@ -184,26 +233,63 @@ def _read_text(raw):
     image = _load_rgb(data)
     if image is None:
         return "", "unreadable"
-    image = _fit_long_side(image, 2000)
     try:
         import pytesseract
         from PIL import Image
     except ImportError:
         _logger.warning("pytesseract is not installed; CCCD text cannot be read.")
         return "", "unreadable"
+    best_text = ""
+    best_score = -1
+    height, width = image.shape[:2]
     try:
-        text = pytesseract.image_to_string(
-            Image.fromarray(image),
-            lang="vie+eng",
-            config="--psm 4",
-        )
+        for view in _ocr_views(image):
+            for psm in _OCR_PSMS:
+                text = pytesseract.image_to_string(
+                    Image.fromarray(view),
+                    lang="vie+eng",
+                    config="--psm %s" % psm,
+                )
+                text = (text or "").strip()
+                if not text:
+                    continue
+                score = _ocr_text_score(text)
+                if score > best_score:
+                    best_score = score
+                    best_text = text
+                if parse_cccd_text(text):
+                    return text, "ok"
     except Exception:
         _logger.warning("Tesseract could not read the CCCD front.", exc_info=True)
         return "", "unreadable"
-    if not (text or "").strip():
-        height, width = image.shape[:2]
+    if not best_text:
         return "", "not_found %sx%s" % (width, height)
-    return text, "ok"
+    return best_text, "ok"
+
+
+def _ocr_views(image):
+    """RGB frames for Tesseract: color and high-contrast binarized."""
+    import cv2
+
+    yield _fit_long_side(image, _OCR_LONG_SIDE)
+    scaled = _fit_long_side(image, _OCR_LONG_SIDE)
+    gray = cv2.cvtColor(scaled, cv2.COLOR_RGB2GRAY)
+    gray = cv2.GaussianBlur(gray, (3, 3), 0)
+    _, binary = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    yield cv2.cvtColor(binary, cv2.COLOR_GRAY2RGB)
+
+
+def _ocr_text_score(text):
+    values = parse_cccd_text(text)
+    if values:
+        return 1000 + len(values)
+    blob = text or ""
+    score = 0
+    if _identification_id(blob):
+        score += 100
+    if _find_date(re.sub(r"(?<=\d)\s+(?=\d)", "", blob)):
+        score += 80
+    return score + min(len(blob) // 200, 20)
 
 
 def _text_lines(text):
@@ -216,8 +302,33 @@ def _clean_line(line):
 
 
 def _identification_id(blob):
-    match = _ID_NUMBER.search(blob or "")
+    text = blob or ""
+    match = _ID_NUMBER.search(text)
+    if match:
+        return match.group(1)
+    return _identification_id_near_label(_text_lines(text)) or _identification_id_relaxed(text)
+
+
+def _identification_id_relaxed(blob):
+    """Find 12-digit ID when OCR breaks digits with spaces or confuses O/0."""
+    if not blob:
+        return ""
+    compact = re.sub(r"(?<=\d)[\s.\-·]+(?=\d)", "", blob)
+    compact = re.sub(r"(?<=\d)[Oo](?=\d)", "0", compact)
+    compact = re.sub(r"(?<=\d)[Il](?=\d)", "1", compact)
+    match = _ID_NUMBER.search(compact)
     return match.group(1) if match else ""
+
+
+def _identification_id_near_label(lines):
+    for index, line in enumerate(lines):
+        if not _LABEL_ID.search(line):
+            continue
+        for candidate in (line,) + tuple(lines[index + 1 : index + 4]):
+            found = _identification_id_relaxed(candidate)
+            if found:
+                return found
+    return ""
 
 
 def _birthday(lines, blob):
@@ -249,14 +360,50 @@ def _name(lines):
             continue
         tail = _LABEL_NAME.sub(" ", line)
         tail = re.sub(r"(?i)\bfull\s*name\b", " ", tail)
-        cleaned = _clean_name(tail)
-        if len(cleaned.split()) >= 2:
-            return cleaned
-        if index + 1 < len(lines):
-            cleaned = _clean_name(lines[index + 1])
-            if len(cleaned.split()) >= 2:
-                return cleaned
+        best = ""
+        best_score = -1
+        for candidate in (tail,) + tuple(lines[index + 1 : index + 4]):
+            cleaned = _valid_person_name(_clean_name(candidate))
+            if not cleaned:
+                continue
+            score = _name_line_score(cleaned)
+            if score > best_score:
+                best_score = score
+                best = cleaned
+        if best:
+            return best
     return ""
+
+
+def _name_line_score(name):
+    words = name.split()
+    if len(words) < 2:
+        return 0
+    upper_hits = sum(
+        1 for word in words if word.upper() == word and _LETTER.search(word)
+    )
+    return upper_hits * 10 + len(words)
+
+
+def _valid_person_name(text):
+    words = (text or "").split()
+    if len(words) < 2:
+        return ""
+    if all(word.casefold() in _NAME_JUNK for word in words):
+        return ""
+    if any(word.casefold() in _NAME_JUNK for word in words) and len(words) < 3:
+        return ""
+    kept = []
+    for word in words:
+        if word.casefold() in _NAME_JUNK:
+            continue
+        letters = "".join(_LETTER.findall(word))
+        if len(letters) < 2:
+            continue
+        kept.append(word)
+    if len(kept) < 2:
+        return ""
+    return " ".join(kept)
 
 
 def _clean_name(line):
