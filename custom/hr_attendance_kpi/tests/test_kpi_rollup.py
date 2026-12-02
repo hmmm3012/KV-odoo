@@ -422,6 +422,16 @@ class TestHrAttendanceKpi(TransactionCase):
         self.assertIn('name="rollup_b_percent"', arch)
         self.assertIn("has_deduction", arch)
 
+    def test_day_entry_list_views_avoid_undefined_group_code_exprs(self):
+        """List modifiers must not reference group_code per-row (Owl EvalError when unset)."""
+        for xmlid in (
+            "hr_attendance_kpi.view_hr_kpi_daily_day_entries_list",
+            "hr_attendance_kpi.view_hr_kpi_daily_day_entries_list_readonly",
+        ):
+            arch = self.env.ref(xmlid).arch
+            self.assertNotIn('invisible="group_code', arch)
+            self.assertNotIn('required="group_code', arch)
+
     def test_daily_ab_requires_deduction_percent(self):
         Daily = self.env["hr.kpi.daily.line"]
         with self.assertRaises(ValidationError):
