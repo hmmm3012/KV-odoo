@@ -407,7 +407,7 @@
         parent="hr_attendance.menu_hr_attendance_root"
         action="action_site_captain_session"
         sequence="6"
-        groups="group_hr_attendance_site_captain"/>
+        groups="group_hr_attendance_site_captain,hr_attendance.group_hr_attendance_officer"/>
 
     <record id="view_attendance_tree_overtime_approved" model="ir.ui.view">
         <field name="name">hr.attendance.list.overtime.approved</field>
@@ -464,13 +464,9 @@
         sequence="9"
         groups="group_hr_attendance_site_captain,hr_attendance.group_hr_attendance_officer"/>
 
-    <menuitem
-        id="menu_hr_overtime_to_approve"
-        name="Needs Processing"
-        parent="hr_attendance.menu_hr_attendance_root"
-        action="action_hr_overtime_to_approve"
-        sequence="6"
-        groups="hr_attendance.group_hr_attendance_officer"/>
+    <record id="menu_hr_overtime_to_approve" model="ir.ui.menu">
+        <field name="active" eval="False"/>
+    </record>
 
     <menuitem
         id="menu_hr_overtime_review"
