@@ -19,7 +19,7 @@ class IrUiMenu(models.Model):
             root = self.env.ref("hr_attendance.menu_hr_attendance_root", raise_if_not_found=False)
             allowed_xmlids = (
                 "hr_attendance.menu_hr_attendance_view_attendances_management",
-                "hr_attendance_portal.menu_hr_overtime_to_approve",
+                "hr_attendance_portal.menu_site_captain_session",
                 "hr_attendance_portal.menu_hr_cross_site_attendance",
                 "hr_attendance_portal.menu_hr_attendance_timesheet",
                 "hr_attendance_portal.menu_hr_overtime_approved",
