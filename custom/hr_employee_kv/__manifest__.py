@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     "name": "HR Employee Kien Viet",
-    "version": "19.0.1.4.8",
+    "version": "19.0.1.4.9",
     "summary": "Adds custom fields to Employees",
     "author": "Kien Viet",
     "depends": ["hr", "mail", "calendar", "hr_homeworking", "kv_locale"],
@@ -16,6 +16,9 @@
         "views/hide_unused_menus.xml",
     ],
     "assets": {
+        "web.assets_unit_tests": [
+            "hr_employee_kv/static/tests/id_card_autofill_dates.test.js",
+        ],
         "web.assets_backend": [
             "hr_employee_kv/static/src/employee_thumbs.css",
             "hr_employee_kv/static/src/id_card_autofill.js",

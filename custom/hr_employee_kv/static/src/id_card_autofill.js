@@ -2,7 +2,7 @@
 
 import { Component, useState } from "@odoo/owl";
 import { _t } from "@web/core/l10n/translation";
-import { parseDate, parseDateTime } from "@web/core/l10n/dates";
+import { deserializeDate, deserializeDateTime } from "@web/core/l10n/dates";
 import { registry } from "@web/core/registry";
 import { useService } from "@web/core/utils/hooks";
 import { standardWidgetProps } from "@web/views/widgets/standard_widget_props";
@@ -36,9 +36,10 @@ function valuesForRecordUpdate(record, values) {
             continue;
         }
         if (field.type === "date" && typeof value === "string") {
-            parsed[fieldName] = parseDate(value);
+            // RPC sends SQL/ISO "YYYY-MM-DD"; parseDate() would mis-read under vi_VN dd/MM/yy.
+            parsed[fieldName] = deserializeDate(value);
         } else if (field.type === "datetime" && typeof value === "string") {
-            parsed[fieldName] = parseDateTime(value);
+            parsed[fieldName] = deserializeDateTime(value);
         } else {
             parsed[fieldName] = value;
         }

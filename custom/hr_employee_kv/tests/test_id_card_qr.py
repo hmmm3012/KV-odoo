@@ -9,6 +9,7 @@ from odoo.addons.hr_employee_kv.models.id_card_qr import (
     decode_id_card_front,
     parse_cccd_payload,
 )
+from odoo.addons.hr_employee_kv.models.models import _serialize_id_card_values
 
 SAMPLE = (
     "001234567890|123456789|NGUYEN VAN A|01011990|Nam|"
@@ -28,6 +29,19 @@ PARSED = {
 class TestIdCardQr(TransactionCase):
     def test_parse_standard_payload(self):
         self.assertEqual(parse_cccd_payload(SAMPLE), PARSED)
+
+    def test_parse_birthday_ddmmyyyy_30122003(self):
+        """QR chip encodes dob as ddMMyyyy (30 Dec 2003 on card as 30/12/2003)."""
+        payload = "079203042389||NAME|30122003|Nam|Addr|22052023"
+        values = parse_cccd_payload(payload)
+        self.assertEqual(values["birthday"], date(2003, 12, 30))
+
+    def test_rpc_serializes_birthday_as_iso_yyyy_mm_dd(self):
+        """Form widget must receive ISO strings, not locale-shaped dates."""
+        values = _serialize_id_card_values(
+            {"birthday": date(2003, 12, 30), "identification_id": "079203042389"}
+        )
+        self.assertEqual(values["birthday"], "2003-12-30")
 
     def test_parse_empty_old_id_and_female(self):
         payload = "079203001234||TRAN THI B|31121999|Nữ|Xa A, Huyen B, Tinh C|01012024|extra"
