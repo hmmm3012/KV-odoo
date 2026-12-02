@@ -36,6 +36,17 @@ class TestWebclientMenus(TransactionCase):
         )
         self._assert_menu_paths_ok(officer)
 
+    def test_hr_officer_menu_hides_obsolete_needs_processing(self):
+        """HR attendance officers should not see the legacy empty overtime queue."""
+        officer = new_test_user(
+            self.env,
+            login="webclient_menu_officer_no_legacy_queue",
+            groups="hr_attendance.group_hr_attendance_officer,hr.group_hr_user",
+        )
+        legacy = self.env.ref("hr_attendance_portal.menu_hr_overtime_to_approve")
+        visible = self.env["ir.ui.menu"].with_user(officer)._visible_menu_ids(debug=False)
+        self.assertNotIn(legacy.id, visible)
+
     def test_site_captain_load_menus_and_visible_ids(self):
         captain = new_test_user(
             self.env,
