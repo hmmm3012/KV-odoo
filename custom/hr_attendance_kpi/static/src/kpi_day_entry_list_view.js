@@ -17,6 +17,19 @@ export class KpiDayEntryListController extends ListController {
         });
     }
 
+    get activeActions() {
+        const actions = { ...super.activeActions };
+        if (this.props.context?.kpi_captain_readonly) {
+            return {
+                ...actions,
+                create: false,
+                edit: false,
+                delete: false,
+            };
+        }
+        return actions;
+    }
+
     get display() {
         const display = super.display;
         if (!display.controlPanel) {

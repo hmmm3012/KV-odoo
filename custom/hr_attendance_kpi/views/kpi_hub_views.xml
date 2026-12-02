@@ -21,6 +21,63 @@
         </field>
     </record>
 
+    <record id="view_hr_kpi_daily_day_entries_list_readonly" model="ir.ui.view">
+        <field name="name">hr.kpi.daily.line.day.entries.readonly</field>
+        <field name="model">hr.kpi.daily.line</field>
+        <field name="priority">35</field>
+        <field name="arch" type="xml">
+            <list js_class="kpi_day_entry_list"
+                  create="false" edit="false" delete="false"
+                  default_order="employee_id,criterion_id">
+                <field name="employee_id" readonly="1" options="{'no_open': True}"/>
+                <field name="criterion_id" readonly="1" options="{'no_open': True}"/>
+                <field name="note" readonly="1"/>
+                <field name="date" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_hr_kpi_monthly_employee_deduction_form" model="ir.ui.view">
+        <field name="name">hr.kpi.monthly.employee.deduction.detail</field>
+        <field name="model">hr.kpi.monthly.employee</field>
+        <field name="priority">50</field>
+        <field name="arch" type="xml">
+            <form string="Chi tiết trừ KPI" create="false" edit="false" delete="false">
+                <sheet>
+                    <group>
+                        <field name="employee_id" readonly="1" options="{'no_open': True}"/>
+                        <field name="month_date" readonly="1"/>
+                    </group>
+                    <group string="Nhập tay tháng (A / B)"
+                           invisible="not manual_a_percent and not manual_a_note and not manual_b_percent and not manual_b_note">
+                        <group>
+                            <field name="manual_a_percent" readonly="1"/>
+                            <field name="manual_a_note" readonly="1" nolabel="1"/>
+                        </group>
+                        <group>
+                            <field name="manual_b_percent" readonly="1"/>
+                            <field name="manual_b_note" readonly="1" nolabel="1"/>
+                        </group>
+                    </group>
+                    <separator string="Lỗi KPI theo ngày"/>
+                    <field name="daily_line_ids" nolabel="1"
+                           domain="[('is_fail', '=', True)]"
+                           readonly="1">
+                        <list create="false" edit="false" delete="false"
+                              default_order="date desc, criterion_id">
+                            <field name="date" string="Ngày"/>
+                            <field name="criterion_id" string="Tiêu chí"/>
+                            <field name="note" string="Ghi chú"/>
+                        </list>
+                    </field>
+                </sheet>
+                <footer>
+                    <button special="cancel" string="Đóng" class="btn-secondary"/>
+                </footer>
+            </form>
+        </field>
+    </record>
+
     <record id="view_hr_kpi_daily_entry_form" model="ir.ui.view">
         <field name="name">hr.kpi.daily.entry.form</field>
         <field name="model">hr.kpi.daily.entry</field>
@@ -142,26 +199,29 @@
                         <page string="Tổng hợp tháng" name="monthly">
                             <field name="sheet_employee_ids" nolabel="1"
                                    class="o_hr_kpi_monthly_list"
+                                   domain="[('total_deduction_percent', '&gt;', 0)]"
                                    context="{'default_sheet_id': sheet_id}"
                                    readonly="captain_readonly">
                                 <list editable="bottom" create="false" delete="false"
-                                      decoration-muted="total_deduction_percent == 0"
+                                      open_form_view="0" no_open="1"
                                       decoration-danger="total_deduction_percent &gt;= 50">
                                     <field name="employee_id" readonly="1"/>
                                     <field name="manual_a_percent" string="A % tay"/>
                                     <field name="manual_a_note" string="A mô tả" optional="hide"/>
-                                    <field name="group_a_percent" string="A % ngày" readonly="1" optional="hide"/>
+                                    <field name="group_a_percent" string="A %" readonly="1"/>
                                     <field name="manual_b_percent" string="B % tay"/>
                                     <field name="manual_b_note" string="B mô tả" optional="hide"/>
-                                    <field name="group_b_percent" string="B % ngày" readonly="1" optional="hide"/>
+                                    <field name="group_b_percent" string="B %" readonly="1"/>
                                     <field name="group_c_percent" string="C %" readonly="1"/>
                                     <field name="group_d_percent" string="D %" readonly="1"/>
-                                    <field name="group_e_percent" string="E %" readonly="1" optional="hide"/>
-                                    <field name="group_f_percent" string="F %" readonly="1" optional="hide"/>
+                                    <field name="group_e_percent" string="E %" readonly="1"/>
+                                    <field name="group_f_percent" string="F %" readonly="1"/>
                                     <field name="total_deduction_percent" string="Tổng % trừ" readonly="1"/>
                                     <field name="kpi_remaining_percent" string="Còn lại %"
                                            readonly="1" optional="show"/>
                                     <field name="note" optional="hide"/>
+                                    <button name="action_open_month_deduction_detail" type="object"
+                                            string="Chi tiết" class="btn-link" icon="fa-list-alt"/>
                                 </list>
                             </field>
                         </page>

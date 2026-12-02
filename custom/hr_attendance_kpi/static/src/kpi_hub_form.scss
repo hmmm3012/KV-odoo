@@ -41,6 +41,18 @@
     tbody tr:hover {
         background-color: rgba(0, 123, 255, 0.06);
     }
+
+    tbody td[name="employee_id"],
+    tbody td[name="group_a_percent"],
+    tbody td[name="group_b_percent"],
+    tbody td[name="group_c_percent"],
+    tbody td[name="group_d_percent"],
+    tbody td[name="group_e_percent"],
+    tbody td[name="group_f_percent"],
+    tbody td[name="total_deduction_percent"],
+    tbody td[name="kpi_remaining_percent"] {
+        cursor: pointer;
+    }
 }
 
 .o_hr_kpi_hub_form .o_hr_kpi_daily_list .o_list_table tbody tr:nth-child(even) {

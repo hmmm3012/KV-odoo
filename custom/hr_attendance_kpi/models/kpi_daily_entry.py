@@ -40,24 +40,34 @@ class HrKpiDailyEntry(models.TransientModel):
     @api.model
     def _day_list_action(self, sheet, day):
         view = self.env.ref("hr_attendance_kpi.view_hr_kpi_daily_day_entries_list")
+        entry_readonly = sheet._kpi_entry_readonly()
+        view_modes = [(view.id, "list")]
+        readonly_view = self.env.ref(
+            "hr_attendance_kpi.view_hr_kpi_daily_day_entries_list_readonly",
+            raise_if_not_found=False,
+        )
+        if entry_readonly and readonly_view:
+            view_modes = [(readonly_view.id, "list")]
+        ctx = {
+            "kpi_sheet_id": sheet.id,
+            "kpi_hub_date": fields.Date.to_string(day),
+            "default_date": fields.Date.to_string(day),
+            "default_is_fail": True,
+            "kpi_captain_readonly": entry_readonly,
+        }
         return {
             "type": "ir.actions.act_window",
             "name": self.env._("KPI ngày %s", format_user_date(self.env, day)),
             "res_model": "hr.kpi.daily.line",
             "view_mode": "list",
-            "views": [(view.id, "list")],
+            "views": view_modes,
             "domain": [
                 ("sheet_id", "=", sheet.id),
                 ("date", "=", day),
                 ("is_fail", "=", True),
             ],
             "target": "new",
-            "context": {
-                "kpi_sheet_id": sheet.id,
-                "kpi_hub_date": fields.Date.to_string(day),
-                "default_date": fields.Date.to_string(day),
-                "default_is_fail": True,
-            },
+            "context": ctx,
         }
 
     @api.model

@@ -126,3 +126,19 @@ class HrKpiMonthlyEmployee(models.Model):
                 "kpi_month_date": fields.Date.to_string(self.month_date),
             },
         }
+
+    def action_open_month_deduction_detail(self):
+        """Popup: each daily fail in the month (date / criterion / note) plus manual A–B if any."""
+        self.ensure_one()
+        self.sheet_id._check_department_access()
+        view = self.env.ref("hr_attendance_kpi.view_hr_kpi_monthly_employee_deduction_form")
+        return {
+            "type": "ir.actions.act_window",
+            "name": self.env._("Chi tiết trừ KPI — %s", self.employee_id.name),
+            "res_model": self._name,
+            "res_id": self.id,
+            "view_mode": "form",
+            "views": [(view.id, "form")],
+            "target": "new",
+            "context": {"form_view_ref": view.id},
+        }
