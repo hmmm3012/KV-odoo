@@ -58,3 +58,14 @@
 .o_hr_kpi_hub_form .o_hr_kpi_daily_list .o_list_table tbody tr:nth-child(even) {
     background-color: rgba(0, 0, 0, 0.02);
 }
+
+/* Popup «Nhập KPI» — cột xóa dễ thấy (đội trưởng). */
+.o_kpi_day_entry_list .o_list_record_remove {
+    min-width: 4.5rem;
+    white-space: nowrap;
+
+    button.o_kpi_day_entry_remove {
+        text-decoration: none;
+        font-size: 0.875rem;
+    }
+}

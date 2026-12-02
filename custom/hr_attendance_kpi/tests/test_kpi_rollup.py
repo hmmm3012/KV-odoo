@@ -402,6 +402,25 @@ class TestHrAttendanceKpi(TransactionCase):
         visible = self.sheet.employee_ids.filtered("has_deduction")
         self.assertEqual(visible.mapped("employee_id"), self.employee)
 
+    def test_hub_sheet_deduction_employees_subset(self):
+        other_emp = self.env["hr.employee"].create({
+            "name": "Clean roster worker",
+            "department_id": self.department.id,
+        })
+        self.sheet._ensure_employee_lines()
+        self._daily_fail(self.month, self.criterion_uniform)
+        self.line.action_recompute()
+        hub = self.env["hr.kpi.hub"].create({
+            "department_id": self.department.id,
+            "month_date": self.month,
+        })
+        hub._update_sheet()
+        self.assertGreater(len(hub.sheet_employee_ids), 1)
+        self.assertEqual(
+            hub.sheet_deduction_employee_ids.mapped("employee_id"),
+            self.employee,
+        )
+
     def test_rollup_ab_single_column_combines_manual_and_daily(self):
         self.line.write({"manual_a_percent": 5, "manual_b_percent": 3})
         self._daily_fail(self.month, self.criterion_safety)
@@ -420,7 +439,7 @@ class TestHrAttendanceKpi(TransactionCase):
         self.assertNotIn("B % tay", arch)
         self.assertIn('name="rollup_a_percent"', arch)
         self.assertIn('name="rollup_b_percent"', arch)
-        self.assertIn("has_deduction", arch)
+        self.assertIn("sheet_deduction_employee_ids", arch)
 
     def test_day_entry_list_views_avoid_undefined_group_code_exprs(self):
         """List modifiers must not reference group_code per-row (Owl EvalError when unset)."""

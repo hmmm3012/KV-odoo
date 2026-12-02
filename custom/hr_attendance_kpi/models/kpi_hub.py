@@ -37,9 +37,35 @@ class HrKpiHub(models.TransientModel):
     day_line_ids = fields.One2many("hr.kpi.hub.day", "hub_id", string="Ngày trong tháng")
     sheet_employee_ids = fields.One2many(
         related="sheet_id.employee_ids",
-        string="Nhân viên",
+        string="Nhân viên (đầy đủ)",
         readonly=False,
     )
+    # Tab «Tổng hợp tháng» trên hub (không phải menu HR → Tổng hợp KPI tháng).
+    sheet_deduction_employee_ids = fields.One2many(
+        comodel_name="hr.kpi.monthly.employee",
+        compute="_compute_sheet_deduction_employee_ids",
+        inverse="_inverse_sheet_deduction_employee_ids",
+        string="Nhân viên có trừ",
+        readonly=False,
+    )
+
+    @api.depends(
+        "sheet_id",
+        "sheet_id.employee_ids",
+        "sheet_id.employee_ids.has_deduction",
+        "sheet_id.employee_ids.total_deduction_percent",
+    )
+    def _compute_sheet_deduction_employee_ids(self):
+        for hub in self:
+            if hub.sheet_id:
+                hub.sheet_deduction_employee_ids = hub.sheet_employee_ids.filtered(
+                    "has_deduction"
+                )
+            else:
+                hub.sheet_deduction_employee_ids = self.env["hr.kpi.monthly.employee"]
+
+    def _inverse_sheet_deduction_employee_ids(self):
+        """Subset hiển thị; chỉnh sửa ghi trực tiếp lên hr.kpi.monthly.employee."""
 
     @api.model
     def _department_domain(self):

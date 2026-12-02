@@ -5,7 +5,7 @@
         <field name="model">hr.kpi.daily.line</field>
         <field name="priority">30</field>
         <field name="arch" type="xml">
-            <list js_class="kpi_day_entry_list"
+            <list js_class="kpi_day_entry_list" class="o_kpi_day_entry_list"
                   create="true" edit="true" delete="true" editable="bottom"
                   default_order="employee_id,criterion_id">
                 <field name="employee_id" options="{'no_open': True, 'no_create': True}"/>
@@ -205,9 +205,8 @@
                             </field>
                         </page>
                         <page string="Tổng hợp tháng" name="monthly">
-                            <field name="sheet_employee_ids" nolabel="1"
+                            <field name="sheet_deduction_employee_ids" nolabel="1"
                                    class="o_hr_kpi_monthly_list"
-                                   domain="[('has_deduction', '=', True)]"
                                    context="{'default_sheet_id': sheet_id}"
                                    readonly="captain_readonly">
                                 <list js_class="kpi_hub_monthly_list"
