@@ -1,6 +1,6 @@
 /** @odoo-module **/
 
-import { Component, markup, useEffect, useRef } from "@odoo/owl";
+import { Component, useEffect, useRef } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { _t } from "@web/core/l10n/translation";
 import { useService } from "@web/core/utils/hooks";
@@ -945,6 +945,11 @@ export class TimesheetPreviewField extends Component {
                 if (!root) {
                     return;
                 }
+                const htmlValue = this.props.record.data[this.props.name];
+                root.replaceChildren();
+                if (htmlValue && String(htmlValue).trim()) {
+                    root.innerHTML = String(htmlValue);
+                }
                 const scroller = root.querySelector(".kv-timesheet-scroll");
                 const cleanups = [];
                 if (scroller) {
@@ -1032,11 +1037,6 @@ export class TimesheetPreviewField extends Component {
     get hasPreview() {
         const value = this.props.record.data[this.props.name];
         return Boolean(value && String(value).trim());
-    }
-
-    get html() {
-        const value = this.props.record.data[this.props.name];
-        return value ? markup(value) : markup("");
     }
 }
 
