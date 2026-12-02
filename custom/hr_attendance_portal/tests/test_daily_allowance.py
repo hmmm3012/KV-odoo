@@ -477,6 +477,19 @@ class TestDailyAllowance(AttendancePortalMixin, TransactionCase):
             ("date", "=", day),
         ]))
 
+    def test_onchange_allowance_date_refreshes_day_grid(self):
+        """Changing Ngày on Phụ cấp must rebuild allowance_grid_html (client uses it via useEffect)."""
+        wizard = self._wizard(self.department, day="2026-09-01")
+        self._save(self.department, self.employee, "co", day="2026-09-01")
+        html_day_one = str(wizard._render_allowance_grid_html())
+        self.assertIn('data-date="2026-09-01"', html_day_one)
+        wizard.allowance_date = fields.Date.to_date("2026-09-02")
+        wizard._onchange_allowance_date()
+        html_day_two = str(wizard.allowance_grid_html)
+        self.assertIn("kv-allowance-grid", html_day_two)
+        self.assertIn('data-date="2026-09-02"', html_day_two)
+        self.assertNotEqual(html_day_one, html_day_two)
+
     def test_search_finds_support_punch_at_lot(self):
         support = self.env["hr.employee"].create({
             "name": "Visitor Punch",
