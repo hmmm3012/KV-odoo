@@ -466,10 +466,12 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             ("check_in", "<", end),
             ("session_state", "!=", "denied"),
         ]
-        # Pull punches marked at this lot, plus unmarked punches of staff who
-        # belong here (legacy rows without site marks). Do not pull every
-        # punch of lot staff — other lots' marked shifts must stay out.
+        # Pull punches owned by this lot (validating or in/out marks), plus
+        # unmarked punches of staff who belong here (legacy rows without site
+        # marks). Do not pull every punch of lot staff — other lots' marked
+        # shifts must stay out.
         alternatives = [
+            ("validating_department_id", "in", list(department_ids)),
             ("in_department_id", "in", list(department_ids)),
             ("out_department_id", "in", list(department_ids)),
         ]
@@ -496,14 +498,22 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
 
     @api.model
     def _matches_site(self, attendance, department_ids, location_ids):
-        """A shift belongs to the lot where it was checked in.
+        """A shift belongs to the lot that owns payroll for that session.
 
-        Check-in department wins over location so a punch marked for lot A is
-        never counted on lot B just because GPS resolved a shared/nearby
-        location. Check-out marks are only used when check-in has no site.
-        Fully unmarked punches still fall back to the employee's home lot for
-        legacy rows.
+        When HR has set (or the system computed) ``validating_department_id``,
+        timesheet hours follow that validating lot — including after HR
+        transfers validating authority on a cross-site shift.
+
+        Without a validating department (legacy rows), check-in department wins
+        over location so a punch marked for lot A is never counted on lot B just
+        because GPS resolved a shared/nearby location. Check-out marks are only
+        used when check-in has no site. Fully unmarked punches still fall back
+        to the employee's home lot.
         """
+        validating = attendance.validating_department_id.id
+        if validating:
+            return validating in department_ids
+
         in_department = attendance.in_department_id.id
         out_department = attendance.out_department_id.id
         in_location = attendance.in_location_id.id
