@@ -47,6 +47,7 @@ class IrUiMenu(models.Model):
             "hr_attendance_portal.menu_hr_attendance_timesheet",
             "hr_attendance_portal.menu_hr_overtime_approved",
             "hr_attendance_portal.menu_site_captain_event",
+            "hr_attendance_offsystem.menu_hr_offsystem_hub",
             "hr_attendance_portal.menu_hr_attendance_more",
             "hr_attendance_portal.menu_site_captain_exception",
             "hr_attendance_portal.menu_hr_department_off",
@@ -60,6 +61,20 @@ class IrUiMenu(models.Model):
             if menu:
                 allowed.add(menu.id)
         return frozenset(visible & allowed)
+
+    @api.model
+    def _sync_attendance_root_menu_sequences(self):
+        """Keep off-system close after Đã duyệt when portal reorder bumps bar menus to 10+.
+
+        hr_attendance_offsystem may stay at seq 9 until that module upgrades; then it
+        sorts before Lượt hợp lệ (10) on production.
+        """
+        offsystem = self.env.ref(
+            "hr_attendance_offsystem.menu_hr_offsystem_hub",
+            raise_if_not_found=False,
+        )
+        if offsystem and offsystem.sequence != 50:
+            offsystem.sequence = 50
 
     @api.model
     def _sync_valid_attendance_label(self):

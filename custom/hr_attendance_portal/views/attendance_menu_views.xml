@@ -51,5 +51,6 @@
     <field name="sequence" eval="20"/>
   </record>
 
+  <function model="ir.ui.menu" name="_sync_attendance_root_menu_sequences"/>
   <function model="ir.ui.menu" name="_sync_valid_attendance_label"/>
 </odoo>
