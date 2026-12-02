@@ -500,10 +500,10 @@ class HrAttendance(models.Model):
         """Snap worked duration to payroll hours with half-hour steps.
 
         Lấy H = floor(tổng phút / 60), R = phần dư phút trong khối giờ cuối:
-        R < 25 → 0; 25 ≤ R < 50 → +30 phút; 50 ≤ R ≤ 59 → +60 phút.
+        R < 25 → 0; 25 ≤ R < 45 → +30 phút; 45 ≤ R ≤ 59 → +60 phút.
 
         Take H = floor(total minutes / 60), R = remainder minutes in the last
-        hour block: R < 25 → 0; 25 ≤ R < 50 → +30 min; 50 ≤ R ≤ 59 → +60 min.
+        hour block: R < 25 → 0; 25 ≤ R < 45 → +30 min; 45 ≤ R ≤ 59 → +60 min.
         """
         if not total_seconds or total_seconds <= 0:
             return 0
@@ -513,7 +513,7 @@ class HrAttendance(models.Model):
         remainder_minutes = total_minutes % 60
         if remainder_minutes < 25:
             rounded_minutes = whole_hours * 60
-        elif remainder_minutes < 50:
+        elif remainder_minutes < 45:
             rounded_minutes = whole_hours * 60 + 30
         else:
             rounded_minutes = whole_hours * 60 + 60
