@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 {
     "name": "HR Employee Kien Viet",
-    "version": "19.0.1.4.6",
+    "version": "19.0.1.4.7",
     "summary": "Adds custom fields to Employees",
     "author": "Kien Viet",
-    "depends": ["hr", "mail", "calendar", "hr_homeworking"],
+    "depends": ["hr", "mail", "calendar", "hr_homeworking", "kv_locale"],
     "data": [
         "security/ir.model.access.csv",
         "data/hr_employee_sequence.xml",

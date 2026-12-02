@@ -5,6 +5,8 @@ from dateutil.relativedelta import relativedelta
 from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
+from kv_locale.models.tools import format_user_date
+
 
 class HrKpiDailyLine(models.Model):
     _name = "hr.kpi.daily.line"
@@ -143,7 +145,7 @@ class HrKpiDailyLine(models.Model):
         for line in self:
             parts = [line.employee_id.name, line.criterion_id.name]
             if line.date:
-                parts.append(line.date.strftime("%d/%m/%Y"))
+                parts.append(format_user_date(line.env, line.date))
             line.display_name = " — ".join(part for part in parts if part)
 
     @api.constrains("date", "monthly_employee_id", "criterion_id")

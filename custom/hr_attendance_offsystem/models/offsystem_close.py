@@ -4,6 +4,8 @@ from dateutil.relativedelta import relativedelta
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
+
+from kv_locale.models.tools import format_user_date
 class HrAttendanceOffsystemClose(models.Model):
     _name = "hr.attendance.offsystem.close"
     _description = "Chốt công ngoài hệ thống"
@@ -79,7 +81,7 @@ class HrAttendanceOffsystemClose(models.Model):
             if close.employee_id and close.work_date:
                 close.name = "%s — %s" % (
                     close.employee_id.name,
-                    close.work_date.strftime("%d/%m/%Y"),
+                    format_user_date(close.env, close.work_date),
                 )
             else:
                 close.name = False

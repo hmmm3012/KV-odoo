@@ -9,6 +9,8 @@ from dateutil.relativedelta import relativedelta
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
+
+from kv_locale.models.tools import format_user_date, format_user_day_month
 import xlsxwriter  # Odoo 19: no longer re-exported by odoo.tools.misc
 
 SHIFT_SELECTION = [("day", "Ca ngày"), ("night", "Ca đêm")]
@@ -82,7 +84,7 @@ class HrDepartmentOff(models.Model):
     @api.depends("employee_id", "date")
     def _compute_display_name(self):
         for off in self:
-            date_label = off.date.strftime("%d/%m/%Y") if off.date else ""
+            date_label = format_user_date(off.env, off.date) if off.date else ""
             off.display_name = " - ".join(
                 part for part in (off.employee_id.name, date_label) if part
             )
@@ -112,7 +114,7 @@ class HrDepartmentOff(models.Model):
                     department=department.display_name,
                     limit=limit,
                     shift=labels[off.shift].lower(),
-                    date=off.date.strftime("%d/%m/%Y"),
+                    date=format_user_date(self.env, off.date),
                 ))
 
     @api.model_create_multi
@@ -159,7 +161,7 @@ class HrDepartmentOff(models.Model):
                 raise UserError(self.env._(
                     "Lịch OFF tháng %(month)s đã chốt từ ngày %(lock)s. Chỉ nhân sự được chỉnh sửa.",
                     month=off.date.strftime("%m/%Y"),
-                    lock=lock_date.strftime("%d/%m/%Y"),
+                    lock=format_user_date(self.env, lock_date),
                 ))
 
     @api.model
@@ -262,7 +264,7 @@ class HrDepartmentOff(models.Model):
             if both:
                 raise UserError(self.env._(
                     "Ngày %(date)s: %(names)s đang nằm ở cả ca ngày và ca đêm.",
-                    date=day.strftime("%d/%m/%Y"),
+                    date=format_user_date(self.env, day),
                     names=", ".join(self.env["hr.employee"].browse(sorted(both)).mapped("name")),
                 ))
             desired.update({(employee_id, day): "day" for employee_id in day_ids})
@@ -293,7 +295,11 @@ class HrDepartmentOff(models.Model):
             raise UserError(self.env._(
                 "Đã có lịch OFF ở phòng ban khác: %s",
                 "; ".join(
-                    "%s %s (%s)" % (off.employee_id.name, off.date.strftime("%d/%m"), off.department_id.name)
+                    "%s %s (%s)" % (
+                        off.employee_id.name,
+                        format_user_day_month(self.env, off.date),
+                        off.department_id.name,
+                    )
                     for off in elsewhere
                 ),
             ))
@@ -373,8 +379,8 @@ class HrDepartmentOffExport(models.TransientModel):
         last_col = len(departments) * 2
         sheet.merge_range(0, 0, 0, last_col, self.env._(
             "LỊCH OFF %(date_from)s - %(date_to)s",
-            date_from=self.date_from.strftime("%d/%m/%Y"),
-            date_to=self.date_to.strftime("%d/%m/%Y"),
+            date_from=format_user_date(self.env, self.date_from),
+            date_to=format_user_date(self.env, self.date_to),
         ), title)
         sheet.merge_range(2, 0, 3, 0, "Ngày", header)
         sheet.set_column(0, 0, 8)
@@ -388,7 +394,7 @@ class HrDepartmentOffExport(models.TransientModel):
         row = 4
         day = self.date_from
         while day <= self.date_to:
-            sheet.write(row, 0, day.strftime("%d/%m"), day_cell)
+            sheet.write(row, 0, format_user_day_month(self.env, day), day_cell)
             for index, department in enumerate(departments):
                 col = 1 + index * 2
                 sheet.write(row, col, ", ".join(names[(day, department.id, "day")]), name_cell)

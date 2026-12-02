@@ -5,6 +5,8 @@ import base64
 from odoo import api, fields, models
 from odoo.exceptions import UserError
 
+from kv_locale.models.tools import format_user_date
+
 from .intro_letter_docx import build_intro_letter_docx
 from .intro_letter_odt import export_intro_letter_pdf_from_odt
 
@@ -100,11 +102,7 @@ class HrEmployeeIntroLetterWizard(models.TransientModel):
         return f"Giay_gioi_thieu_{code}.{extension}"
 
     def _format_date(self, value):
-        if not value:
-            return ""
-        if isinstance(value, str):
-            value = fields.Date.to_date(value)
-        return value.strftime("%d/%m/%Y")
+        return format_user_date(self.env, value)
 
     def _phone(self):
         employee = self.employee_id

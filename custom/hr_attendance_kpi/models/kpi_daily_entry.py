@@ -3,6 +3,8 @@
 from odoo import api, fields, models
 from odoo.exceptions import UserError
 
+from kv_locale.models.tools import format_user_date
+
 
 class HrKpiDailyEntry(models.TransientModel):
     _name = "hr.kpi.daily.entry"
@@ -40,7 +42,7 @@ class HrKpiDailyEntry(models.TransientModel):
         view = self.env.ref("hr_attendance_kpi.view_hr_kpi_daily_day_entries_list")
         return {
             "type": "ir.actions.act_window",
-            "name": self.env._("KPI ngày %s", day.strftime("%d/%m/%Y")),
+            "name": self.env._("KPI ngày %s", format_user_date(self.env, day)),
             "res_model": "hr.kpi.daily.line",
             "view_mode": "list",
             "views": [(view.id, "list")],

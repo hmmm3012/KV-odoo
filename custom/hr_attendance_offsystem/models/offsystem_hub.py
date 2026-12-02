@@ -9,6 +9,8 @@ from odoo import api, fields, models
 from odoo.exceptions import UserError
 from odoo.tools.misc import file_path
 
+from kv_locale.models.tools import format_user_date
+
 try:
     from openpyxl import load_workbook
 except ImportError:
@@ -154,15 +156,15 @@ class HrAttendanceOffsystemHub(models.TransientModel):
         sheet.cell(row=7, column=3).value = self.department_id.display_name or ""
         sheet.cell(row=7, column=7).value = self.env._(
             "Từ ngày %(start)s đến ngày %(end)s",
-            start=start.strftime("%d/%m/%Y"),
-            end=end.strftime("%d/%m/%Y"),
+            start=format_user_date(self.env, start),
+            end=format_user_date(self.env, end),
         )
         row = 10
         tz = self.env.user.tz or "UTC"
         for index, close in enumerate(closes, start=1):
             employee = close.employee_id
             job = employee.job_id.name if employee.job_id else ""
-            work_date = close.work_date.strftime("%d/%m/%Y") if close.work_date else ""
+            work_date = format_user_date(self.env, close.work_date) if close.work_date else ""
             check_in = close.check_in
             check_out = close.check_out
             if check_in:

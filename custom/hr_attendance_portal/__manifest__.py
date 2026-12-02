@@ -20,6 +20,7 @@ routed through the same business logic.
         "hr_attendance",
         "hr_employee_kv",
         "hr_department_access",
+        "kv_locale",
     ],
     "data": [
         "security/security.xml",

@@ -13,6 +13,8 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.osv import expression
 from odoo.tools import float_compare, float_is_zero, float_round, html_escape
+
+from kv_locale.models.tools import format_user_date
 import xlsxwriter  # Odoo 19: no longer re-exported by odoo.tools.misc
 
 WEEKDAYS = ("T2", "T3", "T4", "T5", "T6", "T7", "CN")
@@ -1172,7 +1174,7 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
                 '<th class="kv-allowance-matrix-day%s" title="%s">%s</th>'
                 % (
                     weekend_class,
-                    html_escape(work_date.strftime("%d/%m/%Y")),
+                    html_escape(format_user_date(self.env, work_date)),
                     html_escape(str(work_date.day)),
                 )
             )
@@ -1396,8 +1398,8 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         else:
             heading = "BẢNG CHẤM CÔNG NHÂN VIÊN"
         period = "( Từ Ngày %s đến %s )" % (
-            start.strftime("%d/%m/%Y"),
-            end.strftime("%d/%m/%Y"),
+            format_user_date(self.env, start),
+            format_user_date(self.env, end),
         )
         lot = "Bãi xe: %s" % (payload["department"].name or "")
         sections = (
@@ -1630,7 +1632,7 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             heading = "BẢNG CHẤM CÔNG NHÂN VIÊN"
         sheet.merge_range(0, 0, 0, last_col, heading, title)
         sheet.merge_range(1, 0, 1, last_col, "( Từ Ngày %s đến %s )" % (
-            start.strftime("%d/%m/%Y"), end.strftime("%d/%m/%Y"),
+            format_user_date(self.env, start), format_user_date(self.env, end),
         ), subtitle)
         site_totals = self._timesheet_site_totals(payload)
         sheet.merge_range(2, 0, 2, last_col, "Bãi xe: %s" % (payload["department"].name or ""), lot)

@@ -11,6 +11,8 @@ import pytz
 from psycopg2 import IntegrityError
 
 from odoo import api, fields, models
+
+from kv_locale.models.tools import format_user_date
 from odoo.exceptions import ValidationError
 from odoo.http import request
 from odoo.tools import mute_logger
@@ -317,7 +319,7 @@ class HrAttendancePortal(models.AbstractModel):
         hours = attendance.recognized_regular_hours or 0.0
         overtime = self._sheet_approved_overtime(attendance)
         return {
-            "date": check_in.strftime("%d/%m/%Y") if check_in else "",
+            "date": format_user_date(self.env, check_in.date()) if check_in else "",
             "check_in": check_in.strftime("%H:%M") if check_in else "",
             "check_out": check_out.strftime("%H:%M") if check_out else "",
             "hours": self._format_sheet_hours(hours),
