@@ -522,6 +522,9 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
         ).read_text(encoding="utf-8")
         self.assertIn("timesheet_shift_stack.js", manifest)
         self.assertIn("kv-timesheet-shift-root", source)
+        self.assertIn("reloadOpenShiftForm", source)
+        self.assertIn("root.load()", source)
+        self.assertIn("reloadOpenShiftForm()", preview)
         self.assertIn("dockTimesheetShiftDialog({ asRoot: true })", preview)
         for name in (
             "action_open_correction_wizard",
