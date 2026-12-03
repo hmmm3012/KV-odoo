@@ -13,6 +13,7 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.osv import expression
 from odoo.tools import float_compare, float_is_zero, float_round, html_escape
+from odoo.tools.misc import format_datetime
 
 from odoo.addons.kv_locale.models.tools import format_user_date
 import xlsxwriter  # Odoo 19: no longer re-exported by odoo.tools.misc
@@ -376,15 +377,21 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         department_ids = set(departments.ids)
         location_ids = set(departments.mapped("attendance_location_id").ids)
         buckets = {}
-        for attendance in self._timesheet_attendances(department_ids, location_ids):
-            regular, overtime = self._timesheet_hours(attendance)
-            if float_is_zero(regular, precision_digits=2) and float_is_zero(overtime, precision_digits=2):
-                continue
+        # Day cells sum payroll hours, but every non-denied turn on that day
+        # stays linked so a captain can open it even when the number is blank.
+        attendances = self._timesheet_attendances(department_ids, location_ids).sorted(
+            key=lambda attendance: (attendance.check_in, attendance.id)
+        )
+        for attendance in attendances:
             work_date = self._timesheet_date(attendance)
             if not work_date or work_date < self.date_from or work_date > self.date_to:
                 continue
             employee = attendance.employee_id
             slot = buckets.setdefault(employee.id, {}).setdefault(work_date, {})
+            slot.setdefault("attendance_ids", []).append(attendance.id)
+            regular, overtime = self._timesheet_hours(attendance)
+            if float_is_zero(regular, precision_digits=2) and float_is_zero(overtime, precision_digits=2):
+                continue
             slot["regular"] = float_round((slot.get("regular") or 0.0) + regular, precision_digits=2)
             slot["overtime"] = float_round((slot.get("overtime") or 0.0) + overtime, precision_digits=2)
 
@@ -656,6 +663,7 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
     @api.model
     def _timesheet_row(self, employee, dates, by_date, kind, support=False):
         days = []
+        day_turns = []
         regular = 0.0
         overtime = 0.0
         worked_days = 0
@@ -669,6 +677,7 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             if not float_is_zero(total, precision_digits=2):
                 worked_days += 1
             days.append(total)
+            day_turns.append(tuple(slot.get("attendance_ids") or ()))
         visible = employee.sudo()
         job = visible.job_id.name or ""
         support_site = (visible.department_id.name or "") if support else ""
@@ -680,10 +689,143 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             "support_site": support_site,
             "shift": "Ca Đêm" if kind == "night" else "Ca Ngày",
             "days": days,
+            "day_turns": day_turns,
             "total": float_round(regular + overtime, precision_digits=2),
             "regular": regular,
             "overtime": overtime,
             "worked_days": worked_days,
+        }
+
+    def _hour_cell_attendances(self, employee, work_date):
+        """Turns that belong in one employee/day cell, same rules as the grid."""
+        self.ensure_one()
+        departments = self._timesheet_departments()
+        department_ids = set(departments.ids)
+        location_ids = set(departments.mapped("attendance_location_id").ids)
+        matched = []
+        for attendance in self._timesheet_attendances(department_ids, location_ids):
+            if attendance.employee_id.id != employee.id:
+                continue
+            if self._timesheet_date(attendance) != work_date:
+                continue
+            matched.append(attendance)
+        matched.sort(key=lambda attendance: (attendance.check_in, attendance.id))
+        return matched
+
+    def _selection_label(self, record, field_name):
+        field = record._fields[field_name]
+        value = record[field_name]
+        if not value:
+            return ""
+        return dict(field._description_selection(self.env)).get(value, value)
+
+    def _format_cell_datetime(self, value):
+        if not value:
+            return ""
+        return format_datetime(self.env, value, dt_format="dd/MM/yyyy HH:mm")
+
+    def _hour_cell_actions(self, attendance):
+        """Same buttons as the attendance form. Flags stay on the record."""
+        user = self.env.user
+        is_hr = user.has_group("hr_attendance.group_hr_attendance_officer")
+        is_captain = user.has_group("hr_attendance_portal.group_hr_attendance_site_captain")
+        actions = []
+
+        def add(method, label, kind, confirm=None, rejected=False):
+            if not hasattr(type(attendance), method):
+                return
+            item = {"method": method, "label": label, "kind": kind}
+            if confirm:
+                item["confirm"] = confirm
+            if rejected:
+                item["rejected"] = True
+            actions.append(item)
+
+        if attendance.can_review_overtime:
+            add("action_open_overtime_wizard", "Duyệt làm thêm", "wizard")
+            add(
+                "action_open_overtime_wizard",
+                "Từ chối làm thêm",
+                "wizard",
+                rejected=True,
+            )
+        if attendance.can_decide_session:
+            add("action_open_correction_wizard", "Điều chỉnh giờ công", "wizard")
+        if attendance.can_decide_session and attendance.session_state != "denied":
+            add("action_deny_session", "Từ chối ca", "confirm", confirm="Từ chối ca này?")
+        if attendance.can_undo_deny and (is_hr or is_captain):
+            add("action_open_undo_deny_wizard", "Hoàn tác từ chối", "wizard")
+        if attendance.can_hr_review:
+            add("action_open_hr_overtime_wizard", "Nhân sự đối chiếu làm thêm", "wizard")
+        if is_hr and attendance.is_cross_site:
+            add("action_open_transfer_validating_wizard", "Chuyển quyền bãi chủ", "wizard")
+        if is_hr and attendance.session_state == "denied":
+            add("action_open_restore_wizard", "Khôi phục ca", "wizard")
+        if is_hr and attendance.session_state != "closed":
+            add("action_close_session", "Chốt ca", "call")
+        if is_hr and attendance.session_state == "closed":
+            add("action_reopen_session", "Bỏ chốt", "confirm", confirm="Bỏ chốt ca này?")
+        return actions
+
+    def _hour_cell_turn(self, attendance):
+        """Readable summary. ``attendance`` is the caller's own record, not sudo."""
+        regular, overtime = self._timesheet_hours(attendance)
+        total = float_round(regular + overtime, precision_digits=2)
+        return {
+            "id": attendance.id,
+            "check_in": self._format_cell_datetime(attendance.check_in),
+            "check_out": self._format_cell_datetime(attendance.check_out),
+            "effective_check_in": self._format_cell_datetime(attendance.effective_check_in),
+            "effective_check_out": self._format_cell_datetime(attendance.effective_check_out),
+            "regular_hours": self._format_hours(regular),
+            "overtime_hours": self._format_hours(overtime),
+            "candidate_hours": self._format_hours(attendance.overtime_candidate_hours or 0.0),
+            "cell_hours": self._format_hours(total),
+            "session_state": attendance.session_state or "",
+            "session_label": self._selection_label(attendance, "session_state"),
+            "overtime_state": attendance.overtime_state or "",
+            "overtime_label": self._selection_label(attendance, "overtime_state"),
+            "actions": self._hour_cell_actions(attendance),
+        }
+
+    def get_hour_cell(self, employee_id, work_date):
+        """Turns behind one timesheet hour cell, for the captain panel.
+
+        The client sends the employee and the day. This recomputes the link
+        with the same site and date rules as the grid, then drops any turn
+        the user cannot read. It does not approve, reject, or edit hours.
+        """
+        self.ensure_one()
+        self._check_export()
+        work_date = fields.Date.to_date(work_date)
+        if not work_date or work_date < self.date_from or work_date > self.date_to:
+            raise UserError(self.env._("That day is outside this timesheet."))
+        employee = self.env["hr.employee"].browse(int(employee_id)).exists()
+        if not employee:
+            raise UserError(self.env._("That employee is not on this timesheet."))
+        departments = self._timesheet_departments()
+        on_roster = employee.sudo().department_id.id in set(departments.ids)
+        matched = self._hour_cell_attendances(employee, work_date)
+        if not on_roster and not matched:
+            raise UserError(self.env._("That employee is not on this timesheet."))
+        turns = []
+        for attendance in matched:
+            visible = self.env["hr.attendance"].browse(attendance.id).exists()
+            if not visible or not visible.has_access("read"):
+                continue
+            turns.append(self._hour_cell_turn(visible))
+        if turns:
+            name = self.env["hr.attendance"].browse(turns[0]["id"]).employee_id.name or ""
+        elif on_roster:
+            name = employee.sudo().name or ""
+        else:
+            raise UserError(self.env._("That employee is not on this timesheet."))
+        return {
+            "employee_id": employee.id,
+            "employee_name": name,
+            "work_date": fields.Date.to_string(work_date),
+            "work_date_label": format_user_date(self.env, work_date),
+            "turns": turns,
         }
 
     @api.model
@@ -718,6 +860,31 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         elif self._is_half_hour(value):
             css += " kv-half"
         return css, text
+
+    def _render_day_cell(self, value, work_date=None, attendance_ids=None):
+        """Hour cell. Totals omit the date and stay inert."""
+        css, text = self._day_cell_css(value)
+        if not work_date:
+            return '<td class="%s">%s</td>' % (css, html_escape(text))
+        ids = [int(attendance_id) for attendance_id in (attendance_ids or [])]
+        date_attr = work_date.isoformat()
+        if ids:
+            css += " kv-day-turn"
+            return (
+                '<td class="%s" data-work-date="%s" data-attendance-ids="%s" '
+                'role="button" tabindex="0" title="Xem ca">%s</td>'
+                % (
+                    css,
+                    html_escape(date_attr),
+                    html_escape(",".join(str(attendance_id) for attendance_id in ids)),
+                    html_escape(text),
+                )
+            )
+        css += " kv-day-empty"
+        return (
+            '<td class="%s" data-work-date="%s" title="Không có ca">%s</td>'
+            % (css, html_escape(date_attr), html_escape(text))
+        )
 
     @api.model
     def _timesheet_site_totals(self, payload):
@@ -1441,7 +1608,10 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             "<h2>%s</h2>" % html_escape(heading),
             "<p class=\"kv-timesheet-period\">%s</p>" % html_escape(period),
             "<p class=\"kv-timesheet-lot\">%s</p>" % html_escape(lot),
-            "<p class=\"kv-timesheet-hint\">Kéo biểu tượng ⋮⋮ ở cột STT để đổi thứ tự trong từng nhóm; kéo trong khung bảng để xem ngày. Ô vàng = giờ lẻ (.5).</p>",
+            "<p class=\"kv-timesheet-hint\">"
+            "Kéo biểu tượng ⋮⋮ ở cột STT để đổi thứ tự trong từng nhóm; "
+            "kéo trong khung bảng để xem ngày. Ô vàng = giờ lẻ (.5). "
+            "Bấm ô giờ để mở ca trong ô đó.</p>",
             '<div class="kv-timesheet-toolbar">',
             '<button type="button" class="btn btn-secondary btn-sm kv-timesheet-reset-order">Đặt lại thứ tự A→Z</button>',
             '<span class="kv-timesheet-order-status" aria-live="polite"></span>',
@@ -1516,9 +1686,10 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
                     '<td class="kv-sticky kv-sticky-2 kv-code">%s</td>'
                     % html_escape(person["code"])
                 )
-                for value in person["days"]:
-                    css, text = self._day_cell_css(value)
-                    parts.append('<td class="%s">%s</td>' % (css, html_escape(text)))
+                for work_date, value, turn_ids in zip(
+                    dates, person["days"], person["day_turns"]
+                ):
+                    parts.append(self._render_day_cell(value, work_date, turn_ids))
                 parts.append(
                     '<td class="kv-summary kv-num kv-total">%s</td>'
                     % html_escape(self._format_hours(person["total"]))
