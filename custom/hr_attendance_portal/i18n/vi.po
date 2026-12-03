@@ -1491,3 +1491,20 @@ msgstr "Chuyển quyền bãi chủ"
 #: code:addons/hr_attendance_portal/models/hr_attendance.py:0
 msgid "This cross-site shift is validated at %(lot)s. You can view it only."
 msgstr "Ca chuyển bãi này do %(lot)s duyệt. Bạn chỉ được xem."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_timesheet.py:0
+msgid "That day is outside this timesheet."
+msgstr "Ngày này nằm ngoài bảng công đang xem."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_timesheet.py:0
+msgid "That employee is not on this timesheet."
+msgstr "Nhân viên này không có trên bảng công đang xem."
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_overtime_wizard__rejected
+msgid "Reject Overtime"
+msgstr "Từ chối làm thêm"

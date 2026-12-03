@@ -26,7 +26,8 @@
             <form>
                 <group>
                     <field name="attendance_id" invisible="1"/>
-                    <field name="hours" widget="float_time"/>
+                    <field name="rejected"/>
+                    <field name="hours" widget="float_time" invisible="rejected"/>
                     <field name="reason"/>
                 </group>
                 <footer>
