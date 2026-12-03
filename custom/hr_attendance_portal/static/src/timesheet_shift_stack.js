@@ -27,10 +27,15 @@ function isStackedShiftButton(name) {
 function shouldKeepOpenShiftDialog(depth, className) {
     return depth > 0 && String(className || "").split(/\s+/).includes("kv-timesheet-shift-root");
 }
+
+function shouldReloadOpenShift(rootStillOpen, closingRoot) {
+    return Boolean(rootStillOpen) && !closingRoot;
+}
 // kv-stack-pure:end
 
 let keepShiftDepth = 0;
 let suppressShiftReload = 0;
+let rootClosing = false;
 let shiftFormController = null;
 const refreshers = new Set();
 const pendingBinds = [];
@@ -52,17 +57,28 @@ function refreshTimesheet() {
     }
 }
 
-function reloadShiftForm() {
-    if (suppressShiftReload) {
+export async function reloadOpenShiftForm() {
+    if (!shouldReloadOpenShift(shiftRootOpen(), rootClosing || suppressShiftReload)) {
         return;
     }
     const controller = shiftFormController;
     if (!controller || status(controller) !== "mounted") {
         return;
     }
-    Promise.resolve()
-        .then(() => controller.model?.load?.())
-        .catch(() => {});
+    const root = controller.model?.root;
+    if (!root?.resId || typeof root.load !== "function") {
+        return;
+    }
+    try {
+        // The wizard steals the form's onClose, so model.load() from the button
+        // never runs. Re-read this same record and paint the open panel again.
+        await root.load();
+        if (status(controller) === "mounted") {
+            controller.render(true);
+        }
+    } catch {
+        // The grid refresh still stands if this read fails.
+    }
 }
 
 function shiftRootOpen() {
@@ -187,12 +203,21 @@ patch(dialogService, {
                 }
                 entry.removed = true;
                 closers.delete(entry);
-                const wasWizard =
-                    entry.el?.classList.contains("kv-timesheet-shift-dialog") &&
-                    !entry.el.classList.contains("kv-timesheet-shift-root");
-                remove();
-                if (wasWizard && shiftRootOpen()) {
-                    reloadShiftForm();
+                const wasRoot = Boolean(entry.el?.classList.contains("kv-timesheet-shift-root"));
+                if (wasRoot) {
+                    rootClosing = true;
+                }
+                try {
+                    remove();
+                } finally {
+                    if (wasRoot) {
+                        queueMicrotask(() => {
+                            rootClosing = false;
+                        });
+                    }
+                }
+                if (shouldReloadOpenShift(shiftRootOpen(), wasRoot)) {
+                    reloadOpenShiftForm();
                     refreshTimesheet();
                 }
             };
@@ -227,7 +252,7 @@ patch(actionService, {
                         ".o_dialog.kv-timesheet-shift-dialog:not(.kv-timesheet-shift-root)"
                     );
                     if (!wizardOpen) {
-                        reloadShiftForm();
+                        reloadOpenShiftForm();
                         refreshTimesheet();
                     }
                 }
@@ -240,8 +265,11 @@ patch(actionService, {
 patch(FormController.prototype, {
     setup() {
         super.setup(...arguments);
-        const fromTimesheet =
-            this.props.resModel === "hr.attendance" && this.props.context?.kv_timesheet_shift;
+        const context = {
+            ...(this.model?.config?.context || {}),
+            ...(this.props.context || {}),
+        };
+        const fromTimesheet = this.props.resModel === "hr.attendance" && context.kv_timesheet_shift;
         if (!fromTimesheet) {
             return;
         }

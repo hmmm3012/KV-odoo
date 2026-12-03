@@ -9,6 +9,7 @@ import {
     dismissTimesheetShiftDialogs,
     dockTimesheetShiftDialog,
     registerTimesheetRefresh,
+    reloadOpenShiftForm,
 } from "./timesheet_shift_stack";
 
 function enableDragScroll(element) {
@@ -1035,11 +1036,14 @@ function enableHourPanel(root, deps) {
 
     const refreshSheet = async () => {
         const record = deps.getRecord();
-        if (!record?.resId) {
-            return;
-        }
-        await deps.orm.call(record.resModel, "action_preview", [[record.resId]]);
-        await record.load();
+        const refreshGrid = async () => {
+            if (!record?.resId) {
+                return;
+            }
+            await deps.orm.call(record.resModel, "action_preview", [[record.resId]]);
+            await record.load();
+        };
+        await Promise.all([refreshGrid(), reloadOpenShiftForm()]);
     };
     const unregisterRefresh = registerTimesheetRefresh(refreshSheet);
 
