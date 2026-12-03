@@ -383,7 +383,10 @@ class HrAttendance(models.Model):
 
         A department flagged ``timesheet_by_employee_department`` keeps its
         employees' hours on that personnel department, including when they
-        punch at another parking lot. An HR validating transfer still wins.
+        punch at another parking lot. ``timesheet_home_and_punch`` does not
+        move this department: the punch lot stays the approver, and the
+        timesheet also lists the hours on the employee's department.
+        An HR validating transfer still wins.
         """
         self.ensure_one()
         home = self.employee_id.department_id

@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta
 
 from odoo import fields
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, ValidationError
 from odoo.tests.common import TransactionCase, new_test_user, tagged
 
 from .common import AttendancePortalMixin
@@ -161,6 +161,78 @@ class TestTimesheetHomeDepartment(AttendancePortalMixin, TransactionCase):
         self.assertEqual(attendance.validating_department_id, self.lot)
         self.assertEqual(self._hours(self.lot, self.admin_employee), 8.0)
         self.assertEqual(self._hours(self.office, self.admin_employee), 0.0)
+
+    def test_home_and_punch_counts_on_both_sheets(self):
+        self.office.with_user(self.officer).write({
+            "timesheet_home_and_punch": True,
+        })
+        attendance = self._shift(self.admin_employee, self.lot, out_department=self.other_lot)
+        self.assertFalse(self.office.timesheet_by_employee_department)
+        self.assertEqual(attendance.in_department_id, self.lot)
+        self.assertEqual(attendance.validating_department_id, self.lot)
+        self.assertEqual(self._hours(self.office, self.admin_employee), 8.0)
+        self.assertEqual(self._hours(self.lot, self.admin_employee), 8.0)
+        self.assertEqual(self._hours(self.other_lot, self.admin_employee), 0.0)
+
+        plain = self._shift(self.plain_employee, self.lot, out_department=self.other_lot)
+        self.assertEqual(plain.validating_department_id, self.lot)
+        self.assertEqual(self._hours(self.lot, self.plain_employee), 8.0)
+        self.assertEqual(self._hours(self.plain_office, self.plain_employee), 0.0)
+        self.assertEqual(self._hours(self.office, self.plain_employee), 0.0)
+
+    def test_home_and_punch_does_not_double_count_same_department(self):
+        self.lot.with_user(self.officer).write({"timesheet_home_and_punch": True})
+        staff = self.env["hr.employee"].create({
+            "name": "Lot Staff",
+            "emp_code": "KV-HOME-LOT",
+            "pin": "1357",
+            "company_id": self.company.id,
+            "department_id": self.lot.id,
+        })
+        attendance = self._shift(staff, self.lot)
+        self.assertEqual(attendance.validating_department_id, self.lot)
+        self.assertEqual(attendance.in_department_id, self.lot)
+        self.assertEqual(self._hours(self.lot, staff), 8.0)
+        payload = self._wizard(self.lot)._prepare_timesheet()
+        rows = [
+            row
+            for key in (
+                "official_day", "official_night",
+                "mobile_day", "mobile_night",
+                "support_day", "support_night",
+            )
+            for row in payload[key]
+            if row["employee"].id == staff.id
+        ]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["days"], [8])
+
+    def test_home_and_punch_keeps_home_hours_after_hr_transfer(self):
+        self.office.timesheet_home_and_punch = True
+        attendance = self._shift(self.admin_employee, self.lot, out_department=self.other_lot)
+        attendance.with_user(self.officer).action_hr_transfer_validating_department(
+            self.other_lot,
+            "Payroll follows checkout",
+        )
+        self.assertEqual(attendance.validating_department_id, self.other_lot)
+        self.assertEqual(self._hours(self.office, self.admin_employee), 8.0)
+        self.assertEqual(self._hours(self.other_lot, self.admin_employee), 8.0)
+        self.assertEqual(self._hours(self.lot, self.admin_employee), 0.0)
+
+    def test_cannot_enable_both_timesheet_flags(self):
+        self.office.timesheet_by_employee_department = True
+        with self.assertRaises(ValidationError):
+            self.office.timesheet_home_and_punch = True
+
+    def test_only_hr_can_set_home_and_punch(self):
+        with self.assertRaises(AccessError):
+            self.office.with_user(self.captain).write({
+                "timesheet_home_and_punch": True,
+            })
+        self.office.with_user(self.officer).write({
+            "timesheet_home_and_punch": True,
+        })
+        self.assertTrue(self.office.timesheet_home_and_punch)
 
     def test_only_hr_can_set_the_home_department_flag(self):
         with self.assertRaises(AccessError):

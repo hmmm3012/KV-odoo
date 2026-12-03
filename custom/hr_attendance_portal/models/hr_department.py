@@ -9,7 +9,10 @@ STRUCTURE_FIELDS = frozenset((
     "structure_qlbx", "structure_cskh", "structure_day", "structure_night",
     "structure_note", "off_max_day", "off_max_night",
 ))
-TIMESHEET_POLICY_FIELDS = frozenset(("timesheet_by_employee_department",))
+TIMESHEET_POLICY_FIELDS = frozenset((
+    "timesheet_by_employee_department",
+    "timesheet_home_and_punch",
+))
 
 
 class HrDepartment(models.Model):
@@ -92,9 +95,15 @@ class HrDepartment(models.Model):
     timesheet_by_employee_department = fields.Boolean(
         string="Tính công theo phòng ban nhân sự",
         tracking=True,
-        help="Khi bật, giờ công của nhân viên thuộc phòng ban này được ghi vào "
-        "bảng công của phòng ban nhân sự, dù họ chấm công tại bãi xe nào. "
-        "Phòng ban không bật vẫn tính công theo nơi chấm công.",
+        help="Khi bật, giờ công chỉ vào bảng công phòng ban nhân sự, không vào "
+        "bảng công bãi nơi chấm công. Không bật cùng ô tính cả hai nơi.",
+    )
+    timesheet_home_and_punch = fields.Boolean(
+        string="Tính công theo phòng ban và nơi chấm công",
+        tracking=True,
+        help="Khi bật, giờ công vào cả bảng công phòng ban nhân sự và bảng công "
+        "nơi chấm công. Nếu phòng ban và nơi chấm công là một, giờ chỉ tính một lần. "
+        "Không bật cùng ô chỉ tính theo phòng ban nhân sự.",
     )
 
     @api.depends("structure_qlbx", "structure_cskh", "structure_day", "structure_night")
@@ -159,8 +168,17 @@ class HrDepartment(models.Model):
         if STRUCTURE_FIELDS.intersection(vals) and not self._user_can_edit_hr_policy():
             raise AccessError(self.env._("Chỉ nhân sự được sửa cơ cấu và số OFF tối đa của phòng ban."))
         if TIMESHEET_POLICY_FIELDS.intersection(vals) and not self._user_can_edit_hr_policy():
-            raise AccessError(self.env._("Chỉ nhân sự được bật tính công theo phòng ban nhân sự."))
+            raise AccessError(self.env._("Chỉ nhân sự được sửa cách tính công của phòng ban."))
         return super().write(vals)
+
+    @api.constrains("timesheet_by_employee_department", "timesheet_home_and_punch")
+    def _check_timesheet_flags(self):
+        for department in self:
+            if department.timesheet_by_employee_department and department.timesheet_home_and_punch:
+                raise ValidationError(self.env._(
+                    "Chỉ bật một cách tính công: theo phòng ban nhân sự, "
+                    "hoặc theo phòng ban và nơi chấm công."
+                ))
 
     def action_open_off_calendar(self):
         self.ensure_one()

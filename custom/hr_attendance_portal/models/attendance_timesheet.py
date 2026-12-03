@@ -497,7 +497,16 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             ("in_location_id", "=", False),
             ("out_location_id", "=", False),
         ]
-        site = ["|"] * len(alternatives) + alternatives + unmarked_home
+        # Staff flagged to count on both sheets: their punches belong on the
+        # home department even when validating points at the punch lot.
+        home_and_punch = [
+            "&",
+            ("employee_id.department_id", "in", list(department_ids)),
+            ("employee_id.department_id.timesheet_home_and_punch", "=", True),
+        ]
+        # One "|" per extra clause after the first. alternatives are leaves;
+        # unmarked_home and home_and_punch are each one AND-group operand.
+        site = ["|"] * (len(alternatives) + 1) + alternatives + unmarked_home + home_and_punch
         attendances = self.sudo().env["hr.attendance"].search(domain + site)
         attendances = attendances.filtered(
             lambda attendance: self._matches_site(attendance, department_ids, location_ids)
@@ -516,12 +525,26 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         department for its employees, so a punch at another lot does not add
         hours to that lot.
 
+        ``timesheet_home_and_punch`` keeps the punch on that validating lot and
+        also on the employee's department. Matching either place is enough.
+        The attendance is still one row, so a punch whose home department is
+        the punch lot is not added twice on that sheet.
+
         Without a validating department (legacy rows), check-in department wins
         over location so a punch marked for lot A is never counted on lot B just
         because GPS resolved a shared/nearby location. Check-out marks are only
         used when check-in has no site. Fully unmarked punches still fall back
         to the employee's home lot.
         """
+        home = attendance.employee_id.department_id
+        if (
+            home
+            and home.timesheet_home_and_punch
+            and not home.timesheet_by_employee_department
+            and home.id in department_ids
+        ):
+            return True
+
         validating = attendance.validating_department_id.id
         if validating:
             return validating in department_ids
