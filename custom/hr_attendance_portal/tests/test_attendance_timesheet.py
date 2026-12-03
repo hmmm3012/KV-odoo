@@ -2,12 +2,14 @@
 
 from datetime import datetime, timedelta
 from io import BytesIO
+from pathlib import Path
 
 from openpyxl import load_workbook
 
 from odoo import fields
 from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import TransactionCase, new_test_user, tagged
+from odoo.tools.misc import file_path
 
 from .common import AttendancePortalMixin
 
@@ -508,4 +510,29 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
         })
         wizard._onchange_timesheet_filters()
         self.assertIn("kv-timesheet", wizard.preview_html or "")
+
+    def test_timesheet_shift_buttons_stay_with_the_panel(self):
+        """Action buttons on the timesheet shift dialog are stacked, not replacements."""
+        source = Path(
+            file_path("hr_attendance_portal/static/src/timesheet_shift_stack.js")
+        ).read_text(encoding="utf-8")
+        manifest = Path(file_path("hr_attendance_portal/__manifest__.py")).read_text(encoding="utf-8")
+        preview = Path(
+            file_path("hr_attendance_portal/static/src/timesheet_preview_field.js")
+        ).read_text(encoding="utf-8")
+        self.assertIn("timesheet_shift_stack.js", manifest)
+        self.assertIn("kv-timesheet-shift-root", source)
+        self.assertIn("dockTimesheetShiftDialog({ asRoot: true })", preview)
+        for name in (
+            "action_open_correction_wizard",
+            "action_open_overtime_wizard",
+            "action_deny_session",
+            "action_open_undo_deny_wizard",
+            "action_open_hr_overtime_wizard",
+            "action_open_transfer_validating_wizard",
+            "action_open_restore_wizard",
+            "action_close_session",
+            "action_reopen_session",
+        ):
+            self.assertIn('"%s"' % name, source)
 

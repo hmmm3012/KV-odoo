@@ -5,6 +5,11 @@ import { registry } from "@web/core/registry";
 import { _t } from "@web/core/l10n/translation";
 import { useService } from "@web/core/utils/hooks";
 import { standardFieldProps } from "@web/views/fields/standard_field_props";
+import {
+    dismissTimesheetShiftDialogs,
+    dockTimesheetShiftDialog,
+    registerTimesheetRefresh,
+} from "./timesheet_shift_stack";
 
 function enableDragScroll(element) {
     let pointerId = null;
@@ -995,18 +1000,6 @@ async function ensureTimesheetSaved(record) {
     return record.resId || 0;
 }
 
-function dockTimesheetShiftDialog() {
-    const mark = () => {
-        const dialogs = document.querySelectorAll(".o_dialog");
-        const dialog = dialogs[dialogs.length - 1];
-        if (dialog && dialog.querySelector(".o_form_view")) {
-            dialog.classList.add("kv-timesheet-shift-dialog");
-        }
-    };
-    mark();
-    window.requestAnimationFrame(mark);
-}
-
 function showHourHint(root, message) {
     const meta = root.querySelector(".kv-timesheet-meta");
     if (!meta) {
@@ -1048,6 +1041,7 @@ function enableHourPanel(root, deps) {
         await deps.orm.call(record.resModel, "action_preview", [[record.resId]]);
         await record.load();
     };
+    const unregisterRefresh = registerTimesheetRefresh(refreshSheet);
 
     const openShift = async (turnId) => {
         if (busy) {
@@ -1067,10 +1061,11 @@ function enableHourPanel(root, deps) {
                 [[resId], turnId]
             );
             closePanel();
+            dismissTimesheetShiftDialogs();
             await deps.actionService.doAction(action, {
                 onClose: () => refreshSheet(),
             });
-            dockTimesheetShiftDialog();
+            dockTimesheetShiftDialog({ asRoot: true });
         } catch (error) {
             showHourHint(root, error?.data?.message || error?.message || "Không mở được ca.");
         } finally {
@@ -1217,6 +1212,7 @@ function enableHourPanel(root, deps) {
     document.addEventListener("keydown", onKeyDown);
 
     return () => {
+        unregisterRefresh();
         table.removeEventListener("click", onClick);
         document.removeEventListener("keydown", onKeyDown);
         closePanel();

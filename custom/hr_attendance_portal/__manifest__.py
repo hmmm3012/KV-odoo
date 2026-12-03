@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     "name": "HR Attendance Portal",
-    "version": "19.0.1.3.35",
+    "version": "19.0.1.3.36",
     "category": "Human Resources/Attendances",
     "summary": "PIN-based attendance portal for employees without Odoo user accounts",
     "description": """
@@ -54,6 +54,7 @@ routed through the same business logic.
             "hr_attendance_portal/static/src/hour_nudge_field.js",
             "hr_attendance_portal/static/src/hour_nudge_field.xml",
             "hr_attendance_portal/static/src/list_mobile_selectors.js",
+            "hr_attendance_portal/static/src/timesheet_shift_stack.js",
             "hr_attendance_portal/static/src/timesheet_preview_field.js",
             "hr_attendance_portal/static/src/timesheet_preview_field.xml",
             "hr_attendance_portal/static/src/timesheet_preview_field.css",
