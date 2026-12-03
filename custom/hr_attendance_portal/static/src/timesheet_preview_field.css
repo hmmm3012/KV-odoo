@@ -700,3 +700,121 @@
         max-width: 4.5rem;
     }
 }
+
+.kv-timesheet td.kv-day-turn {
+    cursor: pointer;
+}
+
+.kv-timesheet td.kv-day-turn:hover,
+.kv-timesheet td.kv-day-turn:focus {
+    outline: 2px solid #1570ef;
+    outline-offset: -2px;
+    background: #eff8ff;
+}
+
+.kv-hour-hint {
+    margin: 0.35rem 0 0;
+    color: #b54708;
+    font-size: 0.8125rem;
+}
+
+.kv-hour-panel-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1020;
+    background: rgba(16, 24, 40, 0.35);
+}
+
+.kv-hour-panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    width: min(26rem, 100vw);
+    height: 100%;
+    padding: 1rem 1rem 1.5rem;
+    overflow: auto;
+    background: #fff;
+    box-shadow: -8px 0 24px rgba(16, 24, 40, 0.12);
+}
+
+.kv-hour-panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.kv-hour-panel-header h3 {
+    margin: 0;
+    font-size: 1.05rem;
+}
+
+.kv-hour-panel-who {
+    margin: 0.75rem 0;
+    color: #344054;
+    font-weight: 600;
+}
+
+.kv-hour-facts {
+    display: grid;
+    grid-template-columns: 9rem 1fr;
+    gap: 0.35rem 0.75rem;
+    margin: 0 0 1rem;
+}
+
+.kv-hour-facts dt {
+    margin: 0;
+    color: #667085;
+    font-weight: 500;
+}
+
+.kv-hour-facts dd {
+    margin: 0;
+}
+
+.kv-hour-panel-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.kv-hour-turn-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.kv-hour-turn-pick {
+    width: 100%;
+    text-align: left;
+    border: 1px solid #d0d5dd;
+    border-radius: 0.5rem;
+    background: #fff;
+    padding: 0.6rem 0.75rem;
+}
+
+.kv-hour-turn-pick:hover,
+.kv-hour-turn-pick:focus {
+    border-color: #1570ef;
+    background: #eff8ff;
+}
+
+.kv-hour-readonly {
+    margin: 0;
+    color: #667085;
+}
+
+.kv-hour-panel-status {
+    margin: 0.75rem 0 0;
+    color: #067647;
+    font-size: 0.8125rem;
+}
+
+.kv-hour-panel-status.is-error {
+    color: #b42318;
+}

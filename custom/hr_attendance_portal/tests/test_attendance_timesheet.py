@@ -271,7 +271,7 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
         preview = wizard._render_preview_html()
         self.assertIn("kv-half", preview)
         self.assertIn("Ô vàng = giờ lẻ (.5)", preview)
-        self.assertRegex(preview, r'class="kv-day kv-num kv-half">7\.5</td>')
+        self.assertRegex(preview, r'class="kv-day kv-num kv-half[^"]*">7\.5</td>')
 
     def test_timesheet_rejects_umbrella_parking_group(self):
         parent = self.env["hr.department"].create({
@@ -341,4 +341,122 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
         second = wizard._timesheet_attendances(department_ids, location_ids)
         self.assertEqual(first, second)
         self.assertIs(first, second)
+
+    def test_hour_cell_links_turns_and_reuses_captain_actions(self):
+        """A day cell points at the turns behind it, and panel actions are the existing ones."""
+        day = datetime(2026, 9, 1, 1, 0, 0)
+        morning = self._shift(self.employee, day, 4, self.department)
+        afternoon = self._shift(self.employee, day + timedelta(hours=6), 4, self.department)
+        elsewhere = self._shift(self.employee, day, 8, self.other_department)
+        overtime = self._shift(self.employee, day + timedelta(days=1), 10, self.department)
+        rejected = self._shift(self.employee, day + timedelta(days=4), 10, self.department)
+        plain = self._shift(self.employee, day + timedelta(days=5), 8, self.department)
+        denied = self._shift(self.employee, day + timedelta(days=2), 6, self.department)
+        denied.action_deny_session("absent")
+
+        wizard = self.env["hr.attendance.timesheet.wizard"].with_user(self.captain).create({
+            "department_id": self.department.id,
+            "date_from": fields.Date.to_date("2026-09-01"),
+            "date_to": fields.Date.to_date("2026-09-06"),
+        })
+        payload = wizard._prepare_timesheet()
+        official = next(row for row in payload["official_day"] if row["name"] == "Mai Official")
+        self.assertEqual(official["day_turns"][0], (morning.id, afternoon.id))
+        self.assertEqual(official["days"][0], 8)
+        self.assertEqual(official["day_turns"][1], (overtime.id,))
+        self.assertEqual(official["day_turns"][2], ())
+        self.assertNotIn(denied.id, [attendance_id for turns in official["day_turns"] for attendance_id in turns])
+        self.assertNotIn(elsewhere.id, [attendance_id for turns in official["day_turns"] for attendance_id in turns])
+
+        preview = str(wizard._render_preview_html())
+        self.assertIn('data-attendance-ids="%s,%s"' % (morning.id, afternoon.id), preview)
+        self.assertIn('data-attendance-ids="%s"' % overtime.id, preview)
+        self.assertIn("kv-day-empty", preview)
+        self.assertNotIn('data-attendance-ids="%s"' % denied.id, preview)
+
+        cell = wizard.get_hour_cell(self.employee.id, "2026-09-01")
+        self.assertEqual(wizard.date_from, fields.Date.to_date("2026-09-01"))
+        self.assertEqual(wizard.date_to, fields.Date.to_date("2026-09-06"))
+        self.assertEqual(wizard.department_id, self.department)
+        self.assertEqual([turn["id"] for turn in cell["turns"]], [morning.id, afternoon.id])
+        self.assertEqual(cell["employee_name"], "Mai Official")
+        self.assertEqual(cell["turns"][0]["check_in"], "01/09/2026 08:00")
+        self.assertEqual(cell["turns"][0]["check_out"], "01/09/2026 12:00")
+
+        idle = wizard.get_hour_cell(self.idle.id, "2026-09-01")
+        self.assertEqual(idle["turns"], [])
+        with self.assertRaises(UserError):
+            wizard.get_hour_cell(self.employee.id, "2026-08-01")
+        with self.assertRaises(UserError):
+            wizard.get_hour_cell(999999, "2026-09-01")
+
+        overtime_cell = wizard.get_hour_cell(self.employee.id, "2026-09-02")
+        actions = {item["label"]: item for item in overtime_cell["turns"][0]["actions"]}
+        self.assertEqual(actions["Duyệt làm thêm"]["method"], "action_open_overtime_wizard")
+        self.assertFalse(actions["Duyệt làm thêm"].get("rejected"))
+        self.assertEqual(actions["Từ chối làm thêm"]["method"], "action_open_overtime_wizard")
+        self.assertTrue(actions["Từ chối làm thêm"]["rejected"])
+        self.assertEqual(actions["Điều chỉnh giờ công"]["method"], "action_open_correction_wizard")
+        self.assertEqual(actions["Từ chối ca"]["method"], "action_deny_session")
+        self.assertNotIn("Chốt ca", actions)
+        model = type(self.env["hr.attendance"])
+        for item in overtime_cell["turns"][0]["actions"]:
+            self.assertTrue(callable(getattr(model, item["method"])))
+
+        officer = new_test_user(
+            self.env,
+            login="timesheet_hour_officer",
+            groups="hr_attendance.group_hr_attendance_officer",
+        )
+        officer_cell = wizard.with_user(officer).get_hour_cell(self.employee.id, "2026-09-02")
+        officer_methods = [item["method"] for item in officer_cell["turns"][0]["actions"]]
+        self.assertIn("action_close_session", officer_methods)
+        with self.assertRaises(AccessError):
+            getattr(overtime.with_user(self.captain), "action_close_session")()
+
+        other = new_test_user(
+            self.env,
+            login="timesheet_hour_other",
+            groups="hr_attendance_portal.group_hr_attendance_site_captain",
+        )
+        other.hr_authorized_department_ids = self.other_department
+        with self.assertRaises(AccessError):
+            wizard.with_user(other).get_hour_cell(self.employee.id, "2026-09-01")
+        with self.assertRaises(AccessError):
+            getattr(overtime.with_user(other), "action_open_overtime_wizard")()
+
+        overtime_view = self.env.ref("hr_attendance_portal.view_hr_attendance_overtime_wizard_form")
+        self.assertIn('name="rejected"', overtime_view.arch)
+        opened = getattr(overtime.with_user(self.captain), actions["Duyệt làm thêm"]["method"])()
+        self.assertEqual(opened["res_model"], "hr.attendance.overtime.wizard")
+        decision = self.env[opened["res_model"]].with_user(self.captain).with_context(
+            **opened["context"]
+        ).create({"reason": "peak"})
+        self.assertFalse(decision.rejected)
+        decision.action_apply()
+        self.assertEqual(overtime.overtime_state, "captain_reviewed")
+
+        reject_cell = wizard.get_hour_cell(self.employee.id, "2026-09-05")
+        reject_action = next(
+            item for item in reject_cell["turns"][0]["actions"] if item["label"] == "Từ chối làm thêm"
+        )
+        opened = getattr(rejected.with_user(self.captain), reject_action["method"])()
+        self.assertEqual(opened["res_model"], "hr.attendance.overtime.wizard")
+        decision = self.env[opened["res_model"]].with_user(self.captain).with_context(
+            **opened["context"], default_rejected=True
+        ).create({"reason": "không tính"})
+        self.assertTrue(decision.rejected)
+        decision.action_apply()
+        self.assertTrue(rejected.overtime_case_ids.decision_ids.filtered(
+            lambda item: item.decision_type == "captain_reject"
+        ))
+
+        plain_cell = wizard.get_hour_cell(self.employee.id, "2026-09-06")
+        plain_actions = {item["label"]: item for item in plain_cell["turns"][0]["actions"]}
+        opened = getattr(
+            plain.with_user(self.captain), plain_actions["Điều chỉnh giờ công"]["method"]
+        )()
+        self.assertEqual(opened["res_model"], "hr.attendance.correction.wizard")
+        getattr(plain.with_user(self.captain), plain_actions["Từ chối ca"]["method"])("vắng")
+        self.assertEqual(plain.session_state, "denied")
 
