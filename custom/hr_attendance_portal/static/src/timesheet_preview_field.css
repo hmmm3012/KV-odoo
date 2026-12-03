@@ -722,13 +722,14 @@
     position: fixed;
     inset: 0;
     z-index: 1020;
-    background: rgba(16, 24, 40, 0.35);
+    background: transparent;
+    pointer-events: none;
 }
 
 .kv-hour-panel {
     position: absolute;
     top: 0;
-    right: 0;
+    left: 0;
     display: flex;
     flex-direction: column;
     width: min(26rem, 100vw);
@@ -736,7 +737,46 @@
     padding: 1rem 1rem 1.5rem;
     overflow: auto;
     background: #fff;
-    box-shadow: -8px 0 24px rgba(16, 24, 40, 0.12);
+    pointer-events: auto;
+    box-shadow: 8px 0 24px rgba(16, 24, 40, 0.12);
+}
+
+.o_dialog.kv-timesheet-shift-dialog > .modal {
+    background: transparent;
+    pointer-events: none;
+}
+
+.o_dialog.kv-timesheet-shift-dialog .modal-dialog {
+    margin: 0 auto 0 0;
+    height: 100%;
+    max-height: 100%;
+    width: min(42rem, 54vw);
+    max-width: min(42rem, 54vw);
+    align-items: stretch;
+    justify-content: flex-start;
+}
+
+.o_dialog.kv-timesheet-shift-dialog .modal-content {
+    pointer-events: auto;
+    height: 100%;
+    max-height: 100vh;
+    border-radius: 0;
+    box-shadow: 8px 0 24px rgba(16, 24, 40, 0.16);
+}
+
+.o_dialog.kv-timesheet-shift-dialog .modal-body {
+    overflow: auto;
+}
+
+.o_dialog.kv-timesheet-shift-dialog .o_punch_photo img {
+    width: 360px;
+    height: 270px;
+    max-width: min(360px, 100%);
+    max-height: 270px;
+    object-fit: contain;
+    object-position: center;
+    background: #f2f4f7;
+    cursor: default;
 }
 
 .kv-hour-panel-header {

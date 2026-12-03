@@ -6,3 +6,10 @@
     background: #0f172a;
     max-width: 100%;
 }
+
+.o_punch_photo_contain img {
+    object-fit: contain;
+    object-position: center;
+    background: #f2f4f7;
+    cursor: default;
+}

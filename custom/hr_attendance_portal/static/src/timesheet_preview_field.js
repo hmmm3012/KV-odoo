@@ -995,6 +995,18 @@ async function ensureTimesheetSaved(record) {
     return record.resId || 0;
 }
 
+function dockTimesheetShiftDialog() {
+    const mark = () => {
+        const dialogs = document.querySelectorAll(".o_dialog");
+        const dialog = dialogs[dialogs.length - 1];
+        if (dialog && dialog.querySelector(".o_form_view")) {
+            dialog.classList.add("kv-timesheet-shift-dialog");
+        }
+    };
+    mark();
+    window.requestAnimationFrame(mark);
+}
+
 function showHourHint(root, message) {
     const meta = root.querySelector(".kv-timesheet-meta");
     if (!meta) {
@@ -1058,6 +1070,7 @@ function enableHourPanel(root, deps) {
             await deps.actionService.doAction(action, {
                 onClose: () => refreshSheet(),
             });
+            dockTimesheetShiftDialog();
         } catch (error) {
             showHourHint(root, error?.data?.message || error?.message || "Không mở được ca.");
         } finally {

@@ -389,6 +389,7 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
         self.assertEqual(form_action["views"], [[captain_form.id, "form"]])
         self.assertEqual(form_action["target"], "new")
         self.assertFalse(form_action["context"]["edit"])
+        self.assertTrue(form_action["context"]["kv_timesheet_shift"])
         with self.assertRaises(UserError):
             wizard.hour_cell_form_action(elsewhere.id)
 

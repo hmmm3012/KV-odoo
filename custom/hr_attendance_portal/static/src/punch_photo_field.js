@@ -12,6 +12,40 @@ export class PunchPhotoField extends ImageField {
         this.fileViewer = useFileViewer();
     }
 
+    get fromTimesheet() {
+        return Boolean(this.props.record.context && this.props.record.context.kv_timesheet_shift);
+    }
+
+    get frameWidth() {
+        return this.fromTimesheet ? 360 : this.props.width;
+    }
+
+    get frameHeight() {
+        return this.fromTimesheet ? 270 : this.props.height;
+    }
+
+    get sizeStyle() {
+        const width = this.frameWidth;
+        const height = this.frameHeight;
+        let style = "";
+        if (width) {
+            style += `max-width: ${width}px;`;
+            if (!height) {
+                style += "height: auto; max-height: 100%;";
+            }
+        }
+        if (height) {
+            style += `max-height: ${height}px;`;
+            if (!width) {
+                style += "width: auto; max-width: 100%;";
+            }
+        }
+        if (this.fromTimesheet) {
+            style += "width: 360px; height: 270px; object-fit: contain;";
+        }
+        return style;
+    }
+
     onPunchPhotoClick() {
         if (!this.props.record.data[this.props.name] || !this.state.isValid) {
             return;

@@ -856,7 +856,12 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             "view_mode": "form",
             "views": [[view.id, "form"]],
             "target": "new",
-            "context": {"create": False, "edit": False, "delete": False},
+            "context": {
+                "create": False,
+                "edit": False,
+                "delete": False,
+                "kv_timesheet_shift": True,
+            },
         }
 
     @api.model
