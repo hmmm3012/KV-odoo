@@ -510,8 +510,11 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         """A shift belongs to the lot that owns payroll for that session.
 
         When HR has set (or the system computed) ``validating_department_id``,
-        timesheet hours follow that validating lot — including after HR
-        transfers validating authority on a cross-site shift.
+        timesheet hours follow that validating department — including after HR
+        transfers validating authority on a cross-site shift. A personnel
+        department with ``timesheet_by_employee_department`` is that validating
+        department for its employees, so a punch at another lot does not add
+        hours to that lot.
 
         Without a validating department (legacy rows), check-in department wins
         over location so a punch marked for lot A is never counted on lot B just

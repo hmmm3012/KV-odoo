@@ -379,15 +379,23 @@ class HrAttendance(models.Model):
         return self.env["hr.department"]
 
     def _auto_validating_department(self):
-        """Primary lot for approvals; matches timesheet check-in priority."""
+        """Primary lot for approvals; matches timesheet check-in priority.
+
+        A department flagged ``timesheet_by_employee_department`` keeps its
+        employees' hours on that personnel department, including when they
+        punch at another parking lot. An HR validating transfer still wins.
+        """
         self.ensure_one()
+        home = self.employee_id.department_id
+        if home and home.timesheet_by_employee_department:
+            return home
         department = self._resolve_punch_department("in")
         if department:
             return department
         department = self._resolve_punch_department("out")
         if department:
             return department
-        return self.employee_id.department_id
+        return home
 
     @api.depends(
         "in_department_id",
@@ -396,6 +404,7 @@ class HrAttendance(models.Model):
         "out_location_id",
         "employee_id",
         "employee_id.department_id",
+        "employee_id.department_id.timesheet_by_employee_department",
         "validating_department_manual_id",
     )
     def _compute_cross_site_fields(self):

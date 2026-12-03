@@ -21,6 +21,8 @@
                 <field name="attendance_longitude"/>
                 <field name="attendance_radius_meters"/>
                 <field name="attendance_max_gps_accuracy_meters"/>
+                <field name="timesheet_by_employee_department"
+                       groups="hr.group_hr_user,hr_attendance.group_hr_attendance_officer"/>
             </xpath>
             <xpath expr="//sheet/group" position="after">
                 <notebook groups="hr.group_hr_user,hr_attendance.group_hr_attendance_officer,hr_attendance_portal.group_hr_attendance_site_captain">

@@ -9,6 +9,7 @@ STRUCTURE_FIELDS = frozenset((
     "structure_qlbx", "structure_cskh", "structure_day", "structure_night",
     "structure_note", "off_max_day", "off_max_night",
 ))
+TIMESHEET_POLICY_FIELDS = frozenset(("timesheet_by_employee_department",))
 
 
 class HrDepartment(models.Model):
@@ -88,6 +89,13 @@ class HrDepartment(models.Model):
         groups="hr.group_hr_user,hr_attendance.group_hr_attendance_officer,"
         "hr_attendance_portal.group_hr_attendance_site_captain",
     )
+    timesheet_by_employee_department = fields.Boolean(
+        string="Tính công theo phòng ban nhân sự",
+        tracking=True,
+        help="Khi bật, giờ công của nhân viên thuộc phòng ban này được ghi vào "
+        "bảng công của phòng ban nhân sự, dù họ chấm công tại bãi xe nào. "
+        "Phòng ban không bật vẫn tính công theo nơi chấm công.",
+    )
 
     @api.depends("structure_qlbx", "structure_cskh", "structure_day", "structure_night")
     def _compute_structure_total(self):
@@ -140,13 +148,18 @@ class HrDepartment(models.Model):
         for department in self:
             department.off_count = counts.get(department.id, 0)
 
-    def write(self, vals):
-        # Stock HR lets every internal user write departments; keep the plan with HR.
-        if STRUCTURE_FIELDS.intersection(vals) and not self.env.su and not (
+    def _user_can_edit_hr_policy(self):
+        return self.env.su or (
             self.env.user.has_group("hr.group_hr_user")
             or self.env.user.has_group("hr_attendance.group_hr_attendance_officer")
-        ):
+        )
+
+    def write(self, vals):
+        # Stock HR lets every internal user write departments; keep the plan with HR.
+        if STRUCTURE_FIELDS.intersection(vals) and not self._user_can_edit_hr_policy():
             raise AccessError(self.env._("Chỉ nhân sự được sửa cơ cấu và số OFF tối đa của phòng ban."))
+        if TIMESHEET_POLICY_FIELDS.intersection(vals) and not self._user_can_edit_hr_policy():
+            raise AccessError(self.env._("Chỉ nhân sự được bật tính công theo phòng ban nhân sự."))
         return super().write(vals)
 
     def action_open_off_calendar(self):
