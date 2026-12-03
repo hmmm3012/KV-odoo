@@ -382,6 +382,15 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
         self.assertEqual(cell["employee_name"], "Mai Official")
         self.assertEqual(cell["turns"][0]["check_in"], "01/09/2026 08:00")
         self.assertEqual(cell["turns"][0]["check_out"], "01/09/2026 12:00")
+        form_action = wizard.hour_cell_form_action(morning.id)
+        captain_form = self.env.ref("hr_attendance_portal.view_hr_attendance_form_captain")
+        self.assertEqual(form_action["res_model"], "hr.attendance")
+        self.assertEqual(form_action["res_id"], morning.id)
+        self.assertEqual(form_action["views"], [[captain_form.id, "form"]])
+        self.assertEqual(form_action["target"], "new")
+        self.assertFalse(form_action["context"]["edit"])
+        with self.assertRaises(UserError):
+            wizard.hour_cell_form_action(elsewhere.id)
 
         idle = wizard.get_hour_cell(self.idle.id, "2026-09-01")
         self.assertEqual(idle["turns"], [])
@@ -457,6 +466,45 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
             plain.with_user(self.captain), plain_actions["Điều chỉnh giờ công"]["method"]
         )()
         self.assertEqual(opened["res_model"], "hr.attendance.correction.wizard")
+        self.assertEqual(opened["views"], [[False, "form"]])
+        self.assertEqual(opened["context"]["default_attendance_id"], plain.id)
+        self.assertIn("default_proposed_check_in", opened["context"])
+        self.assertIn("default_proposed_check_out", opened["context"])
+        self.assertIn("default_adjustment_mode", opened["context"])
+        self.assertIn("default_recognized_hours", opened["context"])
+        self.assertIn("default_can_set_recognized_hours", opened["context"])
         getattr(plain.with_user(self.captain), plain_actions["Từ chối ca"]["method"])("vắng")
         self.assertEqual(plain.session_state, "denied")
+
+    def test_correction_wizard_action_includes_views_and_context(self):
+        """The client maps action.views. call_kw does not add that key."""
+        attendance = self._shift(
+            self.employee, datetime(2026, 9, 8, 1, 0, 0), 8, self.department
+        )
+        action = attendance.with_user(self.captain).action_open_correction_wizard()
+        self.assertEqual(action["type"], "ir.actions.act_window")
+        self.assertEqual(action["res_model"], "hr.attendance.correction.wizard")
+        self.assertEqual(action["view_mode"], "form")
+        self.assertEqual(action["target"], "new")
+        self.assertEqual(action["views"], [[False, "form"]])
+        context = action["context"]
+        self.assertEqual(context["default_attendance_id"], attendance.id)
+        self.assertEqual(context["default_adjustment_mode"], "punch")
+        self.assertTrue(context["default_proposed_check_in"])
+        self.assertTrue(context["default_proposed_check_out"])
+        self.assertIn("default_recognized_hours", context)
+        self.assertIn("default_elapsed_hours", context)
+        self.assertIn("default_can_set_recognized_hours", context)
+
+    def test_timesheet_form_has_no_preview_button(self):
+        view = self.env.ref("hr_attendance_portal.view_hr_attendance_timesheet_wizard_form")
+        self.assertNotIn("Xem bảng công", view.arch)
+        self.assertNotIn('name="action_preview"', view.arch)
+        wizard = self.env["hr.attendance.timesheet.wizard"].new({
+            "department_id": self.department.id,
+            "date_from": fields.Date.to_date("2026-09-01"),
+            "date_to": fields.Date.to_date("2026-09-06"),
+        })
+        wizard._onchange_timesheet_filters()
+        self.assertIn("kv-timesheet", wizard.preview_html or "")
 

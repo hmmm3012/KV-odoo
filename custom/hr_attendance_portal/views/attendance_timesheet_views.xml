@@ -6,7 +6,6 @@
         <field name="arch" type="xml">
             <form class="o_hr_attendance_timesheet_form" create="false" delete="false" duplicate="false">
                 <header>
-                    <button name="action_preview" type="object" string="Xem bảng công" class="btn-secondary"/>
                     <button name="action_export" type="object" string="Xuất bảng công" class="btn-primary"/>
                     <button name="action_reset_row_order" type="object" string="Đặt lại thứ tự A→Z" class="btn-link"
                             invisible="not preview_html"/>

@@ -828,6 +828,37 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             "turns": turns,
         }
 
+    def hour_cell_form_action(self, attendance_id):
+        """Open one grid turn on the captain attendance form.
+
+        Same form as ``action_site_captain_attendance`` (staging action 898):
+        ``view_hr_attendance_form_captain``, including the portal buttons
+        composed onto that primary view. ``views`` is set so the client can
+        open it from ``call_kw`` without ``clean_action``.
+        """
+        self.ensure_one()
+        self._check_export()
+        attendance = self.env["hr.attendance"].browse(int(attendance_id)).exists()
+        if not attendance or not attendance.has_access("read"):
+            raise UserError(self.env._("That employee is not on this timesheet."))
+        departments = self._timesheet_departments()
+        department_ids = set(departments.ids)
+        location_ids = set(departments.mapped("attendance_location_id").ids)
+        linked = self._timesheet_attendances(department_ids, location_ids)
+        if attendance not in linked:
+            raise UserError(self.env._("That employee is not on this timesheet."))
+        view = self.env.ref("hr_attendance_portal.view_hr_attendance_form_captain")
+        return {
+            "type": "ir.actions.act_window",
+            "name": attendance.employee_id.name or "",
+            "res_model": "hr.attendance",
+            "res_id": attendance.id,
+            "view_mode": "form",
+            "views": [[view.id, "form"]],
+            "target": "new",
+            "context": {"create": False, "edit": False, "delete": False},
+        }
+
     @api.model
     def _allowance_given_name(self, full_name):
         """Short display label for matrix cells (drop leading family name when possible)."""

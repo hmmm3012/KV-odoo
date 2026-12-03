@@ -4,7 +4,7 @@
         <div class="kv-timesheet-preview-field w-100">
             <div t-if="hasPreview" t-ref="root" class="kv-timesheet-preview-host w-100"/>
             <div t-else="" class="kv-timesheet-empty alert alert-info mb-0">
-                Chọn bãi xe và khoảng ngày, rồi bấm <strong>Xem bảng công</strong>.
+                Chọn bãi xe và khoảng ngày.
             </div>
         </div>
     </t>

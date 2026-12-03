@@ -1653,6 +1653,9 @@ class HrAttendance(models.Model):
             "name": self.env._("Adjust Work Hours"),
             "res_model": "hr.attendance.correction.wizard",
             "view_mode": "form",
+            # call_kw does not run clean_action, so the client needs views
+            # before action.views.map. call_button still fills this itself.
+            "views": [[False, "form"]],
             "target": "new",
             "context": {
                 "default_attendance_id": self.id,

@@ -4,7 +4,6 @@ import { Component, useEffect, useRef } from "@odoo/owl";
 import { registry } from "@web/core/registry";
 import { _t } from "@web/core/l10n/translation";
 import { useService } from "@web/core/utils/hooks";
-import { ConfirmationDialog } from "@web/core/confirmation_dialog/confirmation_dialog";
 import { standardFieldProps } from "@web/views/fields/standard_field_props";
 
 function enableDragScroll(element) {
@@ -935,8 +934,65 @@ function enableRowReorder(root, { onReorder, onReset }) {
     };
 }
 
-function isWindowAction(result) {
-    return Boolean(result && typeof result === "object" && result.type === "ir.actions.act_window");
+const MAX_TIMESHEET_DAYS = 62;
+
+function many2oneId(value) {
+    if (!value) {
+        return 0;
+    }
+    if (Array.isArray(value)) {
+        return Number(value[0] || 0);
+    }
+    if (typeof value === "object") {
+        return Number(value.id || value.resId || 0);
+    }
+    return Number(value) || 0;
+}
+
+function dateKey(value) {
+    if (!value) {
+        return "";
+    }
+    if (typeof value === "string") {
+        return value.slice(0, 10);
+    }
+    if (typeof value.toISODate === "function") {
+        return value.toISODate();
+    }
+    if (typeof value.toFormat === "function") {
+        return value.toFormat("yyyy-MM-dd");
+    }
+    return String(value).slice(0, 10);
+}
+
+function timesheetFilterKey(record) {
+    const data = record?.data || {};
+    const departmentId = many2oneId(data.department_id);
+    const dateFrom = dateKey(data.date_from);
+    const dateTo = dateKey(data.date_to);
+    if (!departmentId || !dateFrom || !dateTo || dateFrom > dateTo) {
+        return "";
+    }
+    const start = Date.parse(`${dateFrom}T00:00:00Z`);
+    const end = Date.parse(`${dateTo}T00:00:00Z`);
+    const days = Math.round((end - start) / 86400000) + 1;
+    if (!Number.isFinite(days) || days < 1 || days > MAX_TIMESHEET_DAYS) {
+        return "";
+    }
+    return `${departmentId}|${dateFrom}|${dateTo}`;
+}
+
+async function ensureTimesheetSaved(record) {
+    if (!record) {
+        return 0;
+    }
+    if (!record.resId || record.dirty) {
+        const saved = await record.save();
+        if (!saved) {
+            return 0;
+        }
+    }
+    return record.resId || 0;
 }
 
 function showHourHint(root, message) {
@@ -958,15 +1014,6 @@ function showHourHint(root, message) {
     }, 2500);
 }
 
-function fillDefinition(list, label, value) {
-    const term = document.createElement("dt");
-    term.textContent = label;
-    const detail = document.createElement("dd");
-    detail.textContent = value || "—";
-    list.appendChild(term);
-    list.appendChild(detail);
-}
-
 function enableHourPanel(root, deps) {
     const table = root.querySelector(".kv-timesheet");
     if (!table) {
@@ -974,133 +1021,48 @@ function enableHourPanel(root, deps) {
     }
 
     let panel = null;
-    let attendanceId = null;
-    let employeeId = null;
-    let workDate = null;
     let busy = false;
 
     const closePanel = () => {
         panel?.remove();
         panel = null;
-        attendanceId = null;
     };
 
-    const setStatus = (message, isError = false) => {
-        const status = panel?.querySelector(".kv-hour-panel-status");
-        if (!status) {
-            return;
-        }
-        status.textContent = message || "";
-        status.classList.toggle("is-error", Boolean(isError));
-    };
-
-    const refreshSheet = async (cell) => {
+    const refreshSheet = async () => {
         const record = deps.getRecord();
         if (!record?.resId) {
-            throw new Error("Hãy xem bảng công trước.");
+            return;
         }
-        deps.remember(cell);
-        try {
-            await deps.orm.call(record.resModel, "action_preview", [[record.resId]]);
-            await record.load();
-        } catch (error) {
-            deps.remember(null);
-            throw error;
-        }
+        await deps.orm.call(record.resModel, "action_preview", [[record.resId]]);
+        await record.load();
     };
 
-    const runAction = async (turn, spec) => {
+    const openShift = async (turnId) => {
         if (busy) {
             return;
         }
-        const cell = { employeeId, workDate, attendanceId: turn.id };
-        const call = async () => {
-            busy = true;
-            setStatus("Đang mở…");
-            try {
-                const result = await deps.orm.call("hr.attendance", spec.method, [[turn.id]]);
-                if (isWindowAction(result)) {
-                    const action = spec.rejected
-                        ? { ...result, context: { ...(result.context || {}), default_rejected: true } }
-                        : result;
-                    await deps.actionService.doAction(action, {
-                        onClose: () => refreshSheet(cell),
-                    });
-                    setStatus("");
-                    return;
-                }
-                await refreshSheet(cell);
-            } catch (error) {
-                setStatus(error?.data?.message || error?.message || "Không thực hiện được.", true);
-            } finally {
-                busy = false;
+        busy = true;
+        try {
+            const record = deps.getRecord();
+            const resId = await ensureTimesheetSaved(record);
+            if (!resId) {
+                showHourHint(root, "Bảng công chưa sẵn sàng.");
+                return;
             }
-        };
-        if (spec.kind === "confirm") {
-            deps.dialog.add(ConfirmationDialog, {
-                body: spec.confirm || spec.label,
-                confirmLabel: spec.label,
-                confirm: call,
-                cancel: () => {},
+            const action = await deps.orm.call(
+                "hr.attendance.timesheet.wizard",
+                "hour_cell_form_action",
+                [[resId], turnId]
+            );
+            closePanel();
+            await deps.actionService.doAction(action, {
+                onClose: () => refreshSheet(),
             });
-            return;
+        } catch (error) {
+            showHourHint(root, error?.data?.message || error?.message || "Không mở được ca.");
+        } finally {
+            busy = false;
         }
-        await call();
-    };
-
-    const renderTurn = (host, payload, turn) => {
-        host.replaceChildren();
-        if (payload.turns.length > 1) {
-            const back = document.createElement("button");
-            back.type = "button";
-            back.className = "btn btn-link btn-sm kv-hour-back";
-            back.textContent = "Các ca trong ô";
-            back.addEventListener("click", () => {
-                attendanceId = null;
-                renderList(host, payload);
-            });
-            host.appendChild(back);
-        }
-        const facts = document.createElement("dl");
-        facts.className = "kv-hour-facts";
-        fillDefinition(facts, "Giờ vào", turn.check_in);
-        fillDefinition(facts, "Giờ ra", turn.check_out);
-        if (turn.effective_check_in && turn.effective_check_in !== turn.check_in) {
-            fillDefinition(facts, "Giờ vào hiệu lực", turn.effective_check_in);
-        }
-        if (turn.effective_check_out && turn.effective_check_out !== turn.check_out) {
-            fillDefinition(facts, "Giờ ra hiệu lực", turn.effective_check_out);
-        }
-        fillDefinition(facts, "Giờ thường", turn.regular_hours);
-        fillDefinition(facts, "Tăng ca", turn.overtime_hours);
-        if (turn.candidate_hours) {
-            fillDefinition(facts, "Làm thêm đề xuất", turn.candidate_hours);
-        }
-        fillDefinition(facts, "Trạng thái ca", turn.session_label);
-        fillDefinition(facts, "Làm thêm", turn.overtime_label);
-        host.appendChild(facts);
-        const actions = document.createElement("div");
-        actions.className = "kv-hour-panel-actions";
-        for (const spec of turn.actions || []) {
-            const button = document.createElement("button");
-            button.type = "button";
-            const primary = spec.method === "action_open_overtime_wizard" && !spec.rejected;
-            button.className = primary ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm";
-            button.textContent = spec.label;
-            button.addEventListener("click", () => runAction(turn, spec));
-            actions.appendChild(button);
-        }
-        if (!(turn.actions || []).length) {
-            const note = document.createElement("p");
-            note.className = "kv-hour-readonly";
-            note.textContent = "Bạn chỉ xem ca này.";
-            actions.appendChild(note);
-        }
-        host.appendChild(actions);
-        const status = document.createElement("p");
-        status.className = "kv-hour-panel-status";
-        status.setAttribute("aria-live", "polite");
-        host.appendChild(status);
     };
 
     const renderList = (host, payload) => {
@@ -1115,41 +1077,11 @@ function enableHourPanel(root, deps) {
             const end = turn.check_out || "chưa ra";
             const hours = turn.cell_hours ? `${turn.cell_hours} giờ` : "0 giờ";
             button.textContent = `${turn.check_in || "—"} – ${end} · ${hours}`;
-            button.addEventListener("click", () => {
-                attendanceId = turn.id;
-                renderTurn(host, payload, turn);
-            });
+            button.addEventListener("click", () => openShift(turn.id));
             item.appendChild(button);
             list.appendChild(item);
         }
         host.appendChild(list);
-    };
-
-    const renderPayload = (payload) => {
-        const body = panel.querySelector(".kv-hour-panel-body");
-        const who = panel.querySelector(".kv-hour-panel-who");
-        if (who) {
-            who.textContent = `${payload.employee_name || ""} · ${payload.work_date_label || ""}`;
-        }
-        if (!payload.turns.length) {
-            body.replaceChildren();
-            const empty = document.createElement("p");
-            empty.className = "kv-hour-readonly";
-            empty.textContent = "Không có ca bạn được xem trong ô này.";
-            body.appendChild(empty);
-            return;
-        }
-        if (payload.turns.length === 1) {
-            attendanceId = payload.turns[0].id;
-            renderTurn(body, payload, payload.turns[0]);
-            return;
-        }
-        const selected = payload.turns.find((turn) => turn.id === attendanceId);
-        if (selected) {
-            renderTurn(body, payload, selected);
-            return;
-        }
-        renderList(body, payload);
     };
 
     const ensurePanel = () => {
@@ -1162,11 +1094,11 @@ function enableHourPanel(root, deps) {
         sheet.className = "kv-hour-panel";
         sheet.setAttribute("role", "dialog");
         sheet.setAttribute("aria-modal", "true");
-        sheet.setAttribute("aria-label", "Chi tiết ca");
+        sheet.setAttribute("aria-label", "Các ca trong ô");
         const header = document.createElement("header");
         header.className = "kv-hour-panel-header";
         const title = document.createElement("h3");
-        title.textContent = "Chi tiết ca";
+        title.textContent = "Các ca trong ô";
         const close = document.createElement("button");
         close.type = "button";
         close.className = "btn btn-secondary btn-sm kv-hour-panel-close";
@@ -1192,42 +1124,39 @@ function enableHourPanel(root, deps) {
         return panel;
     };
 
-    const openCell = async (nextEmployeeId, nextWorkDate, nextAttendanceId = null) => {
+    const openCell = async (nextEmployeeId, nextWorkDate) => {
         const record = deps.getRecord();
-        if (!record?.resId) {
-            showHourHint(root, "Hãy xem bảng công trước.");
+        const resId = await ensureTimesheetSaved(record);
+        if (!resId) {
+            showHourHint(root, "Bảng công chưa sẵn sàng.");
             return;
         }
-        employeeId = nextEmployeeId;
-        workDate = nextWorkDate;
-        attendanceId = nextAttendanceId;
-        ensurePanel();
-        const body = panel.querySelector(".kv-hour-panel-body");
-        body.replaceChildren();
-        const loading = document.createElement("p");
-        loading.className = "kv-hour-readonly";
-        loading.textContent = "Đang tải ca…";
-        body.appendChild(loading);
+        let payload;
         try {
-            const payload = await deps.orm.call(
+            payload = await deps.orm.call(
                 "hr.attendance.timesheet.wizard",
                 "get_hour_cell",
-                [[record.resId], employeeId, workDate]
+                [[resId], nextEmployeeId, nextWorkDate]
             );
-            if (!panel) {
-                return;
-            }
-            renderPayload(payload);
         } catch (error) {
-            if (!panel) {
-                return;
-            }
-            body.replaceChildren();
-            const message = document.createElement("p");
-            message.className = "kv-hour-panel-status is-error";
-            message.textContent = error?.data?.message || error?.message || "Không mở được ca.";
-            body.appendChild(message);
+            showHourHint(root, error?.data?.message || error?.message || "Không mở được ca.");
+            return;
         }
+        const turns = payload.turns || [];
+        if (!turns.length) {
+            showHourHint(root, "Ô này không có ca.");
+            return;
+        }
+        if (turns.length === 1) {
+            await openShift(turns[0].id);
+            return;
+        }
+        ensurePanel();
+        const who = panel.querySelector(".kv-hour-panel-who");
+        if (who) {
+            who.textContent = `${payload.employee_name || ""} · ${payload.work_date_label || ""}`;
+        }
+        renderList(panel.querySelector(".kv-hour-panel-body"), payload);
     };
 
     const onClick = (event) => {
@@ -1274,11 +1203,6 @@ function enableHourPanel(root, deps) {
     table.addEventListener("click", onClick);
     document.addEventListener("keydown", onKeyDown);
 
-    const pending = deps.consumeReopen();
-    if (pending?.employeeId && pending.workDate) {
-        openCell(pending.employeeId, pending.workDate, pending.attendanceId || null);
-    }
-
     return () => {
         table.removeEventListener("click", onClick);
         document.removeEventListener("keydown", onKeyDown);
@@ -1294,8 +1218,38 @@ export class TimesheetPreviewField extends Component {
         this.rootRef = useRef("root");
         this.orm = useService("orm");
         this.action = useService("action");
-        this.dialog = useService("dialog");
-        this.hourPanelReopen = null;
+        useEffect(
+            () => {
+                if (this.props.name !== "preview_html") {
+                    return;
+                }
+                const key = timesheetFilterKey(this.props.record);
+                if (!key) {
+                    return;
+                }
+                let cancelled = false;
+                (async () => {
+                    const record = this.props.record;
+                    try {
+                        const resId = await ensureTimesheetSaved(record);
+                        if (cancelled || !resId || timesheetFilterKey(record) !== key) {
+                            return;
+                        }
+                        await this.orm.call(record.resModel, "action_preview", [[resId]]);
+                        if (cancelled || timesheetFilterKey(this.props.record) !== key) {
+                            return;
+                        }
+                        await this.props.record.load();
+                    } catch {
+                        // Keep the last good grid. An incomplete range never starts this load.
+                    }
+                })();
+                return () => {
+                    cancelled = true;
+                };
+            },
+            () => [this.props.name === "preview_html" ? timesheetFilterKey(this.props.record) : ""]
+        );
         useEffect(
             () => {
                 const root = this.rootRef.el;
@@ -1372,7 +1326,7 @@ export class TimesheetPreviewField extends Component {
                         onReset: async () => {
                             const record = this.props.record;
                             if (!record.resId) {
-                                throw new Error("Hãy xem bảng công trước.");
+                                throw new Error("Bảng công chưa sẵn sàng.");
                             }
                             await this.orm.call(
                                 record.resModel,
@@ -1387,16 +1341,7 @@ export class TimesheetPreviewField extends Component {
                     enableHourPanel(root, {
                         orm: this.orm,
                         actionService: this.action,
-                        dialog: this.dialog,
                         getRecord: () => this.props.record,
-                        consumeReopen: () => {
-                            const pending = this.hourPanelReopen;
-                            this.hourPanelReopen = null;
-                            return pending;
-                        },
-                        remember: (cell) => {
-                            this.hourPanelReopen = cell;
-                        },
                     })
                 );
                 return () => {
