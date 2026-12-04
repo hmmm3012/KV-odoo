@@ -79,8 +79,22 @@ class HrAttendanceOffsystemClose(models.Model):
         string="Trạng thái ca",
         readonly=True,
     )
+    can_decide_session = fields.Boolean(
+        related="attendance_id.can_decide_session",
+    )
 
-    _SHIFT_FIELDS = ("employee_id", "department_id", "check_in", "check_out")
+    # Fields a person can change on the close form. After create, write() rejects them.
+    # Stored computes (hours, shift label, work date) stay writable so the linked
+    # shift can still be adjusted or denied.
+    _LOCKED_AFTER_CREATE = frozenset({
+        "employee_id",
+        "department_id",
+        "check_in",
+        "check_out",
+        "reason",
+        "evidence_note",
+        "attachment_ids",
+    })
 
     @api.depends("employee_id", "work_date")
     def _compute_name(self):
@@ -238,53 +252,29 @@ class HrAttendanceOffsystemClose(models.Model):
                 })
         return records
 
-    def action_open_close(self):
-        """Open this close in an editable dialog.
-
-        The hub list is a readonly computed many2many. Odoo then opens the
-        row in readonly mode, so Save is not available after create.
-        """
+    def _linked_attendance(self):
         self.ensure_one()
-        return {
-            "type": "ir.actions.act_window",
-            "name": self.env._("Chốt công ngoài"),
-            "res_model": self._name,
-            "res_id": self.id,
-            "view_mode": "form",
-            "views": [(False, "form")],
-            "target": "new",
-        }
+        if not self.attendance_id:
+            raise UserError(self.env._("Ca làm việc chưa được tạo."))
+        return self.attendance_id
+
+    def action_adjust_hours(self):
+        """Open Điều chỉnh giờ công on the linked shift, not on this close."""
+        self.ensure_one()
+        return self._linked_attendance().action_open_correction_wizard()
+
+    def action_deny_shift(self):
+        """Deny the linked shift. The close record itself stays unchanged."""
+        self.ensure_one()
+        return self._linked_attendance().action_deny_session()
 
     def write(self, vals):
-        shift_changed = bool(set(self._SHIFT_FIELDS) & set(vals))
-        if shift_changed:
-            for close in self:
-                department = close.department_id
-                if vals.get("department_id"):
-                    department = self.env["hr.department"].browse(vals["department_id"])
-                self._check_department_access_for_department(department)
-        res = super().write(vals)
-        if shift_changed:
-            for close in self:
-                if not close._employee_in_department(close.employee_id, close.department_id):
-                    raise UserError(self.env._(
-                        "Nhân viên không thuộc bãi xe đã chọn."
-                    ))
-                if close.attendance_id:
-                    # Portal rejects later edits of the original punch unless
-                    # this context is set. Without it, saving the close fails.
-                    close.attendance_id.sudo().with_context(
-                        attendance_original_punch=True,
-                    ).write(close._prepare_attendance_vals())
-        if "attachment_ids" in vals:
-            for close in self:
-                for attachment in close.attachment_ids:
-                    if attachment.res_model != close._name or attachment.res_id != close.id:
-                        attachment.write({
-                            "res_model": close._name,
-                            "res_id": close.id,
-                        })
-        return res
+        if self._LOCKED_AFTER_CREATE & set(vals):
+            raise UserError(self.env._(
+                "Bản ghi chốt công đã tạo không sửa được. "
+                "Dùng Điều chỉnh giờ công hoặc Từ chối ca trên ca đã tạo."
+            ))
+        return super().write(vals)
 
     def unlink(self):
         if not self._user_is_hr():

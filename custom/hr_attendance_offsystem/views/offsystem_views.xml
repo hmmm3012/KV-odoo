@@ -4,7 +4,8 @@
         <field name="name">hr.attendance.offsystem.close.list</field>
         <field name="model">hr.attendance.offsystem.close</field>
         <field name="arch" type="xml">
-            <list string="Chốt công ngoài" create="1">
+            <list string="Chốt công ngoài" create="1" edit="0">
+                <field name="can_decide_session" column_invisible="1"/>
                 <field name="work_date"/>
                 <field name="employee_id"/>
                 <field name="department_id" optional="show"/>
@@ -15,6 +16,8 @@
                 <field name="regular_hours" widget="float_time"/>
                 <field name="overtime_hours" widget="float_time"/>
                 <field name="created_by_id" optional="hide"/>
+                <button name="action_adjust_hours" type="object" string="Điều chỉnh giờ công" invisible="not can_decide_session"/>
+                <button name="action_deny_shift" type="object" string="Từ chối ca" confirm="Từ chối ca này?" invisible="not can_decide_session or session_state == 'denied'"/>
             </list>
         </field>
     </record>
@@ -23,7 +26,12 @@
         <field name="name">hr.attendance.offsystem.close.form</field>
         <field name="model">hr.attendance.offsystem.close</field>
         <field name="arch" type="xml">
-            <form string="Chốt công ngoài">
+            <form string="Chốt công ngoài" edit="0">
+                <header>
+                    <button name="action_adjust_hours" type="object" string="Điều chỉnh giờ công" invisible="not can_decide_session"/>
+                    <button name="action_deny_shift" type="object" string="Từ chối ca" confirm="Từ chối ca này?" invisible="not can_decide_session or session_state == 'denied'"/>
+                    <field name="can_decide_session" invisible="1"/>
+                </header>
                 <sheet>
                     <group>
                         <group>
@@ -102,7 +110,7 @@
                     </group>
                     <field name="close_ids" nolabel="1" readonly="1">
                         <list create="0" delete="0" edit="0" no_open="1">
-                            <button name="action_open_close" type="object" string="Sửa" icon="fa-pencil"/>
+                            <field name="can_decide_session" column_invisible="1"/>
                             <field name="work_date"/>
                             <field name="employee_id"/>
                             <field name="check_in"/>
@@ -112,6 +120,8 @@
                             <field name="regular_hours" widget="float_time"/>
                             <field name="overtime_hours" widget="float_time"/>
                             <field name="reason"/>
+                            <button name="action_adjust_hours" type="object" string="Điều chỉnh giờ công" invisible="not can_decide_session"/>
+                            <button name="action_deny_shift" type="object" string="Từ chối ca" confirm="Từ chối ca này?" invisible="not can_decide_session or session_state == 'denied'"/>
                         </list>
                     </field>
                 </sheet>

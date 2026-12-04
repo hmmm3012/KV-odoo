@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     "name": "HR Attendance Off-System Close",
-    "version": "19.0.1.0.5",
+    "version": "19.0.1.0.6",
     "category": "Human Resources/Attendances",
     "summary": "Captain off-system attendance closing (Chốt công ngoài) and BM02 export",
     "author": "Kien Viet",
