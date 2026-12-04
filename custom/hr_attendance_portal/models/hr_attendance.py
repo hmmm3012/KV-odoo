@@ -1476,6 +1476,9 @@ class HrAttendance(models.Model):
             "name": self.env._("Session Decision"),
             "res_model": "hr.attendance.hour.wizard",
             "view_mode": "form",
+            # call_kw does not run clean_action, so the client needs views
+            # before action.views.map. call_button still fills this itself.
+            "views": [[False, "form"]],
             "target": "new",
             "context": {
                 "default_attendance_id": self.id,
@@ -1551,6 +1554,9 @@ class HrAttendance(models.Model):
             "name": self.env._("Overtime Decision"),
             "res_model": "hr.attendance.overtime.wizard",
             "view_mode": "form",
+            # call_kw does not run clean_action, so the client needs views
+            # before action.views.map. call_button still fills this itself.
+            "views": [[False, "form"]],
             "target": "new",
             "context": {
                 "default_attendance_id": self.id,
