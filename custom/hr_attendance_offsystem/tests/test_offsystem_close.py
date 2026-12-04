@@ -5,7 +5,7 @@ from io import BytesIO
 from dateutil.relativedelta import relativedelta
 
 from odoo import fields
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import TransactionCase, new_test_user, tagged
 from odoo.tools.misc import file_path
 
@@ -157,46 +157,52 @@ class TestHrAttendanceOffsystem(TransactionCase):
         with self.assertRaises(AccessError):
             close.with_user(self.captain).unlink()
 
-    def test_captain_can_edit_existing_close(self):
-        """A saved chốt công stays editable, and the linked shift follows."""
+    def test_saved_close_cannot_be_written(self):
         close = self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
             self._close_vals()
         )
-        attendance = close.attendance_id
-        new_out = fields.Datetime.to_datetime("2026-11-10 18:30:00")
-        close.write({
-            "reason": "Bổ sung minh chứng sau khi tạo",
-            "evidence_note": "Ảnh chấm công giấy",
-            "check_out": new_out,
-        })
-        self.assertEqual(close.reason, "Bổ sung minh chứng sau khi tạo")
-        self.assertEqual(close.evidence_note, "Ảnh chấm công giấy")
-        self.assertEqual(close.check_out, new_out)
-        self.assertEqual(attendance.check_out, new_out)
-        self.assertEqual(close.session_state, attendance.session_state)
-        self.assertTrue(close.session_state)
+        reason = close.reason
+        check_out = close.check_out
+        with self.assertRaises(UserError):
+            close.write({"reason": "Đổi lý do sau khi tạo"})
+        with self.assertRaises(UserError):
+            close.with_user(self.hr_user).write({
+                "check_out": fields.Datetime.to_datetime("2026-11-10 18:30:00"),
+            })
+        self.assertEqual(close.reason, reason)
+        self.assertEqual(close.check_out, check_out)
+        self.assertEqual(close.attendance_id.check_out, check_out)
+
+    def test_captain_can_adjust_and_deny_linked_shift(self):
+        close = self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
+            self._close_vals()
+        )
+        reason = close.reason
+        action = close.action_adjust_hours()
+        self.assertEqual(action["res_model"], "hr.attendance.correction.wizard")
+        self.assertEqual(action["context"]["default_attendance_id"], close.attendance_id.id)
+        close.attendance_id.action_reduce_regular(6.0, "Điều chỉnh giờ công")
+        self.assertEqual(close.reason, reason)
+        self.assertEqual(close.session_state, close.attendance_id.session_state)
+        self.assertNotEqual(close.session_state, "denied")
         close_labels = dict(close._fields["session_state"]._description_selection(close.env))
         attendance_labels = dict(
-            attendance._fields["session_state"]._description_selection(attendance.env)
+            close.attendance_id._fields["session_state"]._description_selection(close.env)
         )
         self.assertEqual(close_labels, attendance_labels)
-        self.assertEqual(close_labels[close.session_state], attendance_labels[attendance.session_state])
+        close.action_deny_shift()
+        self.assertEqual(close.attendance_id.session_state, "denied")
+        self.assertEqual(close.session_state, "denied")
+        self.assertEqual(close.reason, reason)
 
-    def test_open_close_action_is_editable_dialog(self):
-        close = self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
-            self._close_vals()
-        )
-        action = close.action_open_close()
-        self.assertEqual(action["type"], "ir.actions.act_window")
-        self.assertEqual(action["res_model"], "hr.attendance.offsystem.close")
-        self.assertEqual(action["res_id"], close.id)
-        self.assertEqual(action["target"], "new")
-        self.assertIn((False, "form"), action["views"])
-
-    def test_hub_list_shows_session_state_and_edit(self):
+    def test_hub_list_shows_session_state_and_shift_actions(self):
         hub_arch = self.env.ref("hr_attendance_offsystem.view_hr_offsystem_hub_form").arch
-        self.assertIn("action_open_close", hub_arch)
+        self.assertNotIn("action_open_close", hub_arch)
         self.assertIn("session_state", hub_arch)
+        self.assertIn("action_adjust_hours", hub_arch)
+        self.assertIn("action_deny_shift", hub_arch)
         self.assertIn("no_open", hub_arch)
         list_arch = self.env.ref("hr_attendance_offsystem.view_hr_offsystem_close_tree").arch
         self.assertIn("session_state", list_arch)
+        form_arch = self.env.ref("hr_attendance_offsystem.view_hr_offsystem_close_form").arch
+        self.assertIn('edit="0"', form_arch)
