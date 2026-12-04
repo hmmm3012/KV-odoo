@@ -129,8 +129,8 @@
         <field name="name">Valid Attendances</field>
         <field name="res_model">hr.attendance</field>
         <field name="view_mode">list,form</field>
-        <field name="domain">['|', '|', ('check_out', '=', False), ('recognized_regular_hours', '&gt;', 0), ('exception_code', '=', 'missing_checkout')]</field>
-        <field name="context">{'create': False, 'edit': False, 'delete': False}</field>
+        <field name="domain">['|', '|', '|', ('check_out', '=', False), ('recognized_regular_hours', '&gt;', 0), ('exception_code', '=', 'missing_checkout'), ('raw_elapsed_hours', '&lt;', 25 / 60)]</field>
+        <field name="context">{'create': False, 'edit': False, 'delete': False, 'search_default_hide_under_25_minutes': 1}</field>
     </record>
 
     <record id="action_site_captain_exception" model="ir.actions.act_window">

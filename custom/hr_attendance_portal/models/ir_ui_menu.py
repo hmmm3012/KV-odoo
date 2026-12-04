@@ -366,6 +366,7 @@ class IrUiMenu(models.Model):
             "Overtime To Review": "Làm thêm cần duyệt",
             "Overtime From 1 Hour": "Vượt chuẩn từ 1 giờ",
             "Overtime Under 1 Hour": "Tăng ca dưới 1 giờ",
+            "Hide Shifts Under 25 Minutes": "Ẩn ca dưới 25 phút",
             "Pending Review": "Cần xử lý",
             "Missing Checkout": "Quên giờ ra",
             "Session Status": "Trạng thái ca",

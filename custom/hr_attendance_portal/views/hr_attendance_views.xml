@@ -243,6 +243,7 @@
             <xpath expr="//filter[@name='errors']" position="replace"/>
             <xpath expr="//filter[@name='auto_check']" position="replace"/>
             <xpath expr="//filter[@name='nocheckout']" position="before">
+                <filter string="Hide Shifts Under 25 Minutes" name="hide_under_25_minutes" domain="['|', '|', ('check_out', '=', False), ('exception_code', '=', 'missing_checkout'), ('raw_elapsed_hours', '&gt;=', 25 / 60)]"/>
                 <filter string="Pending Review" name="pending_review" domain="[('session_state', '=', 'pending_review')]"/>
                 <filter string="Missing Checkout" name="missing_checkout" domain="[('exception_code', '=', 'missing_checkout')]"/>
                 <filter string="Overtime To Review" name="overtime_waiting" domain="[('overtime_state', 'in', ['pending_captain', 'pending_hr_review'])]"/>
