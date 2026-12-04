@@ -1508,3 +1508,694 @@ msgstr "Nhân viên này không có trên bảng công đang xem."
 #: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_overtime_wizard__rejected
 msgid "Reject Overtime"
 msgstr "Từ chối làm thêm"
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.view_attendance_tree_hr_overtime
+#: model:ir.actions.act_window,name:hr_attendance_portal.action_hr_overtime_to_approve
+msgid "Needs Processing"
+msgstr "Cần xử lý"
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.view_attendance_tree_overtime_approved
+#: model:ir.actions.act_window,name:hr_attendance_portal.action_hr_overtime_approved
+#: model:ir.ui.menu,name:hr_attendance_portal.menu_hr_overtime_approved
+msgid "Approved Shifts"
+msgstr "Đã duyệt"
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.view_attendance_tree_overtime_approved
+msgid "Payroll Regular"
+msgstr "Giờ công tính lương"
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.view_hr_attendance_correction_bulk_wizard_form
+msgid "Reason for all selected shifts"
+msgstr "Lý do cho các ca đã chọn"
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.view_hr_attendance_location_form
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_location__zone_ids
+msgid "Polygon zones"
+msgstr "Vùng đa giác"
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.view_hr_attendance_location_form
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_location__linked_department_ids
+msgid "Departments"
+msgstr "Phòng ban"
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.view_hr_attendance_location_import_wizard_form
+msgid "Import workplace fences"
+msgstr "Nhập vùng chấm công"
+
+#. module: hr_attendance_portal
+#: model:ir.actions.act_window,name:hr_attendance_portal.action_hr_attendance_location_import
+#: model:ir.ui.menu,name:hr_attendance_portal.menu_hr_attendance_location_import
+msgid "Import Workplace Fences"
+msgstr "Nhập vùng chấm công"
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.view_hr_attendance_location_import_wizard_form
+msgid "Import"
+msgstr "Nhập"
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.view_hr_attendance_location_import_wizard_form
+msgid "Close"
+msgstr "Đóng"
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.res_config_settings_view_form_attendance_portal
+msgid "Standard hours per session"
+msgstr "Giờ chuẩn mỗi ca"
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.res_config_settings_view_form_attendance_portal
+msgid ""
+"Time beyond this is an overtime candidate. It is not payroll overtime until the captain and HR both review it."
+msgstr ""
+"Phần vượt giờ chuẩn là giờ làm thêm đề xuất. Chưa tính lương cho đến khi đội trưởng và nhân sự cùng duyệt."
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.res_config_settings_view_form_attendance_portal
+msgid "Overtime cap per session"
+msgstr "Trần giờ làm thêm mỗi ca"
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.res_config_settings_view_form_attendance_portal
+#: model:ir.model.fields,help:hr_attendance_portal.field_res_company__attendance_overtime_cap_hours
+msgid "Maximum overtime a captain may approve for one session."
+msgstr "Số giờ làm thêm tối đa đội trưởng được duyệt cho một ca."
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.res_config_settings_view_form_attendance_portal
+msgid "Missing checkout threshold"
+msgstr "Ngưỡng quên giờ ra"
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.res_config_settings_view_form_attendance_portal
+msgid ""
+"Flag an open session after this many hours. The system does not invent a checkout."
+msgstr "Đánh dấu ca còn mở sau số giờ này. Hệ thống không tự điền giờ ra."
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.res_config_settings_view_form_attendance_portal
+msgid "Outside workplace fence"
+msgstr "Ngoài vùng chấm công"
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.res_config_settings_view_form_attendance_portal
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_location__google_maps_api_key
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_res_company__attendance_google_maps_api_key
+msgid "Google Maps API key"
+msgstr "Khóa API Google Maps"
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.res_config_settings_view_form_attendance_portal
+msgid ""
+"Used on the workplace form to click 4 or 5 fence points. Restrict the key to this site."
+msgstr ""
+"Dùng trên form địa điểm để chấm 4 hoặc 5 điểm ranh giới. Hãy giới hạn khóa cho đúng trang này."
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.res_config_settings_view_form_attendance_portal
+msgid "<span> minutes</span>"
+msgstr "<span> phút</span>"
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.res_config_settings_view_form_attendance_portal
+msgid "<span> attempts /</span>"
+msgstr "<span> lần /</span>"
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.res_config_settings_view_form_attendance_portal
+msgid "<span> attempts per window</span>"
+msgstr "<span> lần trong khoảng</span>"
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.view_hr_attendance_location_form
+msgid ""
+"A workplace may have several polygon zones. Check-in is valid inside any zone.\n"
+"                                Import CSV with the same name on multiple rows to load more than one zone."
+msgstr ""
+"Một địa điểm có thể có nhiều vùng đa giác. Chấm công hợp lệ khi đứng trong bất kỳ vùng nào.\n"
+"                                Nhập CSV cùng tên trên nhiều dòng để tải thêm vùng."
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.view_hr_attendance_location_import_wizard_form
+msgid ""
+"CSV columns: WKT, name, description.\n"
+"                    WKT is POLYGON ((longitude latitude, ...)).\n"
+"                    The name matches a department; its workplace fence is replaced.\n"
+"                    Several rows with the same name become several polygon zones on that workplace.\n"
+"                    description is used as the zone name. Each polygon needs at least 4 points."
+msgstr ""
+"Cột CSV: WKT, name, description.\n"
+"                    WKT có dạng POLYGON ((kinh độ vĩ độ, ...)).\n"
+"                    Tên khớp một phòng ban; vùng chấm công của địa điểm đó được thay.\n"
+"                    Nhiều dòng cùng tên thành nhiều vùng đa giác trên địa điểm đó.\n"
+"                    description là tên vùng. Mỗi đa giác cần ít nhất 4 điểm."
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_location__vertex_ids
+msgid "Fence points"
+msgstr "Điểm ranh giới"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_location__vertex_editor
+msgid "Workplace fence"
+msgstr "Vùng chấm công"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,help:hr_attendance_portal.field_hr_attendance_location__vertex_editor
+msgid "One or more polygon zones. Each zone needs at least 4 points."
+msgstr "Một hoặc nhiều vùng đa giác. Mỗi vùng cần ít nhất 4 điểm."
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_location__fence_mode
+msgid "Fence"
+msgstr "Kiểu vùng"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields.selection,name:hr_attendance_portal.selection__hr_attendance_location__fence_mode__circle
+msgid "Circle"
+msgstr "Hình tròn"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields.selection,name:hr_attendance_portal.selection__hr_attendance_location__fence_mode__polygon
+msgid "Polygon"
+msgstr "Đa giác"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_location__zone_count
+msgid "Zones"
+msgstr "Số vùng"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_location__captain_ids
+msgid "Site Captains"
+msgstr "Đội trưởng"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,help:hr_attendance_portal.field_hr_attendance_location__captain_ids
+msgid ""
+"These users can view employees assigned here and punches recorded at this workplace. They cannot edit them."
+msgstr ""
+"Những người này xem được nhân viên gắn với địa điểm và các lần chấm công tại đây. Họ không sửa được."
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,help:hr_attendance_portal.field_hr_attendance_location__allowed_radius_meters
+msgid ""
+"Used when this workplace has no polygon zone. Employees must check in/out within this radius of the center."
+msgstr ""
+"Dùng khi địa điểm chưa có vùng đa giác. Nhân viên phải chấm công trong bán kính này quanh tâm."
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,help:hr_attendance_portal.field_hr_attendance_location__max_gps_accuracy_meters
+#: model:ir.model.fields,help:hr_attendance_portal.field_hr_department__attendance_max_gps_accuracy_meters
+msgid "GPS readings less accurate than this are flagged for HR review."
+msgstr "Tín hiệu GPS kém hơn mức này được đánh dấu để nhân sự kiểm tra."
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,help:hr_attendance_portal.field_hr_attendance_location__linked_department_ids
+msgid "Departments that check in and out at this workplace."
+msgstr "Các phòng ban chấm công vào và ra tại địa điểm này."
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,help:hr_attendance_portal.field_hr_attendance_location__employee_ids
+msgid ""
+"If set, only these employees may use this workplace. Leave empty for all employees."
+msgstr ""
+"Nếu chọn, chỉ những nhân viên này được chấm tại địa điểm. Để trống thì mọi nhân viên đều được."
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,help:hr_attendance_portal.field_hr_attendance_location__department_ids
+msgid "If set, only employees in these departments may use this workplace."
+msgstr "Nếu chọn, chỉ nhân viên của các phòng ban này được chấm tại địa điểm."
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_location_zone__vertex_ids
+msgid "Points"
+msgstr "Điểm"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_location_zone__point_count
+msgid "Point count"
+msgstr "Số điểm"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_location_import_wizard__data_file
+msgid "CSV file"
+msgstr "Tệp CSV"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_location_import_wizard__filename
+msgid "Filename"
+msgstr "Tên tệp"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields.selection,name:hr_attendance_portal.selection__hr_attendance_event__failure_reason_code__unknown_location
+msgid "Unknown location"
+msgstr "Không xác định được nơi làm việc"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_correction_wizard__elapsed_hours
+msgid "Shift Duration"
+msgstr "Thời lượng ca"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,help:hr_attendance_portal.field_hr_employee__attendance_portal_enabled
+msgid ""
+"Allow this employee to check in and out from the attendance portal without an Odoo user."
+msgstr ""
+"Cho nhân viên này chấm công trên cổng chấm công khi không có tài khoản Odoo."
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,help:hr_attendance_portal.field_hr_employee__attendance_location_ids
+msgid "Workplaces this employee may use. Assigned on the workplace form."
+msgstr "Các địa điểm nhân viên này được chấm. Gán trên form địa điểm."
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,help:hr_attendance_portal.field_hr_employee__attendance_face_image
+msgid ""
+"Frontal selfie used for attendance face recognition. Do not use a studio ID portrait."
+msgstr ""
+"Ảnh selfie nhìn thẳng để nhận diện lúc chấm công. Không dùng ảnh thẻ chụp studio."
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,help:hr_attendance_portal.field_hr_department__attendance_location_id
+msgid ""
+"GPS workplace where employees of this department check in and out. A child department uses its own workplace, or the nearest parent workplace when this is empty."
+msgstr ""
+"Địa điểm GPS nơi nhân viên phòng ban này chấm công vào và ra. Phòng ban con dùng địa điểm của chính nó, hoặc địa điểm của phòng ban cha gần nhất nếu để trống."
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,help:hr_attendance_portal.field_hr_department__attendance_latitude
+msgid ""
+"If set with longitude, this department is an attendance site. Departments with the same coordinates are treated as one place; the employee's own department is shown when it is in that group."
+msgstr ""
+"Nếu nhập cùng kinh độ, phòng ban này là một điểm chấm công. Các phòng ban cùng tọa độ được xem là một nơi; hệ thống hiện phòng ban của chính nhân viên khi nhân viên thuộc nhóm đó."
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,help:hr_attendance_portal.field_hr_department__attendance_radius_meters
+msgid "Employees must check in/out within this radius of the department."
+msgstr "Nhân viên phải chấm công trong bán kính này quanh phòng ban."
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,help:hr_attendance_portal.field_res_company__attendance_google_maps_api_key
+msgid ""
+"Maps JavaScript API key used to draw a workplace fence. Restrict the key to this Odoo site."
+msgstr ""
+"Khóa Maps JavaScript API để vẽ vùng chấm công. Hãy giới hạn khóa cho đúng trang Odoo này."
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,help:hr_attendance_portal.field_res_company__attendance_portal_session_minutes
+msgid "Personal-device attendance session lifetime in minutes."
+msgstr "Số phút phiên chấm công trên điện thoại còn hiệu lực."
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,help:hr_attendance_portal.field_res_company__attendance_portal_kiosk_session_minutes
+msgid ""
+"Shared-kiosk attendance session lifetime in minutes. Sessions are revoked after each transaction."
+msgstr ""
+"Số phút phiên trên máy chấm chung còn hiệu lực. Phiên đóng sau mỗi lần chấm."
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,help:hr_attendance_portal.field_res_company__attendance_standard_hours
+msgid ""
+"Recognized regular hours per session. Time beyond this is an overtime candidate, not payroll overtime."
+msgstr ""
+"Giờ công thường được công nhận cho mỗi ca. Phần vượt quá là giờ làm thêm đề xuất, chưa phải giờ tính lương."
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,help:hr_attendance_portal.field_res_company__attendance_missing_checkout_hours
+msgid ""
+"Flag a session that is still open after this many hours. No checkout is invented."
+msgstr "Đánh dấu ca còn mở sau số giờ này. Hệ thống không tự điền giờ ra."
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,help:hr_attendance_portal.field_res_company__attendance_portal_face_not_enrolled_policy
+msgid ""
+"When the employee has no enrolled face vector. Needs Review still records the punch."
+msgstr "Khi nhân viên chưa có mẫu khuôn mặt. Cần xác minh thì vẫn ghi công."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location.py:0
+msgid "Zone 1"
+msgstr "Vùng 1"
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location.py:0
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "Zone %(n)s"
+msgstr "Vùng %(n)s"
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location.py:0
+msgid "Workplace fence points are not valid."
+msgstr "Điểm vùng chấm công không hợp lệ."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location.py:0
+msgid "Allowed radius must be greater than zero."
+msgstr "Bán kính cho phép phải lớn hơn 0."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location.py:0
+msgid "Maximum GPS accuracy cannot be negative."
+msgstr "Sai số GPS tối đa không được âm."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location.py:0
+msgid "Latitude must be between -90 and 90."
+msgstr "Vĩ độ phải từ -90 đến 90."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location.py:0
+msgid "Longitude must be between -180 and 180."
+msgstr "Kinh độ phải từ -180 đến 180."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location.py:0
+msgid "Polygon zone \"%(name)s\" needs at least 4 points."
+msgstr "Vùng đa giác \"%(name)s\" cần ít nhất 4 điểm."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location.py:0
+msgid "Fence points in \"%(name)s\" must be at least 1 meter apart."
+msgstr "Các điểm trong \"%(name)s\" phải cách nhau ít nhất 1 mét."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location.py:0
+msgid ""
+"Fence edges in \"%(name)s\" cannot cross. Draw around the boundary in one direction."
+msgstr ""
+"Các cạnh trong \"%(name)s\" không được cắt nhau. Hãy khoanh ranh giới theo một chiều."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location.py:0
+msgid "Fence points in \"%(name)s\" must outline an area."
+msgstr "Các điểm trong \"%(name)s\" phải tạo thành một vùng."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "Upload a CSV file first."
+msgstr "Hãy tải tệp CSV lên trước."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "The uploaded file is not valid."
+msgstr "Tệp tải lên không hợp lệ."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "The CSV has no data rows."
+msgstr "Tệp CSV không có dòng dữ liệu."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "Row %(row)s: missing name."
+msgstr "Dòng %(row)s: thiếu tên."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "Row %(row)s (%(name)s): missing WKT polygon."
+msgstr "Dòng %(row)s (%(name)s): thiếu đa giác WKT."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "Row %(row)s (%(name)s): %(error)s"
+msgstr "Dòng %(row)s (%(name)s): %(error)s"
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "Name %(name)s: no department or workplace with this name."
+msgstr "Tên %(name)s: không có phòng ban hoặc địa điểm trùng tên."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "Name %(name)s: %(error)s"
+msgstr "Tên %(name)s: %(error)s"
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "Updated (%(count)s): %(names)s"
+msgstr "Đã cập nhật (%(count)s): %(names)s"
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "Created (%(count)s): %(names)s"
+msgstr "Đã tạo (%(count)s): %(names)s"
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "Linked departments: %(names)s"
+msgstr "Đã gắn phòng ban: %(names)s"
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "Skipped (%(count)s):"
+msgstr "Bỏ qua (%(count)s):"
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "Nothing to import."
+msgstr "Không có gì để nhập."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "Could not read the CSV encoding."
+msgstr "Không đọc được bảng mã của tệp CSV."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "The CSV has no header row."
+msgstr "Tệp CSV không có dòng tiêu đề."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "CSV must include a \"name\" column."
+msgstr "CSV phải có cột \"name\"."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "CSV must include a \"WKT\" column."
+msgstr "CSV phải có cột \"WKT\"."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "WKT must look like POLYGON ((lon lat, lon lat, ...))."
+msgstr "WKT phải có dạng POLYGON ((kinh độ vĩ độ, kinh độ vĩ độ, ...))."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "Each WKT point must be longitude then latitude."
+msgstr "Mỗi điểm WKT phải là kinh độ rồi đến vĩ độ."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/hr_employee.py:0
+msgid "Face recognition is unavailable. Install OpenCV and the SFace model."
+msgstr "Không dùng được nhận diện khuôn mặt. Cần cài OpenCV và mô hình SFace."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/hr_employee.py:0
+msgid "Could not compute a face embedding from this photo."
+msgstr "Không tạo được mẫu khuôn mặt từ ảnh này."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/hr_employee.py:0
+msgid "Upload a frontal selfie before registering the face."
+msgstr "Hãy tải ảnh selfie nhìn thẳng trước khi đăng ký khuôn mặt."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/hr_employee.py:0
+msgid ""
+"No face found. Upload a clear frontal selfie taken on a phone, not a studio portrait."
+msgstr ""
+"Không thấy khuôn mặt. Hãy tải ảnh selfie nhìn thẳng, chụp bằng điện thoại, không dùng ảnh thẻ."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/hr_employee.py:0
+msgid ""
+"The photo shows more than one face. Upload a selfie with only this employee."
+msgstr "Ảnh có nhiều khuôn mặt. Hãy tải ảnh chỉ có nhân viên này."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/hr_employee.py:0
+msgid "The face is too small. Upload a closer frontal selfie."
+msgstr "Khuôn mặt quá nhỏ. Hãy tải ảnh selfie gần hơn, nhìn thẳng."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/hr_employee.py:0
+msgid "The face is tilted. Upload a photo with the head upright."
+msgstr "Khuôn mặt bị nghiêng. Hãy tải ảnh giữ đầu thẳng."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/hr_employee.py:0
+msgid "The face is turned. Upload a photo looking straight at the camera."
+msgstr "Khuôn mặt bị quay nghiêng. Hãy tải ảnh nhìn thẳng vào camera."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/hr_employee.py:0
+msgid "The photo is not usable for attendance face enrollment."
+msgstr "Ảnh này không dùng để đăng ký khuôn mặt chấm công."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/hr_attendance.py:0
+msgid "Time correction"
+msgstr "Điều chỉnh giờ"
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/hr_attendance.py:0
+msgid "A check-in time is required."
+msgstr "Cần có giờ vào."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/hr_attendance.py:0
+msgid "Recognized hours must be positive to close a missing checkout."
+msgstr "Giờ được công nhận phải lớn hơn 0 để chốt ca quên giờ ra."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/hr_attendance.py:0
+msgid "Only HR can transfer validating lot ownership."
+msgstr "Chỉ nhân sự được chuyển quyền bãi duyệt."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/hr_attendance.py:0
+msgid "This shift is not marked as cross-site."
+msgstr "Ca này không phải ca chuyển bãi."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/hr_attendance.py:0
+msgid "The validating lot is already assigned to this department."
+msgstr "Bãi duyệt đã thuộc phòng ban này."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/hr_department.py:0
+msgid "Attendance radius cannot be negative."
+msgstr "Bán kính chấm công không được âm."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_correction.py:0
+msgid "A correction request cannot be rewritten."
+msgstr "Không sửa được yêu cầu điều chỉnh giờ."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_correction.py:0
+msgid "A correction request cannot be deleted."
+msgstr "Không xóa được yêu cầu điều chỉnh giờ."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_correction.py:0
+msgid "Only HR can decide a time correction."
+msgstr "Chỉ nhân sự được quyết định điều chỉnh giờ."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_overtime.py:0
+msgid "Overtime review is changed only through a decision."
+msgstr "Chỉ đổi đối chiếu làm thêm bằng một quyết định."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_overtime.py:0
+msgid "Overtime review cannot be deleted."
+msgstr "Không xóa được bản đối chiếu làm thêm."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_overtime.py:0
+msgid "Overtime decisions cannot be edited."
+msgstr "Không sửa được quyết định làm thêm."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_overtime.py:0
+msgid "Overtime decisions cannot be deleted."
+msgstr "Không xóa được quyết định làm thêm."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_hour_decision.py:0
+msgid "Hour decisions cannot be edited."
+msgstr "Không sửa được quyết định giờ."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_hour_decision.py:0
+msgid "Hour decisions cannot be deleted."
+msgstr "Không xóa được quyết định giờ."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_event.py:0
+msgid "Attendance events cannot be deleted."
+msgstr "Không xóa được nhật ký chấm công."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_timesheet.py:0
+msgid "You cannot open this parking lot timesheet."
+msgstr "Bạn không mở được bảng công của bãi này."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_timesheet.py:0
+msgid "Some employees in the timesheet order no longer exist."
+msgstr "Một số nhân viên trong thứ tự bảng công không còn."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_validating_transfer.py:0
+msgid "The new validating lot must be the check-in or check-out lot."
+msgstr "Bãi duyệt mới phải là bãi vào hoặc bãi ra."

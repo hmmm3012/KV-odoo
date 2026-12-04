@@ -283,3 +283,9 @@ msgstr "Tạo phiên bản nhân sự mới"
 #: code:addons/hr_employee_kv/static/src/versions_timeline_patch.js:0
 msgid "No contract"
 msgstr "Chưa có hợp đồng"
+
+#. module: hr
+#: model:ir.model.fields,field_description:hr.field_hr_employee__country_id
+#: model:ir.model.fields,field_description:hr.field_hr_version__country_id
+msgid "Nationality (Country)"
+msgstr "Quốc tịch"

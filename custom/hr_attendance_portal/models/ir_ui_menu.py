@@ -105,6 +105,8 @@ class IrUiMenu(models.Model):
             "hr_attendance_portal.menu_hr_attendance_more": "Khác",
             "hr_attendance_portal.menu_site_captain_event": "Tất cả các lượt",
             "hr_attendance_portal.action_site_captain_event": "Tất cả các lượt",
+            "hr_attendance_portal.menu_hr_attendance_location_import": "Nhập vùng chấm công",
+            "hr_attendance_portal.action_hr_attendance_location_import": "Nhập vùng chấm công",
         }
         for xmlid, label in labels.items():
             record = self.env.ref(xmlid, raise_if_not_found=False)
@@ -258,6 +260,21 @@ class IrUiMenu(models.Model):
             ("hr.attendance.timesheet.wizard", "department_id"): "Bãi xe",
             ("hr.attendance.timesheet.wizard", "date_from"): "Từ ngày",
             ("hr.attendance.timesheet.wizard", "date_to"): "Đến ngày",
+            ("hr.attendance.location", "zone_ids"): "Vùng đa giác",
+            ("hr.attendance.location", "vertex_ids"): "Điểm ranh giới",
+            ("hr.attendance.location", "vertex_editor"): "Vùng chấm công",
+            ("hr.attendance.location", "fence_mode"): "Kiểu vùng",
+            ("hr.attendance.location", "zone_count"): "Số vùng",
+            ("hr.attendance.location", "google_maps_api_key"): "Khóa API Google Maps",
+            ("hr.attendance.location", "captain_ids"): "Đội trưởng",
+            ("hr.attendance.location", "linked_department_ids"): "Phòng ban",
+            ("hr.attendance.location.zone", "vertex_ids"): "Điểm",
+            ("hr.attendance.location.zone", "point_count"): "Số điểm",
+            ("hr.attendance.location.import.wizard", "data_file"): "Tệp CSV",
+            ("hr.attendance.location.import.wizard", "filename"): "Tên tệp",
+            ("hr.attendance.location.import.wizard", "result_log"): "Kết quả",
+            ("hr.attendance.correction.wizard", "elapsed_hours"): "Thời lượng ca",
+            ("res.company", "attendance_google_maps_api_key"): "Khóa API Google Maps",
         }
         selection_labels = {
             ("hr.attendance.hour.wizard", "decision_type"): {
@@ -308,6 +325,13 @@ class IrUiMenu(models.Model):
                 "captain_reject": "Đội trưởng từ chối",
                 "hr_review": "Nhân sự đối chiếu",
                 "hr_discrepancy": "Nhân sự thấy lệch",
+            },
+            ("hr.attendance.location", "fence_mode"): {
+                "circle": "Hình tròn",
+                "polygon": "Đa giác",
+            },
+            ("hr.attendance.event", "failure_reason_code"): {
+                "unknown_location": "Không xác định được nơi làm việc",
             },
         }
         Fields = self.env["ir.model.fields"].sudo()
@@ -403,6 +427,30 @@ class IrUiMenu(models.Model):
             "Transfer Validating Lot": "Chuyển quyền bãi chủ",
             "Cross-Site": "Chuyển bãi",
             "My Validating Lot": "Ca bãi tôi duyệt",
+            "Needs Processing": "Cần xử lý",
+            "Approved Shifts": "Đã duyệt",
+            "Payroll Regular": "Giờ công tính lương",
+            "Reason for all selected shifts": "Lý do cho các ca đã chọn",
+            "Sessions To Review": "Ca cần xử lý",
+            "Polygon zones": "Vùng đa giác",
+            "Departments": "Phòng ban",
+            "Import workplace fences": "Nhập vùng chấm công",
+            "Import": "Nhập",
+            "Close": "Đóng",
+            "Standard hours per session": "Giờ chuẩn mỗi ca",
+            "Overtime cap per session": "Trần giờ làm thêm mỗi ca",
+            "Missing checkout threshold": "Ngưỡng quên giờ ra",
+            "Outside workplace fence": "Ngoài vùng chấm công",
+            "Google Maps API key": "Khóa API Google Maps",
+            "<span> minutes</span>": "<span> phút</span>",
+            "<span> attempts /</span>": "<span> lần /</span>",
+            "<span> attempts per window</span>": "<span> lần trong khoảng</span>",
+            "Time beyond this is an overtime candidate. It is not payroll overtime until the captain and HR both review it.": "Phần vượt giờ chuẩn là giờ làm thêm đề xuất. Chưa tính lương cho đến khi đội trưởng và nhân sự cùng duyệt.",
+            "Maximum overtime a captain may approve for one session.": "Số giờ làm thêm tối đa đội trưởng được duyệt cho một ca.",
+            "Flag an open session after this many hours. The system does not invent a checkout.": "Đánh dấu ca còn mở sau số giờ này. Hệ thống không tự điền giờ ra.",
+            "Used on the workplace form to click 4 or 5 fence points. Restrict the key to this site.": "Dùng trên form địa điểm để chấm 4 hoặc 5 điểm ranh giới. Hãy giới hạn khóa cho đúng trang này.",
+            "A workplace may have several polygon zones. Check-in is valid inside any zone.\n                                Import CSV with the same name on multiple rows to load more than one zone.": "Một địa điểm có thể có nhiều vùng đa giác. Chấm công hợp lệ khi đứng trong bất kỳ vùng nào.\n                                Nhập CSV cùng tên trên nhiều dòng để tải thêm vùng.",
+            "CSV columns: WKT, name, description.\n                    WKT is POLYGON ((longitude latitude, ...)).\n                    The name matches a department; its workplace fence is replaced.\n                    Several rows with the same name become several polygon zones on that workplace.\n                    description is used as the zone name. Each polygon needs at least 4 points.": "Cột CSV: WKT, name, description.\n                    WKT có dạng POLYGON ((kinh độ vĩ độ, ...)).\n                    Tên khớp một phòng ban; vùng chấm công của địa điểm đó được thay.\n                    Nhiều dòng cùng tên thành nhiều vùng đa giác trên địa điểm đó.\n                    description là tên vùng. Mỗi đa giác cần ít nhất 4 điểm.",
         }
         for xmlid in (
             "hr_attendance_portal.view_hr_attendance_form_portal",
@@ -426,6 +474,9 @@ class IrUiMenu(models.Model):
             "hr_attendance_portal.view_hr_attendance_timesheet_wizard_form",
             "hr_attendance_portal.view_hr_attendance_validating_transfer_wizard_form",
             "hr_attendance_portal.view_attendance_tree_cross_site_hr",
+            "hr_attendance_portal.view_hr_attendance_location_form",
+            "hr_attendance_portal.view_hr_attendance_location_import_wizard_form",
+            "hr_attendance_portal.res_config_settings_view_form_attendance_portal",
         ):
             view = self.env.ref(xmlid, raise_if_not_found=False)
             if view:

@@ -235,7 +235,7 @@
             throw error;
         }
         if (payload.error) {
-            throw new Error(payload.error.message || "Request failed");
+            throw new Error(payload.error.message || "Không thực hiện được yêu cầu.");
         }
         return payload.result;
     }
