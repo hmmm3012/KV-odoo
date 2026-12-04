@@ -441,6 +441,7 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
         self.assertIn('name="rejected"', overtime_view.arch)
         opened = getattr(overtime.with_user(self.captain), actions["Duyệt làm thêm"]["method"])()
         self.assertEqual(opened["res_model"], "hr.attendance.overtime.wizard")
+        self.assertEqual(opened["views"], [[False, "form"]])
         decision = self.env[opened["res_model"]].with_user(self.captain).with_context(
             **opened["context"]
         ).create({"reason": "peak"})
@@ -498,6 +499,19 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
         self.assertIn("default_recognized_hours", context)
         self.assertIn("default_elapsed_hours", context)
         self.assertIn("default_can_set_recognized_hours", context)
+
+    def test_overtime_wizard_action_includes_views(self):
+        """The client maps action.views. call_kw does not add that key."""
+        attendance = self._shift(
+            self.employee, datetime(2026, 9, 9, 1, 0, 0), 10, self.department
+        )
+        opened = attendance.with_user(self.captain).action_open_overtime_wizard()
+        self.assertEqual(opened["type"], "ir.actions.act_window")
+        self.assertEqual(opened["res_model"], "hr.attendance.overtime.wizard")
+        self.assertEqual(opened["view_mode"], "form")
+        self.assertEqual(opened["target"], "new")
+        self.assertEqual(opened["views"], [[False, "form"]])
+        self.assertEqual(opened["context"]["default_attendance_id"], attendance.id)
 
     def test_timesheet_form_has_no_preview_button(self):
         view = self.env.ref("hr_attendance_portal.view_hr_attendance_timesheet_wizard_form")
