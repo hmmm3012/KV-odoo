@@ -100,23 +100,59 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         self.assertAlmostEqual(over.recognized_regular_hours, 8, places=4)
         self.assertAlmostEqual(over.overtime_candidate_hours, 0.0, places=4)
 
-    def test_shift_under_fifteen_minutes_is_saved_off_valid_list(self):
+    def _closed_slice(self, end, minutes):
+        attendance = self.env["hr.attendance"].create({
+            "employee_id": self.employee.id,
+            "check_in": end - timedelta(minutes=minutes),
+        })
+        attendance.with_context(attendance_original_punch=True).write({"check_out": end})
+        return attendance
+
+    def _on_domain(self, attendance, domain):
+        return bool(self.env["hr.attendance"].search([("id", "=", attendance.id)] + domain))
+
+    def test_shift_under_twenty_five_minutes_hidden_by_default_filter(self):
+        """Short closed shifts stay off Lượt hợp lệ until the captain clears the filter."""
+        action = self.env.ref("hr_attendance_portal.action_site_captain_attendance")
+        action_domain = safe_eval(action.domain)
+        context = safe_eval(action.context)
+        self.assertEqual(context.get("search_default_hide_under_25_minutes"), 1)
+        arch = etree.fromstring(action.search_view_id.arch)
+        filt = arch.xpath("//filter[@name='hide_under_25_minutes']")
+        self.assertEqual(len(filt), 1)
+        self.assertEqual(filt[0].get("string"), "Hide Shifts Under 25 Minutes")
+        hidden = action_domain + safe_eval(filt[0].get("domain"))
+
+        self.assertEqual(len(arch.xpath("//filter[@name='pending_review']")), 1)
+        session = self.env.ref("hr_attendance_portal.action_site_captain_session")
+        self.assertNotIn("search_default_hide_under_25_minutes", safe_eval(session.context))
+
         short = self._session(14 / 60.0)
         self.assertTrue(short.check_in and short.check_out)
+        self.assertEqual(short.session_state, "validated")
         self.assertEqual(short.recognized_regular_hours, 0)
         self.assertEqual(short.payroll_regular_hours, 0)
-        action = self.env.ref("hr_attendance_portal.action_site_captain_attendance")
-        domain = safe_eval(action.domain)
-        self.assertFalse(self.env["hr.attendance"].search([("id", "=", short.id)] + domain))
+        self.assertTrue(self._on_domain(short, action_domain))
+        self.assertFalse(self._on_domain(short, hidden))
 
-        end = short.check_in - timedelta(minutes=1)
-        counted = self.env["hr.attendance"].create({
-            "employee_id": self.employee.id,
-            "check_in": end - timedelta(minutes=15),
-        })
-        counted.with_context(attendance_original_punch=True).write({"check_out": end})
+        counted = self._closed_slice(short.check_in - timedelta(minutes=1), 15)
         self.assertAlmostEqual(counted.recognized_regular_hours, 0.0, places=4)
-        self.assertFalse(self.env["hr.attendance"].search([("id", "=", counted.id)] + domain))
+        self.assertTrue(self._on_domain(counted, action_domain))
+        self.assertFalse(self._on_domain(counted, hidden))
+
+        just_under = self._closed_slice(counted.check_in - timedelta(minutes=1), 24)
+        self.assertEqual(just_under.recognized_regular_hours, 0)
+        self.assertTrue(self._on_domain(just_under, action_domain))
+        self.assertFalse(self._on_domain(just_under, hidden))
+
+        boundary = self._closed_slice(just_under.check_in - timedelta(minutes=1), 25)
+        self.assertAlmostEqual(boundary.recognized_regular_hours, 0.5, places=4)
+        self.assertTrue(self._on_domain(boundary, hidden))
+
+        # Remainder under 25 minutes, but the shift itself is longer than 25.
+        hour_block = self._closed_slice(boundary.check_in - timedelta(minutes=1), 84)
+        self.assertAlmostEqual(hour_block.recognized_regular_hours, 1.0, places=4)
+        self.assertTrue(self._on_domain(hour_block, hidden))
 
         # Must stay open: a 20-hour closed slice would overlap the short
         # sessions already created in this test, and missing_checkout only
@@ -124,7 +160,15 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         forgotten = self._session(20, check_out=False)
         self.assertEqual(forgotten.exception_code, "missing_checkout")
         self.assertEqual(forgotten.recognized_regular_hours, 0)
-        self.assertTrue(self.env["hr.attendance"].search([("id", "=", forgotten.id)] + domain))
+        self.assertTrue(self._on_domain(forgotten, hidden))
+
+        if "vi_VN" in dict(self.env["res.lang"].get_installed()):
+            self.env["ir.ui.menu"]._sync_edge_case_vietnamese_labels()
+            translated = etree.fromstring(
+                action.search_view_id.with_context(lang="vi_VN").arch
+            )
+            label = translated.xpath("//filter[@name='hide_under_25_minutes']")[0].get("string")
+            self.assertEqual(label, "Ẩn ca dưới 25 phút")
 
     def test_short_session_is_validated(self):
         attendance = self._session(6)
