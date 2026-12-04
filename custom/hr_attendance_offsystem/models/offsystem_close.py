@@ -74,6 +74,13 @@ class HrAttendanceOffsystemClose(models.Model):
         readonly=True,
         default=fields.Datetime.now,
     )
+    session_state = fields.Selection(
+        related="attendance_id.session_state",
+        string="Trạng thái ca",
+        readonly=True,
+    )
+
+    _SHIFT_FIELDS = ("employee_id", "department_id", "check_in", "check_out")
 
     @api.depends("employee_id", "work_date")
     def _compute_name(self):
@@ -231,17 +238,44 @@ class HrAttendanceOffsystemClose(models.Model):
                 })
         return records
 
+    def action_open_close(self):
+        """Open this close in an editable dialog.
+
+        The hub list is a readonly computed many2many. Odoo then opens the
+        row in readonly mode, so Save is not available after create.
+        """
+        self.ensure_one()
+        return {
+            "type": "ir.actions.act_window",
+            "name": self.env._("Chốt công ngoài"),
+            "res_model": self._name,
+            "res_id": self.id,
+            "view_mode": "form",
+            "views": [(False, "form")],
+            "target": "new",
+        }
+
     def write(self, vals):
-        locked = {"employee_id", "check_in", "check_out", "department_id"}
-        if locked & set(vals) and not self._user_is_hr():
-            raise UserError(self.env._(
-                "Đội trưởng không được sửa giờ hoặc nhân viên sau khi chốt. Liên hệ nhân sự."
-            ))
-        res = super().write(vals)
-        if locked & set(vals):
+        shift_changed = bool(set(self._SHIFT_FIELDS) & set(vals))
+        if shift_changed:
             for close in self:
+                department = close.department_id
+                if vals.get("department_id"):
+                    department = self.env["hr.department"].browse(vals["department_id"])
+                self._check_department_access_for_department(department)
+        res = super().write(vals)
+        if shift_changed:
+            for close in self:
+                if not close._employee_in_department(close.employee_id, close.department_id):
+                    raise UserError(self.env._(
+                        "Nhân viên không thuộc bãi xe đã chọn."
+                    ))
                 if close.attendance_id:
-                    close.attendance_id.sudo().write(close._prepare_attendance_vals())
+                    # Portal rejects later edits of the original punch unless
+                    # this context is set. Without it, saving the close fails.
+                    close.attendance_id.sudo().with_context(
+                        attendance_original_punch=True,
+                    ).write(close._prepare_attendance_vals())
         if "attachment_ids" in vals:
             for close in self:
                 for attachment in close.attachment_ids:

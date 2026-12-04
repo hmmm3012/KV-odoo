@@ -156,3 +156,47 @@ class TestHrAttendanceOffsystem(TransactionCase):
         )
         with self.assertRaises(AccessError):
             close.with_user(self.captain).unlink()
+
+    def test_captain_can_edit_existing_close(self):
+        """A saved chốt công stays editable, and the linked shift follows."""
+        close = self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
+            self._close_vals()
+        )
+        attendance = close.attendance_id
+        new_out = fields.Datetime.to_datetime("2026-11-10 18:30:00")
+        close.write({
+            "reason": "Bổ sung minh chứng sau khi tạo",
+            "evidence_note": "Ảnh chấm công giấy",
+            "check_out": new_out,
+        })
+        self.assertEqual(close.reason, "Bổ sung minh chứng sau khi tạo")
+        self.assertEqual(close.evidence_note, "Ảnh chấm công giấy")
+        self.assertEqual(close.check_out, new_out)
+        self.assertEqual(attendance.check_out, new_out)
+        self.assertEqual(close.session_state, attendance.session_state)
+        self.assertTrue(close.session_state)
+        close_labels = dict(close._fields["session_state"]._description_selection(close.env))
+        attendance_labels = dict(
+            attendance._fields["session_state"]._description_selection(attendance.env)
+        )
+        self.assertEqual(close_labels, attendance_labels)
+        self.assertEqual(close_labels[close.session_state], attendance_labels[attendance.session_state])
+
+    def test_open_close_action_is_editable_dialog(self):
+        close = self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
+            self._close_vals()
+        )
+        action = close.action_open_close()
+        self.assertEqual(action["type"], "ir.actions.act_window")
+        self.assertEqual(action["res_model"], "hr.attendance.offsystem.close")
+        self.assertEqual(action["res_id"], close.id)
+        self.assertEqual(action["target"], "new")
+        self.assertIn((False, "form"), action["views"])
+
+    def test_hub_list_shows_session_state_and_edit(self):
+        hub_arch = self.env.ref("hr_attendance_offsystem.view_hr_offsystem_hub_form").arch
+        self.assertIn("action_open_close", hub_arch)
+        self.assertIn("session_state", hub_arch)
+        self.assertIn("no_open", hub_arch)
+        list_arch = self.env.ref("hr_attendance_offsystem.view_hr_offsystem_close_tree").arch
+        self.assertIn("session_state", list_arch)
