@@ -156,3 +156,16 @@ msgstr "Ngày kết thúc hợp đồng"
 #: model_terms:ir.ui.view,arch_db:kv_hr_contract.kv_hr_departure_wizard_view_form
 msgid "Đóng hợp đồng"
 msgstr "Đóng hợp đồng"
+
+#. module: kv_hr_contract
+#. odoo-python
+#: code:addons/kv_hr_contract/wizard/hr_departure_wizard.py:0
+msgid "Departure date can't be earlier than the contract start date."
+msgstr "Ngày nghỉ việc không được trước ngày bắt đầu hợp đồng."
+
+#. module: kv_hr_contract
+#: model:ir.model.fields,help:kv_hr_contract.field_hr_employee__kv_has_contract
+msgid ""
+"True when the employee has a real contract (start date and/or HD number)."
+msgstr ""
+"Đúng khi nhân viên đã có hợp đồng (có ngày bắt đầu và/hoặc số hợp đồng)."
