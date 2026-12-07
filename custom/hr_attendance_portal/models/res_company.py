@@ -75,7 +75,7 @@ class ResCompany(models.Model):
     )
     attendance_standard_hours = fields.Float(
         default=8.0,
-        help="Recognized regular hours per session. Time beyond this is an overtime candidate, not payroll overtime.",
+        help="Recognized regular hours per local day (Asia/Ho_Chi_Minh). Hours on separate shifts are added together. Time beyond this is an overtime candidate, not payroll overtime.",
     )
     attendance_overtime_cap_hours = fields.Float(
         default=4.0,

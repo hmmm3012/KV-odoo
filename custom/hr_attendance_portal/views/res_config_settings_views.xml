@@ -31,7 +31,7 @@
                         <field name="attendance_portal_ip_max_attempts" class="text-center" style="width: 6ch;"/>
                         <span> attempts per window</span>
                     </setting>
-                    <setting string="Standard hours per session" help="Time beyond this is an overtime candidate. It is not payroll overtime until the captain and HR both review it.">
+                    <setting string="Standard hours per day" help="Hours of one employee on the same day are added together. Only the excess over this standard is an overtime candidate, and it is not payroll overtime until a captain approves it.">
                         <field name="attendance_standard_hours" widget="float_time" class="text-center" style="width: 6ch;"/>
                     </setting>
                     <setting string="Overtime cap per session" help="Maximum overtime a captain may approve for one session.">
