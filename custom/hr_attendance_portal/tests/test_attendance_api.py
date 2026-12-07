@@ -448,6 +448,8 @@ class TestAttendancePortalAPI(AttendancePortalMixin, TransactionCase):
         self.assertFalse(attendance.in_face_detected)
         event = self.env["hr.attendance.event"].search([("request_id", "=", "kiosk-no-photo")])
         self.assertEqual(event.face_count, 0)
+        self.assertTrue(event.face_check_skipped)
+        self.assertFalse(event.face_enrollment_id)
 
     def test_other_department_workplace_is_used_when_outside_home(self):
         other_location = self.env["hr.attendance.location"].create({

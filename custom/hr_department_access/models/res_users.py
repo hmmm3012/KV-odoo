@@ -102,6 +102,7 @@ class ResUsers(models.Model):
                 employee_in_department,
                 in_department,
             ],
+            "hr.attendance.face.enrollment": own_or_employee,
             "hr.attendance.session": own_or_employee,
             "hr.attendance.location": [("linked_department_ids", "child_of", department_ids)],
             "hr.attendance.device": [
