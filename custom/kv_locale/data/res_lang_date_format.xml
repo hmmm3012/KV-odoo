@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <!-- Vietnamese UI: dd/MM/yyyy (numeric slashes, 4-digit year). -->
+    <!-- Vietnamese UI: 23/09/2026. The record is enough on a fresh install.
+         When base.lang_vi_VN is noupdate, -u skips the record; the function
+         still rewrites date_format and leaves time_format alone. -->
     <record id="base.lang_vi_VN" model="res.lang">
         <field name="date_format">%d/%m/%Y</field>
     </record>
+    <function model="res.lang" name="_kv_apply_vi_vn_date_format"/>
 </odoo>
