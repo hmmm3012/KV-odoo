@@ -119,6 +119,15 @@ class HrEmployee(models.Model):
         ],
         string="Nguồn nhân sự",
     )
+    # Extra text shown on the form only for the matching source value.
+    emp_internal_referrer = fields.Char(
+        "Tên nhân viên giới thiệu",
+        help="Tên nhân viên đã giới thiệu. Hiện khi nguồn nhân sự là Nội bộ giới thiệu.",
+    )
+    emp_other_parking_referrer = fields.Char(
+        "Tên người hoặc bãi xe giới thiệu",
+        help="Tên người hoặc bãi xe đã giới thiệu. Hiện khi nguồn nhân sự là Bãi xe khác giới thiệu.",
+    )
 
     # Employee code - generated automatically via ir.sequence in create()
     emp_code = fields.Char("Mã nhân viên", readonly=True, copy=False)
