@@ -29,6 +29,7 @@ routed through the same business logic.
         "views/attendance_location_views.xml",
         "views/attendance_device_views.xml",
         "views/attendance_event_views.xml",
+        "views/attendance_face_enrollment_views.xml",
         "views/attendance_client_issue_views.xml",
         "views/hr_attendance_views.xml",
         "views/attendance_session_views.xml",

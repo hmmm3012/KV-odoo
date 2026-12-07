@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 
 import pytz
 
-from odoo import api, fields, models
+from odoo import SUPERUSER_ID, api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.tools import float_compare
 
@@ -743,6 +743,14 @@ class HrAttendance(models.Model):
         return records
 
     def write(self, vals):
+        photo_fields = {"in_face_image", "out_face_image"} & set(vals)
+        punch_photo = self.env.context.get("attendance_punch_photo") and self.env.su
+        maintenance = (
+            self.env.uid == SUPERUSER_ID
+            and self.env.context.get("attendance_event_maintenance")
+        )
+        if photo_fields and not punch_photo and not maintenance:
+            raise UserError(self.env._("Punch photos cannot be changed after the punch."))
         protected = {"check_in", "check_out"} & set(vals)
         if protected and not self.env.context.get("attendance_original_punch"):
             captain_checkout = (

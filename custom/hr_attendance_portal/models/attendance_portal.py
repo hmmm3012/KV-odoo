@@ -692,9 +692,11 @@ class HrAttendancePortal(models.AbstractModel):
         face_cosine = False
         recapture = False
         force_reject = False
+        compared_enrollment = self.env["hr.attendance.face.enrollment"]
         if photo_bytes:
             if not self._try_acquire_face_slot():
                 return self._error_payload("server_busy", extra={"retry_after": 3})
+            compared_enrollment = employee.attendance_face_enrollment_id
             processed = self._process_punch_face(photo_bytes, employee)
             face_count = processed.get("face_count") or 0
             face_cosine = processed.get("cosine")
@@ -722,6 +724,8 @@ class HrAttendancePortal(models.AbstractModel):
             "face_image": photo_b64,
             "face_count": face_count,
             "face_cosine": face_cosine if face_cosine is not None else False,
+            "face_enrollment_id": compared_enrollment.id if compared_enrollment else False,
+            "face_check_skipped": not bool(photo_bytes),
         }
 
         if recapture or force_reject:
@@ -777,7 +781,7 @@ class HrAttendancePortal(models.AbstractModel):
             if review_reason:
                 extra_attendance["portal_review_status"] = "pending"
         if extra_attendance:
-            attendance.sudo().write(extra_attendance)
+            attendance.with_context(attendance_punch_photo=True).sudo().write(extra_attendance)
 
         event_vals.update({
             "attendance_id": attendance.id,
