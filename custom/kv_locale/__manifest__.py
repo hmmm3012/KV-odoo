@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     "name": "KV Locale",
-    "version": "19.0.1.0.2",
+    "version": "19.0.1.0.3",
     "summary": "Kiên Việt date display preferences",
     "author": "Kien Viet",
     "depends": ["base"],
