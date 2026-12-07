@@ -21,6 +21,8 @@
                 <field name="failure_reason_code"/>
                 <field name="face_count" optional="hide"/>
                 <field name="face_cosine" optional="hide"/>
+                <field name="face_check_skipped" optional="hide"/>
+                <field name="face_enrollment_id" optional="hide"/>
                 <field name="review_status" widget="badge"/>
                 <field name="gps_accuracy" optional="hide"/>
                 <field name="distance_meters" optional="hide"/>
@@ -41,30 +43,32 @@
                 <sheet>
                     <group>
                         <group>
-                            <field name="employee_id"/>
-                            <field name="attendance_id"/>
-                            <field name="event_type"/>
-                            <field name="result"/>
-                            <field name="source"/>
-                            <field name="server_time"/>
+                            <field name="employee_id" readonly="1"/>
+                            <field name="attendance_id" readonly="1"/>
+                            <field name="event_type" readonly="1"/>
+                            <field name="result" readonly="1"/>
+                            <field name="source" readonly="1"/>
+                            <field name="server_time" readonly="1"/>
                         </group>
                         <group>
-                            <field name="location_id"/>
-                            <field name="department_id"/>
-                            <field name="device_id"/>
-                            <field name="latitude"/>
-                            <field name="longitude"/>
-                            <field name="gps_accuracy"/>
-                            <field name="distance_meters"/>
-                            <field name="failure_reason_code"/>
-                            <field name="ip_address"/>
-                            <field name="request_id"/>
+                            <field name="location_id" readonly="1"/>
+                            <field name="department_id" readonly="1"/>
+                            <field name="device_id" readonly="1"/>
+                            <field name="latitude" readonly="1"/>
+                            <field name="longitude" readonly="1"/>
+                            <field name="gps_accuracy" readonly="1"/>
+                            <field name="distance_meters" readonly="1"/>
+                            <field name="failure_reason_code" readonly="1"/>
+                            <field name="ip_address" readonly="1"/>
+                            <field name="request_id" readonly="1"/>
                         </group>
                     </group>
                     <group string="Punch Photo" col="1">
-                        <field name="face_count"/>
-                        <field name="face_cosine"/>
-                        <field name="face_image" widget="punch_photo" options="{'size': [640, 480], 'img_class': 'o_punch_photo'}" nolabel="1"/>
+                        <field name="face_count" readonly="1"/>
+                        <field name="face_cosine" readonly="1"/>
+                        <field name="face_check_skipped" readonly="1"/>
+                        <field name="face_enrollment_id" readonly="1"/>
+                        <field name="face_image" widget="punch_photo" options="{'size': [640, 480], 'img_class': 'o_punch_photo'}" nolabel="1" readonly="1"/>
                     </group>
                     <group string="Review">
                         <field name="reviewed_by"/>

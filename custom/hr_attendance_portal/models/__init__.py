@@ -7,6 +7,7 @@ from . import hr_department_off
 from . import hr_job
 from . import attendance_device
 from . import attendance_event
+from . import attendance_face_enrollment
 from . import attendance_hour_decision
 from . import attendance_overtime
 from . import attendance_correction

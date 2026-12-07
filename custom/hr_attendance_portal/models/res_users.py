@@ -81,6 +81,27 @@ class ResUsers(models.Model):
             ]])
         return domain
 
+    def _hr_site_captain_face_enrollment_domain(self):
+        """Same people as the captain employee rule, through employee_id."""
+        department_ids = self._hr_site_captain_department_ids()
+        location_ids = self._hr_site_captain_location_ids()
+        if not department_ids and not location_ids:
+            return [("id", "=", 0)]
+        domain = [("employee_id.department_id", "in", department_ids)] if department_ids else []
+        if location_ids:
+            domain = expression.OR([domain, [
+                "|",
+                ("employee_id.attendance_ids.in_location_id", "in", location_ids),
+                ("employee_id.attendance_ids.out_location_id", "in", location_ids),
+            ]])
+        if department_ids:
+            domain = expression.OR([domain, [
+                "|",
+                ("employee_id.attendance_ids.in_department_id", "in", department_ids),
+                ("employee_id.attendance_ids.out_department_id", "in", department_ids),
+            ]])
+        return domain
+
     def _hr_site_captain_event_domain(self):
         department_ids = self._hr_site_captain_department_ids()
         location_ids = self._hr_site_captain_location_ids()

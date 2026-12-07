@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 
-from odoo import api, fields, models
+from odoo import SUPERUSER_ID, api, fields, models
 from odoo.exceptions import UserError
 
 
@@ -59,6 +59,19 @@ class HrAttendanceEvent(models.Model):
     )
     face_count = fields.Integer(string="Faces Detected", readonly=True)
     face_cosine = fields.Float(string="Face Cosine", digits=(16, 6), readonly=True)
+    face_enrollment_id = fields.Many2one(
+        "hr.attendance.face.enrollment",
+        string="Face Enrollment Compared",
+        readonly=True,
+        index=True,
+        ondelete="restrict",
+    )
+    face_check_skipped = fields.Boolean(
+        string="Face Check Skipped",
+        readonly=True,
+        default=False,
+        help="No punch photo was compared with an enrolled face. A kiosk punch without a photo is the usual case.",
+    )
     location_id = fields.Many2one("hr.attendance.location", string="Workplace", ondelete="set null")
     department_id = fields.Many2one("hr.department", string="Department / Site", ondelete="set null")
     device_id = fields.Many2one("hr.attendance.device", string="Device", ondelete="set null")
@@ -110,6 +123,13 @@ class HrAttendanceEvent(models.Model):
     reviewed_at = fields.Datetime(string="Reviewed At", readonly=True)
     review_note = fields.Text(string="Note")
 
+    _REVIEW_WRITE_FIELDS = frozenset({
+        "review_status",
+        "reviewed_by",
+        "reviewed_at",
+        "review_note",
+    })
+
     _request_id_uniq = models.Constraint(
         "unique(request_id)",
         "Duplicate attendance request.",
@@ -126,6 +146,17 @@ class HrAttendanceEvent(models.Model):
         else:
             values.setdefault("review_status", "not_required")
         return self.create(values)
+
+    def write(self, vals):
+        """Review fields can be updated. The punch itself cannot be rewritten."""
+        if set(vals) - self._REVIEW_WRITE_FIELDS and not (
+            self.env.uid == SUPERUSER_ID
+            and self.env.context.get("attendance_event_maintenance")
+        ):
+            raise UserError(self.env._(
+                "Attendance events cannot be changed. Only the review fields can be updated."
+            ))
+        return super().write(vals)
 
     def unlink(self):
         if not self.env.is_superuser():

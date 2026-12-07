@@ -108,6 +108,20 @@ class HrEmployee(models.Model):
         compute_sudo=True,
         string="Face Enrolled",
     )
+    attendance_face_enrollment_id = fields.Many2one(
+        "hr.attendance.face.enrollment",
+        string="Current Face Enrollment",
+        readonly=True,
+        copy=False,
+        index=True,
+    )
+    attendance_face_enrollment_ids = fields.One2many(
+        "hr.attendance.face.enrollment",
+        "employee_id",
+        string="Face Enrollment History",
+        readonly=True,
+        copy=False,
+    )
 
     @api.depends("pin", "attendance_pin_hash")
     def _compute_attendance_pin_is_set(self):
@@ -161,8 +175,15 @@ class HrEmployee(models.Model):
             if pin and not employee.sudo().attendance_pin_hash:
                 employee._store_attendance_pin_hash(pin)
             if vals.get("attendance_face_image"):
-                employee._enroll_attendance_face(vals.get("attendance_face_image"))
-        employees._apply_auto_attendance_setup(sync_face=True)
+                employee.with_context(
+                    attendance_face_enroll_source="face_image",
+                )._enroll_attendance_face(
+                    vals.get("attendance_face_image"),
+                    replaced={},
+                )
+        employees.with_context(
+            attendance_face_enroll_source="hr_photo",
+        )._apply_auto_attendance_setup(sync_face=True)
         return employees
 
     def write(self, vals):
@@ -176,6 +197,13 @@ class HrEmployee(models.Model):
             # Never leave an employee without a PIN: reset to last 5 digits.
             vals.pop("pin")
             reset_pin_from_code = True
+        face_snapshots = {}
+        if (
+            "attendance_face_image" in vals
+            and not self.env.context.get("skip_attendance_face_embed")
+        ):
+            for employee in self:
+                face_snapshots[employee.id] = employee._attendance_face_live_snapshot()
         res = super().write(vals)
         if "attendance_face_image" in vals and not self.env.context.get("skip_attendance_face_embed"):
             lenient = self.env.context.get("attendance_face_enroll_lenient")
@@ -183,6 +211,7 @@ class HrEmployee(models.Model):
                 employee._enroll_attendance_face(
                     vals.get("attendance_face_image"),
                     raise_on_error=not lenient,
+                    replaced=face_snapshots.get(employee.id) or {},
                 )
         if not self.env.context.get("skip_attendance_pin_hash") and "pin" in vals:
             pin = vals.get("pin")
@@ -207,7 +236,15 @@ class HrEmployee(models.Model):
             sync_face = bool(vals.get("image_1920")) if "image_1920" in vals else (
                 "department_id" in vals
             )
-            self._apply_auto_attendance_setup(sync_face=sync_face)
+            if "image_1920" in vals and vals.get("image_1920"):
+                face_source = "hr_photo"
+            elif "department_id" in vals:
+                face_source = "department_change"
+            else:
+                face_source = "hr_photo"
+            self.with_context(
+                attendance_face_enroll_source=face_source,
+            )._apply_auto_attendance_setup(sync_face=sync_face)
         return res
 
     @api.model
@@ -273,21 +310,96 @@ class HrEmployee(models.Model):
             # No real photo yet (empty or Odoo's generated SVG avatar): skip.
             if not photo or not is_raster_image(photo):
                 continue
+            source = self.env.context.get("attendance_face_enroll_source") or "hr_photo"
             employee.with_context(
                 skip_auto_attendance=True,
                 attendance_face_enroll_lenient=True,
+                attendance_face_enroll_source=source,
             ).write({"attendance_face_image": photo})
 
-    def _enroll_attendance_face(self, raw=None, raise_on_error=True):
-        """Detect, align, and store a 1:1 embedding from the enrolled selfie."""
+    def _attendance_face_live_snapshot(self):
+        """Photo and vector currently stored, read before they are replaced."""
+        self.ensure_one()
+        employee = self.sudo().with_context(bin_size=False)
+        return {
+            "image": employee.attendance_face_image,
+            "embedding": employee.attendance_face_embedding,
+            "enrolled_at": employee.attendance_face_enrolled_at,
+            "enrollment_id": employee.attendance_face_enrollment_id.id,
+        }
+
+    def _attendance_face_source_from_context(self):
+        source = self.env.context.get("attendance_face_enroll_source")
+        if source in ("face_image", "register_button", "hr_photo", "department_change"):
+            return source
+        return "face_image"
+
+    def _attendance_face_record_history(self, image, embedding, source, replaced, note=False):
+        """Append one history row. When this is the first recorded change, keep the previous face too."""
+        self.ensure_one()
+        History = self.env["hr.attendance.face.enrollment"].sudo()
+        replaced = replaced or {}
+        previous = History.browse(replaced.get("enrollment_id")).exists()
+        if not previous and (replaced.get("image") or replaced.get("embedding")):
+            previous = History.create(self._attendance_face_history_vals(
+                image=replaced.get("image"),
+                embedding=replaced.get("embedding"),
+                source="already_enrolled",
+                user_id=False,
+                changed_at=replaced.get("enrolled_at") or fields.Datetime.now(),
+                previous_id=False,
+            ))
+        return History.create(self._attendance_face_history_vals(
+            image=image,
+            embedding=embedding,
+            source=source,
+            user_id=self.env.uid,
+            changed_at=fields.Datetime.now(),
+            previous_id=previous.id if previous else False,
+            note=note,
+        ))
+
+    def _attendance_face_history_vals(self, image, embedding, source, user_id, changed_at, previous_id, note=False):
+        self.ensure_one()
+        return {
+            "employee_id": self.id,
+            "employee_name": self.name,
+            "company_id": self.company_id.id or self.env.company.id,
+            "user_id": user_id,
+            "changed_at": changed_at,
+            "source": source,
+            "image": image or False,
+            "embedding": embedding or False,
+            "previous_enrollment_id": previous_id,
+            "note": note or False,
+        }
+
+    def _attendance_face_store(self, enrollment, embedding, enrolled_at):
+        self.with_context(skip_attendance_face_embed=True).sudo().write({
+            "attendance_face_embedding": embedding,
+            "attendance_face_enrolled_at": enrolled_at,
+            "attendance_face_enrollment_id": enrollment.id,
+        })
+
+    def _enroll_attendance_face(self, raw=None, raise_on_error=True, replaced=None, source=None):
+        """Detect, align, and store a 1:1 embedding from the enrolled selfie.
+
+        The history row is created before the live embedding is replaced.
+        ``replaced`` is the photo and vector from before this write. Pass an
+        empty dict when the employee had no prior attendance face.
+        """
         self.ensure_one()
         if raw is None:
             raw = self.with_context(bin_size=False).attendance_face_image
+        if replaced is None:
+            replaced = self._attendance_face_live_snapshot()
+        if source is None:
+            source = "clear" if not raw else self._attendance_face_source_from_context()
         if not raw:
-            self.with_context(skip_attendance_face_embed=True).sudo().write({
-                "attendance_face_embedding": False,
-                "attendance_face_enrolled_at": False,
-            })
+            enrollment = self._attendance_face_record_history(
+                False, False, "clear", replaced,
+            )
+            self._attendance_face_store(enrollment, False, False)
             return True
         from .face_detection import unwrap_image_bytes
         from .face_pipeline import packing_embedding, process_face
@@ -299,27 +411,39 @@ class HrEmployee(models.Model):
             message = self.env._(
                 "Face recognition is unavailable. Install OpenCV and the SFace model."
             )
-            return self._attendance_face_enroll_failed(message, raise_on_error)
+            return self._attendance_face_enroll_failed(message, raise_on_error, raw, replaced, source)
         reason = result.get("quality_reason") or False
         if reason:
             message = self.env._(self._attendance_face_enroll_error(reason))
-            return self._attendance_face_enroll_failed(message, raise_on_error)
+            return self._attendance_face_enroll_failed(message, raise_on_error, raw, replaced, source)
         embedding = result.get("embedding")
         if not embedding:
             message = self.env._("Could not compute a face embedding from this photo.")
-            return self._attendance_face_enroll_failed(message, raise_on_error)
-        self.with_context(skip_attendance_face_embed=True).sudo().write({
-            "attendance_face_embedding": packing_embedding(embedding),
-            "attendance_face_enrolled_at": fields.Datetime.now(),
-        })
+            return self._attendance_face_enroll_failed(message, raise_on_error, raw, replaced, source)
+        packed = packing_embedding(embedding)
+        stored_image = self.with_context(bin_size=False).attendance_face_image
+        enrollment = self._attendance_face_record_history(
+            stored_image, packed, source, replaced,
+        )
+        self._attendance_face_store(enrollment, packed, enrollment.changed_at)
         return True
 
-    def _attendance_face_enroll_failed(self, message, raise_on_error):
-        self.with_context(skip_attendance_face_embed=True).sudo().write({
-            "attendance_face_embedding": False,
-            "attendance_face_enrolled_at": False,
-        })
-        if raise_on_error:
+    def _attendance_face_enroll_failed(self, message, raise_on_error, raw=None, replaced=None, source=None):
+        if not raise_on_error:
+            stored_image = self.with_context(bin_size=False).attendance_face_image if raw else False
+            enrollment = self._attendance_face_record_history(
+                stored_image,
+                False,
+                source or self._attendance_face_source_from_context(),
+                replaced or {},
+                note=message,
+            )
+            self._attendance_face_store(enrollment, False, False)
+        else:
+            self.with_context(skip_attendance_face_embed=True).sudo().write({
+                "attendance_face_embedding": False,
+                "attendance_face_enrolled_at": False,
+            })
             raise ValidationError(message)
         _logger.warning(
             "Attendance face was not enrolled for employee %s: %s",
@@ -347,7 +471,9 @@ class HrEmployee(models.Model):
                 raise ValidationError(self.env._(
                     "Upload a frontal selfie before registering the face."
                 ))
-            employee._enroll_attendance_face()
+            employee.with_context(
+                attendance_face_enroll_source="register_button",
+            )._enroll_attendance_face(source="register_button")
         return True
 
     def _attendance_portal_verify_pin(self, pin):
