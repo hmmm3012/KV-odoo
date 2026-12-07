@@ -186,11 +186,18 @@ class HrAttendanceOvertimeCase(models.Model):
         ) <= 0:
             company = attendance.employee_id.company_id or self.env.company
             standard = attendance.standard_hours or company.attendance_standard_hours or 8.0
-            session_vals.update({
-                "recognized_regular_hours": standard,
-                "payroll_regular_hours": standard,
-                "standard_hours": attendance.standard_hours or standard,
-            })
+            duration = attendance._session_duration()
+            # Zero regular hours on a later shift means an earlier shift already
+            # used the daily standard. Do not grant this shift the full day as well.
+            if (
+                not attendance._other_shifts_hold_regular_hours()
+                and float_compare(duration, standard, precision_digits=4) >= 0
+            ):
+                session_vals.update({
+                    "recognized_regular_hours": standard,
+                    "payroll_regular_hours": standard,
+                    "standard_hours": attendance.standard_hours or standard,
+                })
         if (
             not from_session_deny
             and attendance.session_state == "pending_review"

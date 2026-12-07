@@ -1,10 +1,15 @@
 # -*- coding: utf-8 -*-
 
-from datetime import timedelta
+from datetime import datetime, timedelta
+
+import pytz
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.tools import float_compare
+
+# Same zone as the attendance portal sheet. Split shifts share one local day.
+PORTAL_TZ = pytz.timezone("Asia/Ho_Chi_Minh")
 
 
 class HrAttendance(models.Model):
@@ -163,7 +168,7 @@ class HrAttendance(models.Model):
         digits=(16, 4),
         readonly=True,
         copy=False,
-        help="Snapshot of the company standard hours when the session was classified.",
+        help="Snapshot of the daily standard hours when the session was classified.",
     )
     recognized_regular_hours = fields.Float(
         string="Recognized Hours",
@@ -571,6 +576,166 @@ class HrAttendance(models.Model):
             return duration
         return min(standard, duration)
 
+    @api.model
+    def _local_day(self, moment):
+        """Calendar date of a naive UTC datetime in Asia/Ho_Chi_Minh."""
+        if not moment:
+            return False
+        return pytz.UTC.localize(moment).astimezone(PORTAL_TZ).date()
+
+    def _sessions_on_local_day(self, employee, day):
+        """Closed and open sessions whose worked time starts on this local day."""
+        if not employee or not day:
+            return self.browse()
+        start = PORTAL_TZ.localize(datetime.combine(day, datetime.min.time()))
+        end = start + timedelta(days=1)
+        utc_start = start.astimezone(pytz.UTC).replace(tzinfo=None) - timedelta(days=1)
+        utc_end = end.astimezone(pytz.UTC).replace(tzinfo=None) + timedelta(days=1)
+        found = self.sudo().search([
+            ("employee_id", "=", employee.id),
+            "|",
+            "&", ("check_in", ">=", utc_start), ("check_in", "<", utc_end),
+            "&", ("effective_check_in", ">=", utc_start), ("effective_check_in", "<", utc_end),
+        ])
+        kept = found.filtered(
+            lambda attendance: self._local_day(
+                attendance.effective_check_in or attendance.check_in
+            ) == day
+        )
+        return self.browse(kept.ids)
+
+    def _other_shifts_hold_regular_hours(self):
+        """True when another shift of this employee already took regular hours today."""
+        self.ensure_one()
+        start = self.effective_check_in or self.check_in
+        if not self.employee_id or not start:
+            return False
+        others = self._sessions_on_local_day(
+            self.employee_id, self._local_day(start)
+        ) - self
+        return any(
+            float_compare(other.recognized_regular_hours or 0.0, 0.0, precision_digits=4) > 0
+            for other in others
+        )
+
+    def _day_standard_hours(self, sessions, company):
+        """One standard for the whole local day, preferring an existing snapshot."""
+        for attendance in sessions:
+            if attendance.standard_hours:
+                return attendance.standard_hours
+        return company.attendance_standard_hours or 8.0
+
+    def _regular_hours_consumed(self, attendance, remaining, daily_standard, policy_cap, force):
+        """How much of the day's remaining standard this session uses up.
+
+        Locked, closed, and denied sessions keep the hours already stored.
+        A shift longer than the daily standard plus the overtime cap is a
+        forgotten checkout and does not consume the standard.
+        """
+        if attendance.session_state == "denied":
+            return 0.0
+        if attendance.session_state == "closed" or (
+            not force and self._session_hours_locked(attendance)
+        ):
+            taken = attendance.recognized_regular_hours or 0.0
+            if float_compare(taken, remaining, precision_digits=4) <= 0:
+                return taken
+            return remaining
+        _start, end = attendance._session_bounds()
+        if not end:
+            return 0.0
+        duration = attendance._session_duration()
+        if (
+            policy_cap
+            and float_compare(duration - daily_standard, policy_cap, precision_digits=4) > 0
+        ):
+            return 0.0
+        if float_compare(duration, remaining, precision_digits=4) <= 0:
+            return duration
+        return remaining
+
+    def _session_hours_locked(self, attendance):
+        """Captain/HR hour decisions and pending corrections are not rewritten."""
+        if attendance.session_state == "modification_pending":
+            return True
+        # The captain who just decided may not be allowed to read the audit row.
+        decisions = attendance.sudo().hour_decision_ids
+        return bool(decisions.filtered(
+            lambda decision: decision.decision_type in (
+                "reduce_regular",
+                "deny_session",
+                "restore_session",
+                "undo_deny",
+            )
+        ))
+
+    def _classify_days(self, force=False):
+        """Allocate one daily standard across every shift that shares a local day."""
+        day_keys = []
+        seen = set()
+        for attendance in self:
+            start = attendance.effective_check_in or attendance.check_in
+            employee = attendance.employee_id
+            if not employee or not start:
+                continue
+            day = self._local_day(start)
+            key = (employee.id, day)
+            if key in seen:
+                continue
+            seen.add(key)
+            day_keys.append((employee, day))
+        limits = {}
+        standards = {}
+        rows = self.browse()
+        force_ids = set(self.ids) if force else set()
+        for employee, day in day_keys:
+            day_rows = self._sessions_on_local_day(employee, day)
+            day_rows |= self.filtered(
+                lambda attendance, employee=employee, day=day: (
+                    attendance.employee_id == employee
+                    and self._local_day(
+                        attendance.effective_check_in or attendance.check_in
+                    ) == day
+                )
+            )
+            rows |= day_rows
+            company = employee.company_id or self.env.company
+            policy_cap = company.attendance_overtime_cap_hours or 0.0
+            ordered = day_rows.sorted(key=lambda rec: (
+                rec.effective_check_in or rec.check_in,
+                rec.id,
+            ))
+            daily_standard = self._day_standard_hours(ordered, company)
+            remaining = daily_standard
+            for rec in ordered:
+                limits[str(rec.id)] = remaining
+                standards[str(rec.id)] = daily_standard
+                consumed = self._regular_hours_consumed(
+                    rec, remaining, daily_standard, policy_cap, rec.id in force_ids,
+                )
+                remaining -= consumed
+                if float_compare(remaining, 0.0, precision_digits=4) < 0:
+                    remaining = 0.0
+        rows |= self
+        # sudo: a captain may not be able to read the other lot's shift, but
+        # that shift still uses up this employee's daily standard.
+        return rows.sudo().with_context(
+            attendance_day_limits_ready=True,
+            attendance_regular_limits=limits,
+            attendance_day_standards=standards,
+            attendance_force_ids=list(force_ids),
+        )._classify_session(force=False)
+
+    def _reclassify_local_days(self, employee_days):
+        """Recompute siblings left behind when a shift moves to another day."""
+        rows = self.browse()
+        Employee = self.env["hr.employee"]
+        for employee_id, day in employee_days:
+            rows |= self._sessions_on_local_day(Employee.browse(employee_id), day)
+        if rows:
+            rows._classify_session()
+        return True
+
     @api.model_create_multi
     def create(self, vals_list):
         records = super().create(vals_list)
@@ -596,12 +761,33 @@ class HrAttendance(models.Model):
             raise UserError(self.env._(
                 "Recognized hours are changed only through a session decision."
             ))
+        old_days = []
+        if "check_in" in vals:
+            for attendance in self:
+                start = attendance.effective_check_in or attendance.check_in
+                if attendance.employee_id and start:
+                    old_days.append((
+                        attendance.employee_id.id,
+                        attendance._local_day(start),
+                    ))
         res = super().write(vals)
         if (
             ("check_out" in vals or "check_in" in vals)
             and not self.env.context.get("attendance_session_apply")
         ):
             self._classify_session()
+            if old_days:
+                current = set()
+                for attendance in self:
+                    start = attendance.effective_check_in or attendance.check_in
+                    if attendance.employee_id and start:
+                        current.add((
+                            attendance.employee_id.id,
+                            attendance._local_day(start),
+                        ))
+                stale = [item for item in old_days if item not in current]
+                if stale:
+                    self._reclassify_local_days(stale)
         return res
 
     def _apply_session_vals(self, vals):
@@ -612,10 +798,25 @@ class HrAttendance(models.Model):
 
         A captain decision is left in place unless ``force`` is set by an
         approved boundary correction.
+
+        The company standard is a daily figure. Rounded hours of the same
+        employee on the same Asia/Ho_Chi_Minh day are summed, and only the
+        excess over that standard becomes overtime. One continuous shift
+        still compares its own duration with the full standard.
         """
+        if not self:
+            return True
+        if not self.env.context.get("attendance_day_limits_ready"):
+            return self._classify_days(force=force)
+        force_ids = set(self.env.context.get("attendance_force_ids") or [])
+        if force:
+            force_ids.update(self.ids)
+        limits = self.env.context.get("attendance_regular_limits") or {}
+        day_standards = self.env.context.get("attendance_day_standards") or {}
         Case = self.env["hr.attendance.overtime.case"].sudo()
         now = fields.Datetime.now()
         for attendance in self:
+            row_force = attendance.id in force_ids
             if attendance.session_state in ("closed", "denied"):
                 continue
             company = attendance.employee_id.company_id or self.env.company
@@ -624,23 +825,21 @@ class HrAttendance(models.Model):
             duration = attendance._session_duration()
             has_end = bool(end)
             standard_default = company.attendance_standard_hours or 8.0
+            limit_key = str(attendance.id)
+            if limit_key in day_standards:
+                standard_default = day_standards[limit_key]
             standard = attendance.standard_hours or (standard_default if has_end else 0.0)
             vals = {"raw_elapsed_hours": raw}
             if has_end and not attendance.standard_hours:
                 vals["standard_hours"] = standard_default
                 standard = standard_default
+            daily_standard = day_standards.get(limit_key, standard)
+            split_at = limits[limit_key] if limit_key in limits else standard
             # Only captain/HR hour decisions lock auto-classification.
             # confirm_checkout must not freeze payroll at zero forever.
-            locked = bool(attendance.hour_decision_ids.filtered(
-                lambda decision: decision.decision_type in (
-                    "reduce_regular",
-                    "deny_session",
-                    "restore_session",
-                    "undo_deny",
-                )
-            )) and not force
+            locked = self._session_hours_locked(attendance) and not row_force
             waiting_correction = (
-                attendance.session_state == "modification_pending" and not force
+                attendance.session_state == "modification_pending" and not row_force
             )
             if not has_end:
                 if not locked and not waiting_correction:
@@ -661,7 +860,36 @@ class HrAttendance(models.Model):
             if locked or waiting_correction:
                 attendance._apply_session_vals(vals)
                 continue
-            if float_compare(duration, standard, precision_digits=4) <= 0:
+            policy_cap = company.attendance_overtime_cap_hours or 0.0
+            # Forgotten checkout is this shift's own length against the full
+            # daily standard. An earlier shift must not turn a normal later
+            # shift into a missing checkout, and must not hide a forgotten one.
+            own_excess = duration - daily_standard
+            if (
+                policy_cap
+                and float_compare(own_excess, policy_cap, precision_digits=4) > 0
+            ):
+                vals.update({
+                    "session_state": "pending_review",
+                    "exception_code": "missing_checkout",
+                    "recognized_regular_hours": 0.0,
+                    "payroll_regular_hours": 0.0,
+                    "overtime_candidate_hours": 0.0,
+                    "payroll_overtime_hours": 0.0,
+                    "overtime_state": "not_required",
+                })
+                attendance._apply_session_vals(vals)
+                case = attendance.overtime_case_ids[:1]
+                if case and case.state != "closed":
+                    case.sudo().write({
+                        "candidate_hours": 0.0,
+                        "captain_hours": 0.0,
+                        "hr_hours": 0.0,
+                        "payroll_hours": 0.0,
+                        "state": "not_required",
+                    })
+                continue
+            if float_compare(duration, split_at, precision_digits=4) <= 0:
                 corrected = bool(attendance.effective_check_in or attendance.effective_check_out)
                 vals.update({
                     "session_state": "corrected" if corrected else "validated",
@@ -684,33 +912,7 @@ class HrAttendance(models.Model):
                         "state": "not_required",
                     })
                 continue
-            candidate = duration - standard
-            policy_cap = company.attendance_overtime_cap_hours or 0.0
-            # Beyond standard + overtime cap: treat as forgotten checkout, not overtime.
-            if (
-                policy_cap
-                and float_compare(candidate, policy_cap, precision_digits=4) > 0
-            ):
-                vals.update({
-                    "session_state": "pending_review",
-                    "exception_code": "missing_checkout",
-                    "recognized_regular_hours": 0.0,
-                    "payroll_regular_hours": 0.0,
-                    "overtime_candidate_hours": 0.0,
-                    "payroll_overtime_hours": 0.0,
-                    "overtime_state": "not_required",
-                })
-                attendance._apply_session_vals(vals)
-                case = attendance.overtime_case_ids[:1]
-                if case and case.state != "closed":
-                    case.sudo().write({
-                        "candidate_hours": 0.0,
-                        "captain_hours": 0.0,
-                        "hr_hours": 0.0,
-                        "payroll_hours": 0.0,
-                        "state": "not_required",
-                    })
-                continue
+            candidate = duration - split_at
             case = attendance.overtime_case_ids[:1]
             captain_decided = bool(case) and case.state not in ("pending_captain", "not_required")
             corrected = bool(attendance.effective_check_in or attendance.effective_check_out)
@@ -721,7 +923,7 @@ class HrAttendance(models.Model):
             # force=True (maintenance reclassify) must not invent approvals.
             auto_approve_ot = bool(
                 self.env.context.get("attendance_auto_approve_overtime")
-                or (force and approved_corrections)
+                or (row_force and approved_corrections)
             )
             if (
                 auto_approve_ot
@@ -734,12 +936,12 @@ class HrAttendance(models.Model):
                     **vals,
                     "session_state": "corrected" if corrected else "validated",
                     "exception_code": "none",
-                    "recognized_regular_hours": standard,
-                    "payroll_regular_hours": standard,
+                    "recognized_regular_hours": split_at,
+                    "payroll_regular_hours": split_at,
                     "overtime_candidate_hours": candidate,
                     "payroll_overtime_hours": 0.0,
                     "overtime_state": "pending_captain",
-                    "standard_hours": standard,
+                    "standard_hours": daily_standard or standard,
                 })
                 case = Case._ensure_case(attendance, candidate)
                 if case.state != "closed":
@@ -765,7 +967,7 @@ class HrAttendance(models.Model):
                 payroll_ot = case.payroll_hours or 0.0
                 # After a non-correction force reclassify, keep the prior
                 # captain decision but never leave OT above the new candidate.
-                if force and case.state == "captain_reviewed":
+                if row_force and case.state == "captain_reviewed":
                     cap = candidate
                     if policy_cap:
                         cap = min(cap, policy_cap)
@@ -776,11 +978,25 @@ class HrAttendance(models.Model):
                         "hr_hours": payroll_ot,
                         "payroll_hours": payroll_ot,
                     })
+                elif (
+                    case.state == "captain_reviewed"
+                    and float_compare(payroll_ot, candidate, precision_digits=4) > 0
+                ):
+                    # An earlier shift took part of the daily standard, so this
+                    # shift's overtime shrank. Do not keep the old approval on
+                    # top of the new day total.
+                    payroll_ot = candidate
+                    case.sudo().write({
+                        "candidate_hours": candidate,
+                        "captain_hours": payroll_ot,
+                        "hr_hours": payroll_ot,
+                        "payroll_hours": payroll_ot,
+                    })
                 vals.update({
                     "session_state": "corrected" if corrected else "validated",
                     "exception_code": "none",
-                    "recognized_regular_hours": standard,
-                    "payroll_regular_hours": standard,
+                    "recognized_regular_hours": split_at,
+                    "payroll_regular_hours": split_at,
                     "overtime_candidate_hours": candidate,
                     "payroll_overtime_hours": payroll_ot if case.state == "captain_reviewed" else attendance.payroll_overtime_hours,
                     "overtime_state": case.state,
@@ -790,8 +1006,8 @@ class HrAttendance(models.Model):
             vals.update({
                 "session_state": "pending_review",
                 "exception_code": "excessive_duration",
-                "recognized_regular_hours": standard,
-                "payroll_regular_hours": standard,
+                "recognized_regular_hours": split_at,
+                "payroll_regular_hours": split_at,
                 "overtime_candidate_hours": candidate,
                 "payroll_overtime_hours": 0.0,
                 "overtime_state": "pending_captain",
@@ -1101,6 +1317,7 @@ class HrAttendance(models.Model):
             if checkout <= self.check_in:
                 checkout = self.check_in + timedelta(minutes=1)
             self._close_open_punch(checkout)
+        self._classify_session()
         return True
 
     def _last_reduce_hours(self):
@@ -1253,6 +1470,7 @@ class HrAttendance(models.Model):
                     "captain_at": fields.Datetime.now(),
                     "captain_reason": reason,
                 })
+            self._classify_session()
             return True
         candidate = hours - standard
         self._apply_session_vals({
@@ -1279,6 +1497,7 @@ class HrAttendance(models.Model):
             actor_id=self.env.uid,
             skip_cap=True,
         )
+        self._classify_session()
         return True
 
     def action_restore_session(self, hours, reason):
@@ -1333,6 +1552,7 @@ class HrAttendance(models.Model):
             "recognized_regular_hours": hours,
             "payroll_regular_hours": hours,
         })
+        self._classify_session()
         return True
 
     def action_captain_overtime(self, hours, reason, rejected=False):

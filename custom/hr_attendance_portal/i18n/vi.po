@@ -1567,15 +1567,15 @@ msgstr "Đóng"
 
 #. module: hr_attendance_portal
 #: model_terms:ir.ui.view,arch_db:hr_attendance_portal.res_config_settings_view_form_attendance_portal
-msgid "Standard hours per session"
-msgstr "Giờ chuẩn mỗi ca"
+msgid "Standard hours per day"
+msgstr "Giờ chuẩn mỗi ngày"
 
 #. module: hr_attendance_portal
 #: model_terms:ir.ui.view,arch_db:hr_attendance_portal.res_config_settings_view_form_attendance_portal
 msgid ""
-"Time beyond this is an overtime candidate. It is not payroll overtime until the captain and HR both review it."
+"Hours of one employee on the same day are added together. Only the excess over this standard is an overtime candidate, and it is not payroll overtime until a captain approves it."
 msgstr ""
-"Phần vượt giờ chuẩn là giờ làm thêm đề xuất. Chưa tính lương cho đến khi đội trưởng và nhân sự cùng duyệt."
+"Cộng giờ của một nhân viên trong cùng ngày. Chỉ phần vượt giờ chuẩn này là giờ làm thêm đề xuất, và chưa tính lương cho đến khi đội trưởng duyệt."
 
 #. module: hr_attendance_portal
 #: model_terms:ir.ui.view,arch_db:hr_attendance_portal.res_config_settings_view_form_attendance_portal
@@ -1824,9 +1824,9 @@ msgstr ""
 #. module: hr_attendance_portal
 #: model:ir.model.fields,help:hr_attendance_portal.field_res_company__attendance_standard_hours
 msgid ""
-"Recognized regular hours per session. Time beyond this is an overtime candidate, not payroll overtime."
+"Recognized regular hours per local day (Asia/Ho_Chi_Minh). Hours on separate shifts are added together. Time beyond this is an overtime candidate, not payroll overtime."
 msgstr ""
-"Giờ công thường được công nhận cho mỗi ca. Phần vượt quá là giờ làm thêm đề xuất, chưa phải giờ tính lương."
+"Giờ công thường được công nhận cho mỗi ngày theo giờ Việt Nam. Các ca trong ngày được cộng lại. Phần vượt quá là giờ làm thêm đề xuất, chưa phải giờ tính lương."
 
 #. module: hr_attendance_portal
 #: model:ir.model.fields,help:hr_attendance_portal.field_res_company__attendance_missing_checkout_hours
