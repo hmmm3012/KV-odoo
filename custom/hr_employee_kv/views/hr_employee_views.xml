@@ -82,6 +82,8 @@
           <field name="fire_safety_cert_date"/>
           <field name="date_import" string="Ngày nhận việc"/>
           <field name="emp_hr_source"/>
+          <field name="emp_internal_referrer" invisible="emp_hr_source != 'internal_referral'"/>
+          <field name="emp_other_parking_referrer" invisible="emp_hr_source != 'other_parking_referral'"/>
           <field name="departure_date" string="Ngày nghỉ việc"/>
           <field name="notes" string="Ghi chú"/>
         </group>
