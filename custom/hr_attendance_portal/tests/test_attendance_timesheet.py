@@ -349,7 +349,9 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
         day = datetime(2026, 9, 1, 1, 0, 0)
         morning = self._shift(self.employee, day, 4, self.department)
         afternoon = self._shift(self.employee, day + timedelta(hours=6), 4, self.department)
-        elsewhere = self._shift(self.employee, day, 8, self.other_department)
+        # Another lot, another local day: this test checks cell links, and a
+        # same-day shift would share the daily standard with the two 4h turns.
+        elsewhere = self._shift(self.employee, day + timedelta(days=3), 8, self.other_department)
         overtime = self._shift(self.employee, day + timedelta(days=1), 10, self.department)
         rejected = self._shift(self.employee, day + timedelta(days=4), 10, self.department)
         plain = self._shift(self.employee, day + timedelta(days=5), 8, self.department)

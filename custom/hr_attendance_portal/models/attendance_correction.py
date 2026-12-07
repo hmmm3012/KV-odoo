@@ -90,6 +90,7 @@ class HrAttendanceCorrection(models.Model):
 
     def _apply_to_attendance(self, decider_id, decision_reason):
         """Apply the proposed boundary and reclassify the session."""
+        previous_days = []
         for correction in self:
             if correction.attendance_id.session_state == "closed":
                 raise UserError(self.env._("A closed session cannot be changed."))
@@ -101,6 +102,13 @@ class HrAttendanceCorrection(models.Model):
                 "applied_value": correction.proposed_value,
             })
             attendance = correction.attendance_id
+            if correction.correction_type == "check_in":
+                start = attendance.effective_check_in or attendance.check_in
+                if attendance.employee_id and start:
+                    previous_days.append((
+                        attendance.employee_id.id,
+                        attendance._local_day(start),
+                    ))
             attendance._apply_session_vals({
                 correction._effective_field_name(): correction.proposed_value,
             })
@@ -116,6 +124,12 @@ class HrAttendanceCorrection(models.Model):
                     attendance_auto_approve_overtime=True,
                 )._classify_session(force=True)
                 attendance._reapply_reduce_after_correction()
+                # Force used the new bounds. A second pass keeps a captain
+                # reduce locked and gives the rest of the daily standard to
+                # the other shifts.
+                attendance._classify_session()
+        if previous_days:
+            self.env["hr.attendance"]._reclassify_local_days(previous_days)
 
     @api.model
     def submit_for(self, attendance, correction_type, proposed, reason, attachment=False, requester_id=None):
