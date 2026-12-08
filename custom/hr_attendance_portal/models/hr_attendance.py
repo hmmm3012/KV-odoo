@@ -253,6 +253,12 @@ class HrAttendance(models.Model):
     can_review_overtime = fields.Boolean(compute="_compute_session_buttons")
     can_hr_review = fields.Boolean(compute="_compute_session_buttons")
     can_undo_deny = fields.Boolean(compute="_compute_session_buttons")
+    # Search-only gate for "Ca cần xử lý". Not stored: the answer depends on
+    # the current user, and a foreign lot name must not be read to decide it.
+    captain_owns_validating_lot = fields.Boolean(
+        compute="_compute_captain_owns_validating_lot",
+        search="_search_captain_owns_validating_lot",
+    )
     captain_approved_hours = fields.Float(
         string="Captain Hours",
         compute="_compute_captain_overtime_review",
@@ -439,6 +445,66 @@ class HrAttendance(models.Model):
         if not validating:
             return True
         return validating.id in user._hr_site_captain_department_ids()
+
+    @api.depends("validating_department_id")
+    def _compute_captain_owns_validating_lot(self):
+        for attendance in self:
+            attendance.captain_owns_validating_lot = attendance._user_owns_validating_lot()
+
+    def _captain_owned_validating_lot_domain(self):
+        """Shifts whose validating lot this user may decide.
+
+        Officers and anyone who is not a captain are not narrowed here.
+        A captain is limited to department ids already expanded for them, so
+        the search never reads a foreign ``hr.department`` name.
+        """
+        user = self.env.user
+        if not user.has_group("hr_attendance_portal.group_hr_attendance_site_captain"):
+            return []
+        if user.has_group("hr_attendance.group_hr_attendance_officer"):
+            return []
+        department_ids = list(user._hr_site_captain_department_ids())
+        if not department_ids:
+            return [("validating_department_id", "=", False)]
+        return [
+            "|",
+            ("validating_department_id", "=", False),
+            ("validating_department_id", "in", department_ids),
+        ]
+
+    def _search_captain_owns_validating_lot(self, operator, value):
+        # Odoo 19 rewrites ``= True`` to ``in {True}`` before calling search.
+        positive = {"=", "in"}
+        negative = {"!=", "not in"}
+        if operator not in positive | negative:
+            return [(0, "=", 1)]
+        if operator in ("=", "!="):
+            selected = {bool(value)}
+        else:
+            try:
+                selected = {bool(item) for item in value}
+            except TypeError:
+                selected = {bool(value)}
+        if selected == {True, False}:
+            return [] if operator in positive else [(0, "=", 1)]
+        if not selected:
+            return [(0, "=", 1)] if operator in positive else []
+        wants_owned = (True in selected) if operator in positive else (False in selected)
+        domain = self._captain_owned_validating_lot_domain()
+        if wants_owned:
+            return domain
+        if not domain:
+            return [(0, "=", 1)]
+        return ["!"] + domain
+
+    def _sessions_captain_can_decide(self):
+        """Drop shifts a captain cannot decide so one foreign row cannot abort a batch."""
+        user = self.env.user
+        if not user.has_group("hr_attendance_portal.group_hr_attendance_site_captain"):
+            return self
+        if user.has_group("hr_attendance.group_hr_attendance_officer"):
+            return self
+        return self.filtered(lambda attendance: attendance._user_owns_validating_lot(user))
 
     @api.depends("validating_department_id")
     def _compute_captain_visibility_role(self):
@@ -1245,7 +1311,10 @@ class HrAttendance(models.Model):
         if self.env.user.has_group("hr_attendance.group_hr_attendance_officer"):
             return
         if not self._user_owns_validating_lot():
-            lot = self.validating_department_id.display_name if self.validating_department_id else "?"
+            department = self.validating_department_id
+            # sudo only the label. The id is already known; reading the name
+            # as the captain raises AccessError on a lot outside their tree.
+            lot = department.sudo().display_name if department else "?"
             raise AccessError(self.env._(
                 "This cross-site shift is validated at %(lot)s. You can view it only.",
                 lot=lot,
@@ -1753,7 +1822,7 @@ class HrAttendance(models.Model):
 
     def action_open_bulk_overtime_wizard(self):
         """Open one decision for every selected shift that is waiting on the captain."""
-        waiting = self._overtime_waiting_for_captain()
+        waiting = self._sessions_captain_can_decide()._overtime_waiting_for_captain()
         if not waiting:
             raise UserError(self.env._(
                 "No selected shift is waiting for overtime approval."
@@ -1820,7 +1889,7 @@ class HrAttendance(models.Model):
 
     def action_open_bulk_correction_wizard(self):
         """Ask HR to correct several selected shifts in one request."""
-        waiting = self._corrections_waiting()
+        waiting = self._sessions_captain_can_decide()._corrections_waiting()
         if not waiting:
             raise UserError(self.env._(
                 "No selected shift can be sent for a time correction."
@@ -1859,7 +1928,7 @@ class HrAttendance(models.Model):
 
     def action_open_bulk_reduce_wizard(self):
         """Reduce recognized hours for several selected shifts at once."""
-        waiting = self._sessions_waiting_for_reduce()
+        waiting = self._sessions_captain_can_decide()._sessions_waiting_for_reduce()
         if not waiting:
             raise UserError(self.env._("No selected shift can have hours reduced."))
         for attendance in waiting:

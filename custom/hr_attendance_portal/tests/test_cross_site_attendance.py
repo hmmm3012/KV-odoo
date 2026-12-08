@@ -3,8 +3,9 @@
 from datetime import timedelta
 
 from odoo import fields
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import TransactionCase, new_test_user, tagged
+from odoo.tools.safe_eval import safe_eval
 
 from .common import AttendancePortalMixin
 
@@ -158,6 +159,94 @@ class TestCrossSiteAttendance(AttendancePortalMixin, TransactionCase):
         self.assertTrue(captain_b_view.can_decide_session)
         captain_a_view = attendance.with_user(self.captain_a)
         self.assertFalse(captain_a_view.can_decide_session)
+
+    def _queue_domain(self):
+        action = self.env.ref("hr_attendance_portal.action_site_captain_session")
+        return safe_eval(action.domain)
+
+    def _closed_shift(self, employee, lot, hours, end):
+        attendance = self.env["hr.attendance"].create({
+            "employee_id": employee.id,
+            "check_in": end - timedelta(hours=hours),
+            "in_department_id": lot.id,
+            "in_location_id": lot.attendance_location_id.id,
+        })
+        attendance.with_context(attendance_original_punch=True).write({
+            "check_out": end,
+            "out_department_id": lot.id,
+            "out_location_id": lot.attendance_location_id.id,
+        })
+        return attendance
+
+    def test_captain_queue_hides_shifts_validated_on_another_lot(self):
+        """Ca cần xử lý lists only lots this captain can decide.
+
+        A visitor who punches at lot A but is validated at lot B stays readable
+        (the punch was here) and must not enter overtime or hour-adjustment
+        batches. One foreign row used to abort the whole selection.
+        """
+        self.company.attendance_standard_hours = 8.0
+        self.company.attendance_overtime_cap_hours = 4.0
+        self.company.attendance_missing_checkout_hours = 12.0
+        self.lot_b.timesheet_by_employee_department = True
+        visitor = self.env["hr.employee"].create({
+            "name": "Visitor From Lot B",
+            "emp_code": "KV91001",
+            "company_id": self.company.id,
+            "department_id": self.lot_b.id,
+        })
+        now = fields.Datetime.now()
+        own_ot = self._closed_shift(self.employee, self.lot_a, 11, now)
+        foreign_ot = self._closed_shift(visitor, self.lot_a, 11, now)
+        earlier = own_ot.check_in - timedelta(minutes=1)
+        own_hours = self._closed_shift(self.employee, self.lot_a, 15, earlier)
+        foreign_hours = self._closed_shift(visitor, self.lot_a, 15, earlier)
+
+        self.assertEqual(own_ot.validating_department_id, self.lot_a)
+        self.assertEqual(own_ot.overtime_state, "pending_captain")
+        self.assertEqual(foreign_ot.validating_department_id, self.lot_b)
+        self.assertEqual(foreign_ot.overtime_state, "pending_captain")
+        self.assertEqual(own_hours.exception_code, "missing_checkout")
+        self.assertEqual(foreign_hours.validating_department_id, self.lot_b)
+        self.assertEqual(foreign_hours.exception_code, "missing_checkout")
+
+        with self.assertRaises(AccessError):
+            self.lot_b.with_user(self.captain_a).read(["display_name"])
+        foreign_ot.with_user(self.captain_a).check_access("read")
+
+        domain = self._queue_domain()
+        watched = [own_ot.id, foreign_ot.id, own_hours.id, foreign_hours.id]
+        queue_a = self.env["hr.attendance"].with_user(self.captain_a).search(
+            domain + [("id", "in", watched)]
+        )
+        self.assertEqual(set(queue_a.ids), {own_ot.id, own_hours.id})
+        queue_b = self.env["hr.attendance"].with_user(self.captain_b).search(
+            domain + [("id", "in", watched)]
+        )
+        self.assertEqual(set(queue_b.ids), {foreign_ot.id, foreign_hours.id})
+        # Core officer rules only show employees this user manages. The lot
+        # filter itself must not hide the other rows from HR.
+        (self.employee | visitor).attendance_manager_id = self.officer
+        queue_hr = self.env["hr.attendance"].with_user(self.officer).search(
+            domain + [("id", "in", watched)]
+        )
+        self.assertEqual(set(queue_hr.ids), set(watched))
+
+        overtime = (own_ot | foreign_ot).with_user(self.captain_a).action_open_bulk_overtime_wizard()
+        self.assertEqual(overtime["context"]["default_attendance_ids"][0][2], [own_ot.id])
+        correction = (own_hours | foreign_hours).with_user(self.captain_a).action_open_bulk_correction_wizard()
+        kept_hours = [line[2]["attendance_id"] for line in correction["context"]["default_line_ids"]]
+        self.assertEqual(kept_hours, [own_hours.id])
+        with self.assertRaises(UserError) as blocked:
+            foreign_ot.with_user(self.captain_a).action_open_bulk_overtime_wizard()
+        self.assertNotIsInstance(blocked.exception, AccessError)
+        self.assertIn("waiting for overtime", str(blocked.exception))
+
+        with self.assertRaises(AccessError) as caught:
+            foreign_ot.with_user(self.captain_a)._check_session_decidable()
+        message = str(caught.exception)
+        self.assertIn(self.lot_b.name, message)
+        self.assertIn("view it only", message)
 
     def test_write_out_department_recomputes_cross_site(self):
         end = fields.Datetime.now()

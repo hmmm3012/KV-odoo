@@ -370,7 +370,7 @@
         <field name="res_model">hr.attendance</field>
         <field name="view_mode">list,form</field>
         <field name="search_view_id" ref="view_attendance_search_captain"/>
-        <field name="domain">['|', ('session_state', '=', 'pending_review'), ('exception_code', '=', 'missing_checkout')]</field>
+        <field name="domain">['&amp;', '|', ('session_state', '=', 'pending_review'), ('exception_code', '=', 'missing_checkout'), ('captain_owns_validating_lot', '=', True)]</field>
         <field name="context">{'create': False, 'edit': False, 'delete': False, 'search_default_overtime_from_one_hour': 1}</field>
     </record>
 
