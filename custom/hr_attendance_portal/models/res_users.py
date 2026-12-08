@@ -158,8 +158,9 @@ class ResUsers(models.Model):
     def _is_attendance_hr_menu(self):
         """An attendance officer who is not a Settings administrator.
 
-        Settings keeps the full attendance menu. HR accounts only see Overview,
-        shifts waiting for HR, verification, and Reporting.
+        Settings keeps the full attendance menu. HR accounts see the captain
+        valid-punch and needs-action lists, plus All punches under Khác.
+        Department record rules still limit which rows they can open.
         """
         self.ensure_one()
         return (

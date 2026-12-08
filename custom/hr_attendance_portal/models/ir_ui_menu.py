@@ -18,12 +18,11 @@ class IrUiMenu(models.Model):
         if user._is_attendance_hr_menu():
             root = self.env.ref("hr_attendance.menu_hr_attendance_root", raise_if_not_found=False)
             allowed_xmlids = (
-                "hr_attendance.menu_hr_attendance_view_attendances_management",
+                "hr_attendance_portal.menu_site_captain_attendance",
                 "hr_attendance_portal.menu_site_captain_session",
                 "hr_attendance_portal.menu_hr_cross_site_attendance",
                 "hr_attendance_portal.menu_hr_attendance_timesheet",
                 "hr_attendance_portal.menu_hr_overtime_approved",
-                "hr_attendance.menu_hr_attendance_reporting",
                 "hr_attendance_offsystem.menu_hr_offsystem_hub",
                 "hr_attendance_portal.menu_hr_attendance_more",
             )
@@ -105,6 +104,7 @@ class IrUiMenu(models.Model):
             "hr_attendance_portal.menu_hr_attendance_more": "Khác",
             "hr_attendance_portal.menu_site_captain_event": "Tất cả các lượt",
             "hr_attendance_portal.action_site_captain_event": "Tất cả các lượt",
+            "hr_attendance_portal.menu_hr_officer_all_events": "Tất cả các lượt",
             "hr_attendance_portal.menu_hr_attendance_face_enrollment": "Lịch sử khuôn mặt",
             "hr_attendance_portal.action_hr_attendance_face_enrollment": "Lịch sử khuôn mặt",
             "hr_attendance_portal.menu_hr_attendance_location_import": "Nhập vùng chấm công",

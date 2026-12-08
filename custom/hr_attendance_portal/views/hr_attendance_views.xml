@@ -4,6 +4,8 @@
         <field name="name">hr.attendance.form.portal</field>
         <field name="model">hr.attendance</field>
         <field name="inherit_id" ref="hr_attendance.hr_attendance_view_form"/>
+        <!-- After hr_holidays_attendance, which still anchors on the core overtime duration field. -->
+        <field name="priority" eval="32"/>
         <field name="arch" type="xml">
             <!-- Odoo 19: in_location_info div removed; anchor on in_location (ex in_city) -->
             <xpath expr="//group[@name='check_in_group']//field[@name='in_location']" position="after">

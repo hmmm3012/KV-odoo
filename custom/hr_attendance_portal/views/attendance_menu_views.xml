@@ -14,7 +14,17 @@
 
   <record id="menu_site_captain_attendance" model="ir.ui.menu">
     <field name="sequence" eval="10"/>
+    <field name="group_ids" eval="[(4, ref('hr_attendance.group_hr_attendance_officer'))]"/>
   </record>
+
+  <menuitem
+    id="menu_hr_officer_all_events"
+    name="All Attendance Records"
+    parent="menu_hr_attendance_more"
+    action="action_site_captain_event"
+    sequence="5"
+    groups="hr_attendance.group_hr_attendance_officer"
+  />
 
   <record id="menu_site_captain_session" model="ir.ui.menu">
     <field name="sequence" eval="20"/>
