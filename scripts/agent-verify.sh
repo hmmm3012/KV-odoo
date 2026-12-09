@@ -88,9 +88,21 @@ fi
 
 if [[ "$ALL" -eq 1 ]]; then
   rc=0
-  for m in hr_attendance_portal hr_employee_kv hr_department_access kv_hr_contract; do
+  modules=()
+  for d in "$CUSTOM_ROOT"/*/; do
+    [[ -f "$d/__manifest__.py" ]] || continue
+    modules+=("$(basename "$d")")
+  done
+  if [[ "${#modules[@]}" -eq 0 ]]; then
+    echo "No custom modules found under $CUSTOM_ROOT" >&2
+    exit 2
+  fi
+  extra=()
+  [[ "$SKIP_RUNTIME" -eq 1 ]] && extra+=(--skip-runtime)
+  [[ "$KEEP_DB" -eq 1 ]] && extra+=(--keep-db)
+  for m in "${modules[@]}"; do
     echo "========== $m =========="
-    if ! "$0" "$m" --custom-root "$CUSTOM_ROOT" ${SKIP_RUNTIME:+--skip-runtime} ${KEEP_DB:+--keep-db}; then
+    if ! "$0" "$m" --custom-root "$CUSTOM_ROOT" "${extra[@]}"; then
       rc=1
     fi
   done
@@ -181,7 +193,7 @@ xpath_check() {
   docker exec kv-odoo-19-test-odoo-1 python3 /tmp/kv-harness-scripts/xpath_check.py \
     --addons-root /opt/odoo --custom-root "$xpath_custom_mount" --all-custom
 }
-run_gate "xpath_check (73-module stack)" xpath_check || STATIC_FAIL=1
+run_gate "xpath_check (77-module stack)" xpath_check || STATIC_FAIL=1
 
 if [[ "$SKIP_RUNTIME" -eq 1 ]]; then
   echo
@@ -235,8 +247,11 @@ else
     if [[ "$rc" -ne 0 ]]; then
       tests_ok=0
     fi
-    # Odoo prints "FAIL" on assertion failures even if we also check exit code
-    if grep -qE '^[0-9].* ERROR .*(test|FAIL)' "$LOG"; then
+    # Odoo prints "FAIL"/"ERROR: " on assertion failures even if we also check
+    # exit code. Match the test-results lines, not arbitrary words like the
+    # asset bundle "web.__assets_tests_call__".
+    if grep -qE 'odoo\.tests\.result: [1-9][0-9]* failed' "$LOG" \
+       || grep -qE 'odoo\.addons\..*\.tests\..*: (FAIL|ERROR): ' "$LOG"; then
       tests_ok=0
     fi
     if [[ "$tests_ok" -eq 1 ]]; then

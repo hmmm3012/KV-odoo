@@ -32,6 +32,11 @@ jobs:
         run: |
           python3 scripts/check-i18n-vi.py
           python3 scripts/check-doc-drift.py
+      - name: Harness state, module map, secrets
+        run: |
+          python3 scripts/check-feature-state.py
+          python3 scripts/check-module-map.py
+          python3 scripts/check-secrets.py
       - name: xpath_check on vendored Odoo 19 + custom
         run: python3 scripts/xpath_check.py --all-custom
 

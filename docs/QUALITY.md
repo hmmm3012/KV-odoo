@@ -1,5 +1,7 @@
 # QUALITY.md — chấm 4 module custom (28/11/2026)
 
+> **Superseded (2026-12-09).** Đây là snapshot ngày 28/11/2026. Trạng thái hiện tại nằm ở `PROGRESS.md` + `feature_list.json`; các lỗi portal/department/contract bên dưới đã được sửa sau đó. Giữ lại để đối chiếu lịch sử.
+
 Thang 1–5. Đây là đánh giá tại ngày khảo sát, không phải điểm tự chấm của phiên viết code.
 
 | Module | Model/domain | Views/JS | Quyền | Test | Ghi chú |

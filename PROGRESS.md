@@ -6,9 +6,18 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 - Nhánh: `19.0-upgrade` (local, không push)
 - Việc đang mở (`in_progress`, WIP=1): không có
-- Việc tiếp theo: thêm `i18n/vi.po` cho `hr_department_access` và `kv_hr_contract`
+- Việc tiếp theo: deploy `kv_locale` 19.0.1.0.4 lên production khi có phê duyệt; bổ sung `i18n/vi.po` cho `hr_attendance_kpi`
 
 ## Nhật ký phiên
+
+### 2026-12-09 — Hợp nhất staging, mở rộng gate 8 module, deploy/restore tooling
+
+- Hợp nhất staging: `kv-custom-repo` đã xoá; `docker-compose.yml` mount `KV-odoo/custom` + `KV-odoo/utils`; template DB làm mới từ `odoo_19_test` (2m28.6s).
+- Sửa harness: `init.sh` guard theo đúng đường dẫn (repo staging cũng tên `KV-odoo`); doc-drift bỏ qua `$HOME`/`~`; ACM đã gỡ; `xpath_check` nhận module theo `--custom-root`; `agent-verify --all` thực sự chạy runtime (guard cũ coi chuỗi 0 là set).
+- Gate mới: `check-feature-state.py`, `check-module-map.py`, `check-secrets.py`, `check-template-freshness.sh`; nối vào `init.sh`, Makefile, CI static.
+- Toàn bộ 8 module vào gate: `--all` PASS 8/8, **337 test, 0 failed / 0 error**, không skip runtime (689s). Fix: KPI grid trống `is_fail=False`, `_read_group(date:day)`, quyền theo env; offsystem bỏ qua `MergedCell`, `sudo()` cho BM02, fixture theo tháng, base64; kv_locale bỏ `short_time_format`; portal cache/uid compute + fixture; employee/contract test theo Odoo 19 (`safe_eval`, `set_date_end`, `employee_termination`).
+- Tooling: `deploy.sh` (dry-run mặc định, prod cần `--apply --yes-prod`, chặn 15:30), `check-env-parity.sh`, `restore-drill.sh`. Staging healthcheck đã bật và `healthy`; restore drill `source=77 drill=77 module, 598=598 bảng, 2m20s`.
+- Evidence: 18 feature passing, 0 in_progress; `./init.sh` exit 0; parity 77/77, chỉ lệch `kv_locale` (staging 19.0.1.0.4 / prod 19.0.1.0.3); `hr_attendance_kpi` chưa có `vi.po` (nợ i18n).
 
 ### 2026-11-28 — Giai đoạn 1: Khởi tạo và System of Record
 

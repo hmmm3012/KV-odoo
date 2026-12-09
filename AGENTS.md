@@ -40,8 +40,15 @@ Không sửa core `odoo/` hay `addons/`.
 ## Kiểm chứng
 
 - Khởi động / kiểm tra nền: `./init.sh`
-- Kiểm chứng đầy đủ theo module trên DB tạm: `./scripts/agent-verify.sh <ten_module>`
-- Tạo/xóa DB tạm: `./scripts/agent-reset-testdb.sh --create` / `--drop <name>`
+- Kiểm chứng đầy đủ theo module trên DB tạm: `./scripts/agent-verify.sh <ten_module>`; tất cả module: `--all`
+- Tạo/xóa DB tạm, làm mới template: `./scripts/agent-reset-testdb.sh --create` / `--drop <name>` / `--refresh-template`
+- Template có tươi không: `./scripts/check-template-freshness.sh`
+- Trạng thái backlog: `./scripts/check-feature-state.py`
+- Module map: `./scripts/check-module-map.py`
+- Quét secret: `./scripts/check-secrets.py`
+- So khớp staging/prod: `./scripts/check-env-parity.sh`
+- Deploy (dry-run mặc định): `./scripts/deploy.sh staging|prod`
+- Diễn tập restore trên staging: `./scripts/restore-drill.sh`
 
 ## Tài liệu chuyên đề (đọc khi đúng việc)
 

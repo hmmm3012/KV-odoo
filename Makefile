@@ -1,7 +1,7 @@
 # Harness shortcuts for the Odoo 19 custom tree.
 # Never point these targets at production (kv-odoo) or Odoo 18 staging.
 
-.PHONY: init verify test upgrade reset-db invariants xpath help
+.PHONY: init verify test upgrade reset-db invariants xpath help feature-state module-map secrets freshness parity restore-drill deploy-staging-dry deploy-prod-dry
 
 MODULE ?=
 
@@ -42,3 +42,27 @@ doc-drift:
 
 cleanup:
 	./scripts/cleanup.sh
+
+feature-state:
+	python3 scripts/check-feature-state.py
+
+module-map:
+	python3 scripts/check-module-map.py
+
+secrets:
+	python3 scripts/check-secrets.py
+
+freshness:
+	./scripts/check-template-freshness.sh
+
+parity:
+	./scripts/check-env-parity.sh
+
+restore-drill:
+	./scripts/restore-drill.sh
+
+deploy-staging-dry:
+	./scripts/deploy.sh staging --dry-run
+
+deploy-prod-dry:
+	./scripts/deploy.sh prod --dry-run

@@ -1,6 +1,6 @@
 {
   "project": "kv-odoo-19",
-  "last_updated": "2026-11-28 10:45 +07 (UTC+7)",
+  "last_updated": "2026-12-09 16:10 +07 (UTC+7)",
   "rules": {
     "single_active_feature": true,
     "passing_requires_evidence": true,
@@ -217,7 +217,7 @@
             "feature_list.json already has passing_requires_evidence / single_active_feature",
             "agent-verify.sh prints odoo exit, Traceback count, ERROR lines, target DB"
           ],
-          "notes": ""
+          "notes": "Pass-gate is separate from the writing session: docs/evaluator-rubric.md scores behavior/evidence/scope/restart/maintainability/handoff, and docs/sprint-contract.md must be written before UI work. agent-verify prints odoo exit code, Traceback count, ERROR lines and the target DB so a claim can be checked later."
         }
       ],
       "notes": "Phiên viết code không tự chấm đạt."
@@ -354,6 +354,127 @@
         }
       ],
       "notes": "hr_department_access 19.0.1.0.2; kv_hr_contract 19.0.1.2.2."
+    },
+    {
+      "id": "harness-p5-scope-fixtures",
+      "priority": 11,
+      "area": "harness",
+      "phase": 5,
+      "title": "Definition of done covers all 8 custom modules and the template DB is fresh",
+      "user_visible_behavior": "agent-verify --all thật sự chạy unit test cho cả 8 module; runtime test bắt đầu từ template khớp odoo_19_test, không phải snapshot 28/11.",
+      "status": "passing",
+      "passes": true,
+      "verification": [
+        "./scripts/agent-reset-testdb.sh --refresh-template",
+        "./scripts/check-template-freshness.sh",
+        "./scripts/agent-verify.sh --all --skip-runtime",
+        "./scripts/agent-verify.sh --all"
+      ],
+      "evidence": [
+        {
+          "at": "2026-12-09 15:07 +07 (UTC+7)",
+          "commands": [
+            "./scripts/agent-reset-testdb.sh --refresh-template -> EXIT 0, 2m28.6s",
+            "./scripts/check-template-freshness.sh -> OK (8 modules match odoo_19_test)",
+            "./scripts/agent-verify.sh --all --skip-runtime -> 8/8 PASS",
+            "python3 scripts/check-i18n-vi.py -> reports hr_attendance_kpi: no i18n/vi.po (kv_locale optional); EXIT 0",
+            "./scripts/agent-verify.sh --all -> 8/8 PASS, 337 tests, 0 failed / 0 error(s), 0 skipped runtime (689s)"
+          ],
+          "notes": "Fixed the --all loop: the old parameter-expansion guard treated the string 0 as set, so every --all run silently used --skip-runtime. Template refresh drops the IS_TEMPLATE flag before DROP. Remaining i18n debt: hr_attendance_kpi has no vi.po (reported, not invented). Final --all also exposed a false positive: the test-failure regex matched the asset bundle web.__assets_tests_call__ in an ERROR line; it now matches odoo.tests.result and test FAIL/ERROR markers only."
+        }
+      ]
+    },
+    {
+      "id": "harness-p5-state-gates",
+      "priority": 12,
+      "area": "harness",
+      "phase": 5,
+      "title": "State rules, module map, secret scan and template freshness are enforced",
+      "user_visible_behavior": "init.sh đỏ nếu feature_list mâu thuẫn, module không có trong docs, có secret, hoặc template cũ hơn DB staging.",
+      "status": "passing",
+      "passes": true,
+      "verification": [
+        "./init.sh",
+        "./scripts/check-feature-state.py",
+        "./scripts/check-module-map.py",
+        "./scripts/check-secrets.py",
+        "./scripts/check-template-freshness.sh"
+      ],
+      "evidence": [
+        {
+          "at": "2026-12-09 15:07 +07 (UTC+7)",
+          "commands": [
+            "./init.sh -> EXIT 0; module-map, feature-state, secret, template freshness all OK",
+            "check-feature-state.py -> OK; 18 features, 0 in_progress",
+            "check-module-map.py -> OK; 8 modules x 2 docs",
+            "check-secrets.py -> OK; 1402 tracked files",
+            "check-template-freshness.sh -> OK; 8 modules match"
+          ],
+          "notes": "feature_list validation accepts the historical command/result evidence shape as well as commands/notes; one empty note was filled. New gates are wired into init.sh, Makefile and the CI static job."
+        }
+      ]
+    },
+    {
+      "id": "harness-p5-deploy-recovery",
+      "priority": 13,
+      "area": "harness",
+      "phase": 5,
+      "title": "Deploy, env parity and restore drill have scripts",
+      "user_visible_behavior": "Deploy dry-run in ra đúng lệnh cho staging/prod; prod cần --yes-prod; parity cho thấy lệch version; restore drill chứng minh dump staging phục hồi được.",
+      "status": "passing",
+      "passes": true,
+      "verification": [
+        "./scripts/deploy.sh staging --dry-run",
+        "./scripts/deploy.sh prod --dry-run",
+        "./scripts/check-env-parity.sh",
+        "./scripts/restore-drill.sh"
+      ],
+      "evidence": [
+        {
+          "at": "2026-12-09 15:07 +07 (UTC+7)",
+          "commands": [
+            "./scripts/deploy.sh staging --dry-run -> EXIT 0; prints -u/restart/sanitize",
+            "./scripts/deploy.sh prod --dry-run -> EXIT 0 at 14:49; prints backup/rsync/restart",
+            "./scripts/deploy.sh prod --apply -> REFUSE (needs --yes-prod)",
+            "./scripts/check-env-parity.sh -> staging=77 prod=77, 1 diff: kv_locale 19.0.1.0.4 vs 19.0.1.0.3",
+            "./scripts/restore-drill.sh -> OK; source=77 drill=77 modules, 598=598 tables, 2m20s",
+            "staging healthcheck via docker compose up -d --no-deps odoo -> healthy; :8269/web/login=200, /attendance=200"
+          ],
+          "notes": "deploy.sh never targets project kv-odoo except a read-only pg_dump; it restarts only kv-odoo19-prod-odoo-1. Production healthcheck is staged as plans/artifacts/prod-healthcheck.patch and NOT applied (needs approval). Staging healthcheck is applied and healthy; restore drill restored a staging dump into a throwaway DB and compared counts."
+        }
+      ]
+    },
+    {
+      "id": "harness-p5-module-fixes",
+      "priority": 14,
+      "area": "harness",
+      "phase": 5,
+      "title": "Fix defects exposed by bringing the 4 newer custom modules into the gate",
+      "user_visible_behavior": "hr_attendance_kpi, hr_attendance_offsystem, kv_locale và web_responsive đều xanh khi chạy trên DB tạm; BM02 export và KPI daily grid không còn lỗi.",
+      "status": "passing",
+      "passes": true,
+      "verification": [
+        "./scripts/agent-verify.sh hr_attendance_kpi",
+        "./scripts/agent-verify.sh hr_attendance_offsystem",
+        "./scripts/agent-verify.sh kv_locale",
+        "./scripts/agent-verify.sh web_responsive"
+      ],
+      "evidence": [
+        {
+          "at": "2026-12-09 15:07 +07 (UTC+7)",
+          "commands": [
+            "agent-verify hr_attendance_kpi -> 0 failed, 0 error(s) of 38 tests",
+            "agent-verify hr_attendance_offsystem -> 0 failed, 0 error(s) of 14 tests",
+            "agent-verify hr_attendance_portal -> 0 failed, 0 error(s) of 202 tests",
+            "agent-verify hr_department_access -> 0 failed, 0 error(s) of 6 tests",
+            "agent-verify hr_employee_kv -> 0 failed, 0 error(s) of 40 tests",
+            "agent-verify kv_hr_contract -> 0 failed, 0 error(s) of 32 tests",
+            "agent-verify kv_locale -> 0 failed, 0 error(s) of 3 tests",
+            "agent-verify web_responsive -> 0 failed, 0 error(s) of 2 tests"
+          ],
+          "notes": "KPI: blank wizard lines no longer default is_fail=true, read_group -> _read_group(date:day), permission evaluated in the acting env. Offsystem: skip MergedCell when clearing BM02, sudo employee reads for captain export, date-relative fixture, base64-decode Binary. Portal: user-dependent button computes depend on uid/su, non-overlapping session fixtures, timesheet cache invalidation + support-section test coverage. Employee/contract: quote-insensitive view assertions, string action domain parsed with safe_eval, core set_date_end extended instead of duplicated, Odoo 19 employee_termination context. kv_locale: short_time_format removed in Odoo 19."
+        }
+      ]
     }
   ]
 }

@@ -107,6 +107,30 @@ if [[ -f scripts/check-doc-drift.py ]]; then
   fi
 fi
 
+if [[ -f scripts/check-module-map.py ]]; then
+  if python3 scripts/check-module-map.py; then
+    ok "scripts/check-module-map.py"
+  else
+    bad "check-module-map.py thất bại"
+  fi
+fi
+
+if [[ -f scripts/check-feature-state.py ]]; then
+  if python3 scripts/check-feature-state.py; then
+    ok "scripts/check-feature-state.py"
+  else
+    bad "check-feature-state.py thất bại"
+  fi
+fi
+
+if [[ -f scripts/check-secrets.py ]]; then
+  if python3 scripts/check-secrets.py; then
+    ok "scripts/check-secrets.py"
+  else
+    bad "check-secrets.py thất bại"
+  fi
+fi
+
 hdr "feature_list.json và PROGRESS.md"
 if [[ -f feature_list.json ]]; then
   if python3 -m json.tool feature_list.json >/dev/null; then
@@ -175,6 +199,13 @@ else
       ok "HTTP http://127.0.0.1:8269/attendance -> 200"
     else
       bad "HTTP /attendance -> $att_code (kỳ vọng 200)"
+    fi
+    if [[ -x scripts/check-template-freshness.sh ]]; then
+      if scripts/check-template-freshness.sh; then
+        ok "template DB khớp odoo_19_test"
+      else
+        bad "template DB lags odoo_19_test (chạy scripts/agent-reset-testdb.sh --refresh-template)"
+      fi
     fi
   fi
 fi

@@ -13,6 +13,7 @@ usage() {
   cat <<'EOF'
 Usage:
   scripts/agent-reset-testdb.sh --ensure-template
+  scripts/agent-reset-testdb.sh --refresh-template   # rebuild from odoo_19_test
   scripts/agent-reset-testdb.sh --create [name]
   scripts/agent-reset-testdb.sh --drop <name>
   scripts/agent-reset-testdb.sh --print-status
@@ -70,8 +71,9 @@ wait_for_template_restore() {
 }
 
 ensure_template() {
+  local force="${1:-0}"
   wait_for_template_restore
-  if [[ "$(db_exists "$TEMPLATE_DB")" == "1" ]]; then
+  if [[ "$force" -eq 0 && "$(db_exists "$TEMPLATE_DB")" == "1" ]]; then
     local size
     size=$(docker compose --project-directory "$UPGRADE_DIR" -p "$COMPOSE_PROJECT" \
       exec -T db bash -c 'psql -U "$POSTGRES_USER" -d postgres -tAc "SELECT pg_database_size('\''odoo_19_test_tpl'\'')"')
@@ -81,8 +83,12 @@ ensure_template() {
       return 0
     fi
     echo "template $TEMPLATE_DB looks incomplete (size=$size); rebuilding"
+  fi
+  if [[ "$(db_exists "$TEMPLATE_DB")" == "1" ]]; then
+    echo "Dropping existing $TEMPLATE_DB before refresh"
     psql_postgres <<SQL
 SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$TEMPLATE_DB' AND pid <> pg_backend_pid();
+ALTER DATABASE $TEMPLATE_DB IS_TEMPLATE false;
 DROP DATABASE IF EXISTS $TEMPLATE_DB;
 SQL
   fi
@@ -148,7 +154,8 @@ exec </dev/null
 
 cmd="${1:-}"
 case "$cmd" in
-  --ensure-template) ensure_template ;;
+  --ensure-template) ensure_template 0 ;;
+  --refresh-template) ensure_template 1 ;;
   --create) create_db "${2:-}" ;;
   --drop) drop_db "${2:-}" ;;
   --print-status|--print-only) print_status ;;

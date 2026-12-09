@@ -43,7 +43,7 @@ def _register_odoo_xpath_functions():
 _register_odoo_xpath_functions()
 
 REMOVED_HINTS = {
-    "hr_timesheet": "hr_timesheet is uninstalled on the 73-module HR stack; do not inherit its views or buttons.",
+    "hr_timesheet": "hr_timesheet is uninstalled on the 77-module HR stack; do not inherit its views or buttons.",
     "hr.contract": "hr.contract was merged into hr.version in Odoo 19; inherit hr.version instead.",
     "account": "account is uninstalled; do not inherit accounting views.",
     "stock": "stock is uninstalled; do not inherit inventory views.",
@@ -256,12 +256,31 @@ def combined(xid: str, core: dict, custom: dict, skip_xid=None):
     return base
 
 
+def module_of(cf: Path, custom_root: Path) -> str:
+    """Return the custom module name for a view file, whatever the root is called.
+
+    agent-verify copies the tree to /tmp/kv-harness-custom before running this
+    script, so path-text markers such as "custom" / "odoo-custom" are not reliable.
+    """
+    try:
+        rel = Path(cf).resolve().relative_to(Path(custom_root).resolve())
+        if rel.parts:
+            return rel.parts[0]
+    except (OSError, ValueError):
+        pass
+    parts = Path(cf).parts
+    for marker in ("custom", "odoo-custom"):
+        if marker in parts:
+            return parts[parts.index(marker) + 1]
+    return "custom"
+
+
 def hint_for(ref: str, expr: str) -> str:
     blob = f"{ref} {expr}"
     for key, msg in REMOVED_HINTS.items():
         if key in blob:
             return msg
-    return "Check the parent view on the 73-module HR stack; the node may have been renamed or removed in Odoo 19."
+    return "Check the parent view on the 77-module HR stack; the node may have been renamed or removed in Odoo 19."
 
 
 def main():
@@ -314,13 +333,8 @@ def main():
             print(f"{cf}: XML parse failed: {exc}")
             errors += 1
             continue
-        # module name: .../custom/<mod>/...
-        cmod = "custom"
-        parts = Path(cf).parts
-        if "custom" in parts:
-            cmod = parts[parts.index("custom") + 1]
-        elif "odoo-custom" in parts:
-            cmod = parts[parts.index("odoo-custom") + 1]
+        # module name: <custom-root>/<mod>/...
+        cmod = module_of(cf, custom)
         for r in doc.iter("record"):
             if r.get("model") != "ir.ui.view":
                 continue
@@ -337,7 +351,7 @@ def main():
                 if f"{cmod}.{ref}" in all_ids:
                     resolved = f"{cmod}.{ref}"
             if resolved not in core and resolved not in custom_recs:
-                print(f"{cf}:{r.get('id')}: parent {ref} NOT FOUND in the 73-module Odoo 19 stack")
+                print(f"{cf}:{r.get('id')}: parent {ref} NOT FOUND in the 77-module Odoo 19 stack")
                 print(f"    hint: {hint_for(ref, '')}")
                 errors += 1
                 continue

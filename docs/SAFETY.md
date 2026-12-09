@@ -2,19 +2,26 @@
 
 Bất biến này phải được tôn trọng bằng hành động, không chỉ bằng lời nhắc. Linter (Giai đoạn 2) sẽ bắt hostname production và sửa ngoài `custom/` / `scripts/`.
 
-## Ba môi trường (không được nhầm)
+## Môi trường (không được nhầm)
 
 | Môi trường | Đường dẫn / compose | Domain / cổng | Được phép làm gì |
 | --- | --- | --- | --- |
-| Production Odoo 18 | `/home/debian1/KV-odoo`, compose `kv-odoo` | `hrmkienviet.ddns.net`, `127.0.0.1:8069` | **Không** đụng, restart, chạy lệnh, sửa file, hay query ghi. |
-| Staging Odoo 18 | `/home/debian1/KV-odoo-staging`, compose `kv-odoo-staging` | (cổng `127.0.0.1:8169`) | **Không** đụng trong công việc harness 19. |
-| Test Odoo 19 | `/home/debian1/kv-odoo-19-upgrade`, compose `kv-odoo-19-test` | `odoo.psm.im`, `127.0.0.1:8269` / `8272` | Được làm việc. Image `kv-odoo:19`. DB tay: `odoo_19_test`. |
+| Production Odoo 19 | `/home/debian1/kv-odoo-19-prod`, compose `kv-odoo19-prod`; container `kv-odoo19-prod-odoo-1`; DB `odoo_19` trong `kv-odoo-db-1` (project `kv-odoo`) | `hrmkienviet.ddns.net`, `127.0.0.1:8069` | Chỉ khi user yêu cầu rõ: backup → `-u` trong container đang chạy → restart **chỉ** `kv-odoo19-prod-odoo-1`. Không `down`/`stop`, không restart DB/Apache. |
+| Staging Odoo 19 | `/home/debian1/kv-odoo-19-upgrade`, compose `kv-odoo-19-test`; mount `KV-odoo/custom` | `odoo.psm.im`, `127.0.0.1:8269` / `8272` | Được làm việc. Image `kv-odoo:19`. DB tay: `odoo_19_test`. |
+| Legacy Odoo 18 | `/home/debian1/KV-odoo`, compose `kv-odoo` | — | Chỉ còn **DB container** `kv-odoo-db-1` chạy; Odoo 18 app đã dừng. Đây cũng là DB production 19. Không start lại app 18. |
+| Đã xoá | `/home/debian1/KV-odoo-staging`, compose `kv-odoo-staging` | — | Project exited, thư mục không còn. Không khôi phục. |
 
-`init.sh` (và lệnh verify đầy đủ ở Giai đoạn 2) chỉ *đọc* hoặc tạo DB tạm trên project `kv-odoo-19-test`. Không gọi `docker compose` với project `kv-odoo` hay `kv-odoo-staging`.
+`init.sh` chỉ *đọc* hoặc tạo DB tạm trên project `kv-odoo-19-test`. Không gọi `docker compose` với project `kv-odoo` (trừ `pg_dump` đọc trong `deploy.sh`) hay `kv-odoo-staging`.
 
 ## Mốc 16:00 UTC+7
 
-Không gây downtime server công ty từ 16:00 UTC+7 (giờ nhân sự chấm công trên production). Stack test `kv-odoo-19-test` có thể làm việc trước mốc này, nhưng **production vẫn tuyệt đối không đụng** bất kỳ giờ nào.
+Không gây downtime server công ty từ 16:00 UTC+7 (giờ nhân sự chấm công trên production). Stack test `kv-odoo-19-test` có thể làm việc trước mốc này, nhưng **production vẫn tuyệt đối không đụng** bất kỳ giờ nào. `scripts/deploy.sh` chặn deploy production từ 15:30 UTC+7 trừ khi có phê duyệt rõ ràng.
+
+## Deploy và rollback
+
+- Dry-run mặc định: `./scripts/deploy.sh staging` / `./scripts/deploy.sh prod`.
+- Production chỉ chạy khi có `--apply --yes-prod`; script tự dump DB, backup `release/custom`, ghi `release/MANIFEST` và chỉ restart `kv-odoo19-prod-odoo-1`.
+- Rollback code: `release/custom.backup-pre-deploy-*` + `docker restart kv-odoo19-prod-odoo-1`. Rollback DB chỉ khi có phê duyệt riêng.
 
 ## Bảo vệ `odoo_19_test`
 
