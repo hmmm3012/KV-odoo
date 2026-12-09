@@ -1,16 +1,16 @@
 # Kiến trúc — Odoo 19 Kiến Việt (custom HR)
 
-Trạng thái khảo sát ngày 28/11/2026 trên nhánh `19.0-upgrade`, DB test `odoo_19_test` (73 module `installed`). Chỉ mô tả code và dữ liệu đã kiểm trên stack test, không mô tả production.
+Cập nhật ngày 09/12/2026 trên nhánh `19.0-upgrade`, DB test `odoo_19_test` (77 module `installed`). Chỉ mô tả code và dữ liệu đã kiểm trên stack test, không mô tả production.
 
 ## Bố cục repo
 
-- Gốc `kv-custom-repo` là cây Odoo 19 đầy đủ (`odoo/`, `addons/`) cộng phần custom.
+- Gốc `KV-odoo` là cây Odoo 19 đầy đủ (`odoo/`, `addons/`) cộng phần custom.
 - Agent **chỉ sửa** `custom/`, `scripts/`, và file harness ở gốc (`AGENTS.md`, `docs/`, `init.sh`, `feature_list.json`, `PROGRESS.md`, `.cursor/rules/`).
 - Không sửa core `odoo/` hay `addons/`.
 - Script nâng cấp rehearsal (không thuộc repo harness): `/home/debian1/kv-odoo-19-upgrade/scripts/` (gồm `q.sh`, bản `xpath_check.py` cũ, `rehearsal-resanitize.sql`).
-- Compose test: `/home/debian1/kv-odoo-19-upgrade/docker-compose.yml`, project `kv-odoo-19-test`, mount `kv-custom-repo/custom` vào `/opt/odoo-custom`.
+- Compose test: `/home/debian1/kv-odoo-19-upgrade/docker-compose.yml`, project `kv-odoo-19-test`, mount `KV-odoo/custom` vào `/opt/odoo-custom` và `KV-odoo/utils` vào `/opt/utils`.
 
-## Bốn module custom
+## Các module custom
 
 ### `hr_attendance_portal`
 
@@ -38,7 +38,14 @@ Thêm `res.users.hr_authorized_department_ids` (chỉ Settings / `base.group_sys
 
 Đánh số hợp đồng `HD.YYYY.NNN` trên `hr.version` (Odoo 19 đã gộp `hr.contract` vào `hr.version`). Đổi lương / tạo version cùng hợp đồng giữ số cũ; gia hạn (đổi `contract_date_start`) cấp số mới. PDF: route `/contracts/pdf/<int:contract_id>` (`auth="user"`).
 
-- Test trong repo: **0 file**. Bản shell rollback (không phải TransactionCase) nằm ngoài repo tại `/home/debian1/kv-odoo-19-upgrade/tests/test_contract_autonumber.py` — sẽ chuyển thành unit test ở Giai đoạn 3, không hard-code số thứ tự phụ thuộc dữ liệu DB tay.
+- Test: `custom/kv_hr_contract/tests/test_contract_autonumber.py` (10 test; `./scripts/agent-verify.sh kv_hr_contract` 0 failed / 0 error). Bản shell rollback ngoài repo không hard-code số thứ tự phụ thuộc dữ liệu DB tay.
+
+### Module bổ sung (đã cài trên cả `odoo_19_test` và `odoo_19`)
+
+- `hr_attendance_kpi` — KPI chấm công theo bãi: nhập liệu ngày, tổng hợp tháng, HR khoá.
+- `hr_attendance_offsystem` — chốt công ngoài hệ thống của Đội trưởng bộ phận và xuất BM02.
+- `kv_locale` — định dạng ngày kiểu Việt (`dd/MM/yyyy`) cho web client.
+- `web_responsive` — giao diện web responsive (OCA), phụ thuộc `web`, `web_tour`, `mail`.
 
 ## Nhóm quyền thật (đã đối chiếu XML + DB test)
 
@@ -57,14 +64,14 @@ Thêm `res.users.hr_authorized_department_ids` (chỉ Settings / `base.group_sys
 
 Lưu ý: hội thoại đôi lúc gọi "Đội trưởng bãi". Tên trên hệ thống là **Đội trưởng bộ phận**. Không bịa xmlid cho nhóm AI Read Only.
 
-## Stack đã cài (73 module, chỉ HR)
+## Stack đã cài (77 module, chỉ HR)
 
 Đã gỡ `project`, `project_todo`, `hr_timesheet`, `account`, `stock`, `spreadsheet_dashboard`, `l10n_vn`, ... Menu gốc Thảo luận (`mail`) và Lịch (`calendar`) **ẩn bằng view** trong `hr_employee_kv` (không gỡ được: `mail` là nền, `calendar` là dependency của `hr_holidays`).
 
 Menu chính hiện còn: Liên hệ, Nhân viên, Chấm công, Ngày nghỉ, Ứng dụng, Cài đặt.
 
-Một số module phụ vẫn installed vì bị kéo theo HR (ví dụ `payment`, `product`, `sales_team`, `sms`, `spreadsheet`) — không phải app người dùng đang xài. Khi inherit view, kiểm XPath trên đúng 73 module này, không giả định `account` / `stock` / `project` / `hr_timesheet` còn tồn tại.
+Một số module phụ vẫn installed vì bị kéo theo HR (ví dụ `payment`, `product`, `sales_team`, `sms`, `spreadsheet`) — không phải app người dùng đang xài. Khi inherit view, kiểm XPath trên đúng 77 module này, không giả định `account` / `stock` / `project` / `hr_timesheet` còn tồn tại.
 
 ## Ranh giới
 
-Xem `docs/SAFETY.md`. Kiểm chứng runtime: `./init.sh` (nền). Lệnh verify đầy đủ trên DB tạm sẽ được thêm ở Giai đoạn 2.
+Xem `docs/SAFETY.md`. Nền: `./init.sh`. Kiểm chứng đầy đủ trên DB tạm: `./scripts/agent-verify.sh <module>`.

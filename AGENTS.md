@@ -1,6 +1,6 @@
 # AGENTS.md — Kiến Việt Odoo 19
 
-Repo custom HR cho Odoo 19 (`kv-custom-repo`, nhánh làm việc `19.0-upgrade`).
+Repo custom HR cho Odoo 19 (`KV-odoo`, nhánh làm việc `19.0-upgrade`).
 Mục tiêu không phải viết thật nhiều code, mà để phiên sau tiếp tục được mà không phải đoán.
 
 Chỉ làm việc trong `custom/`, `scripts/` và các file harness ở gốc repo.
@@ -21,7 +21,7 @@ Không sửa core `odoo/` hay `addons/`.
 - Không gây downtime server công ty từ 16:00 UTC+7 (giờ chấm công). Stack test `kv-odoo-19-test` / `odoo.psm.im` được phép làm trước mốc này, nhưng vẫn không đụng production.
 - Không commit mật khẩu, API key, hay dữ liệu nhân sự thật / ảnh CCCD thật. Evidence chỉ lưu lệnh, kết quả và hash commit.
 - Odoo 19: dùng `hr.version` (không còn `hr.contract`), field `sex` trên nhân viên (không ghi `gender`), `models.Constraint`, HTTP JSON `type="jsonrpc"`.
-- Mọi view kế thừa phải được kiểm XPath trên đúng stack 73 module chỉ HR (đã gỡ `project`, `hr_timesheet`, `account`, `stock`).
+- Mọi view kế thừa phải được kiểm XPath trên đúng stack 77 module chỉ HR (đã gỡ `project`, `hr_timesheet`, `account`, `stock`).
 - Chỉ một mục `in_progress` tại một thời điểm. Không đánh `passing` / `passes: true` khi chưa có evidence kiểm chứng.
 - DB anh Minh test tay là `odoo_19_test` trên `odoo.psm.im`. Kiểm chứng đầy đủ chạy trên DB tạm. Không làm bẩn `odoo_19_test`. Nếu bắt buộc phải cập nhật DB đó, chạy lại `/home/debian1/kv-odoo-19-upgrade/scripts/rehearsal-resanitize.sql`.
 
@@ -31,7 +31,11 @@ Không sửa core `odoo/` hay `addons/`.
 - `custom/hr_employee_kv` — mã NV, CCCD (nút Nhập hồ sơ bằng CCCD), badge, giấy GT, ẩn menu thừa, i18n
 - `custom/hr_department_access` — giới hạn user theo phòng ban (`hr_authorized_department_ids`)
 - `custom/kv_hr_contract` — số HĐ `HD.YYYY.NNN` trên `hr.version`, PDF `/contracts/pdf/<id>`
-- Stack test: project Docker `kv-odoo-19-test`, image `kv-odoo:19`, cổng `127.0.0.1:8269`, DB tay `odoo_19_test`, 73 module chỉ HR
+- `custom/hr_attendance_kpi` — KPI chấm công theo bãi: nhập liệu ngày, tổng hợp tháng, HR khoá
+- `custom/hr_attendance_offsystem` — chốt công ngoài hệ thống, xuất BM02
+- `custom/kv_locale` — định dạng ngày kiểu Việt (`dd/MM/yyyy`) cho web
+- `custom/web_responsive` — giao diện web responsive (OCA)
+- Stack test: project Docker `kv-odoo-19-test`, image `kv-odoo:19`, cổng `127.0.0.1:8269`, DB tay `odoo_19_test`, 77 module chỉ HR
 
 ## Kiểm chứng
 

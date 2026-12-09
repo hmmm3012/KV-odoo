@@ -14,7 +14,7 @@
 ## View, menu, assets
 
 - Inherit view bằng XPath rõ ràng, không copy cả form gốc.
-- Mọi view kế thừa phải chạy `scripts/xpath_check.py` (Giai đoạn 2) trên đúng stack 73 module đang cài, gồm cả `hr_holidays`, `calendar`, `hr_skills`, `contacts`, `mail`, `web`. Không giả định còn `hr_timesheet` (xpath nút Timesheet đã gây lỗi khi gỡ module — đã vá trong `fcc68a87e0a`).
+- Mọi view kế thừa phải chạy `scripts/xpath_check.py` (Giai đoạn 2) trên đúng stack 77 module đang cài, gồm cả `hr_holidays`, `calendar`, `hr_skills`, `contacts`, `mail`, `web`. Không giả định còn `hr_timesheet` (xpath nút Timesheet đã gây lỗi khi gỡ module — đã vá trong `fcc68a87e0a`).
 - Menu gốc Thảo luận và Lịch đang ẩn trong `custom/hr_employee_kv/views/hide_unused_menus.xml`.
 - OWL/JS backend đăng ký trong manifest (ví dụ `custom/hr_employee_kv/__manifest__.py`) → `web.assets_backend`. Widget CCCD: `kv_id_card_autofill`.
 
