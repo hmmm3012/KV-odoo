@@ -34,7 +34,11 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         cls.employee.attendance_manager_id = cls.officer
 
     def _session(self, hours, check_out=True):
-        end = fields.Datetime.now()
+        # Each helper call gets its own day; overlapping shifts for the same
+        # employee are rejected by hr.attendance._check_validity.
+        seq = getattr(self, "_session_seq", 0)
+        self._session_seq = seq + 1
+        end = fields.Datetime.now() - timedelta(days=seq)
         start = end - timedelta(hours=hours)
         attendance = self.env["hr.attendance"].create({
             "employee_id": self.employee.id,
@@ -205,9 +209,10 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         action = attendance.with_user(self.captain).action_open_correction_wizard()
         self.assertTrue(action["context"]["default_can_set_recognized_hours"])
         self.assertEqual(action["context"]["default_adjustment_mode"], "punch")
+        context = dict(action["context"])
+        context["default_adjustment_mode"] = "recognized"
         wizard = self.env["hr.attendance.correction.wizard"].with_user(self.captain).with_context(
-            **action["context"],
-            default_adjustment_mode="recognized",
+            **context
         ).create({
             "reason": "forgot checkout, worked eight",
             "recognized_hours": 8.0,
@@ -733,7 +738,7 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         arch, _view = self.env["hr.attendance"]._get_view(
             view_id=captain.id, view_type="form"
         )
-        merged = etree.fromstring(arch)
+        merged = arch if hasattr(arch, "xpath") else etree.fromstring(arch)
         ot_pages = merged.xpath("//page[contains(@string, 'Overtime Details')]")
         self.assertEqual(
             ot_pages,

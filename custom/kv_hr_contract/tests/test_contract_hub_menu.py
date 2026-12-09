@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """HR contracts hub menu visibility (manager only, per PR #51)."""
 from odoo.tests.common import TransactionCase, new_test_user, tagged
+from odoo.tools.safe_eval import safe_eval
 
 
 @tagged("post_install", "-at_install")
@@ -32,6 +33,6 @@ class TestContractHubMenu(TransactionCase):
 
     def test_hub_action_limits_to_real_contracts(self):
         action = self.env.ref("kv_hr_contract.action_kv_hr_contract_hub")
-        domain = action.domain or []
+        domain = safe_eval(action.domain or "[]")
         self.assertIn(("contract_date_start", "!=", False), domain)
         self.assertIn(("employee_id", "!=", False), domain)

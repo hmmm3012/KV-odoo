@@ -67,8 +67,8 @@ class TestMenusAndI18n(TransactionCase):
         )
         for needle in (
             "hr_education_group",
-            'name="employee_type"',
-            'name="structure_type_id"',
+            "employee_type",
+            "structure_type_id",
             "monday_location_id",
         ):
             self.assertIn(needle, arch_blob, f"missing hide target {needle!r} in KV employee views")

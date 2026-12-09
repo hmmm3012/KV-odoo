@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 
+import base64
 from io import BytesIO
 
 from dateutil.relativedelta import relativedelta
@@ -44,7 +45,9 @@ class TestHrAttendanceOffsystem(TransactionCase):
             "name": "Other Worker",
             "department_id": cls.other_department.id,
         })
-        cls.month = fields.Date.today().replace(day=1)
+        # Use the previous month so the day-10 fixture is always in the past;
+        # offsystem closes reject future timestamps.
+        cls.month = (fields.Date.today() - relativedelta(months=1)).replace(day=1)
         cls.captain = new_test_user(
             cls.env,
             login="offsystem_captain",
@@ -60,8 +63,10 @@ class TestHrAttendanceOffsystem(TransactionCase):
         )
 
     def _close_vals(self, **extra):
-        check_in = fields.Datetime.to_datetime("2026-11-10 08:00:00")
-        check_out = fields.Datetime.to_datetime("2026-11-10 17:00:00")
+        # Keep the fixture in the hub's month; a hard-coded date goes stale.
+        work_date = self.month.replace(day=10)
+        check_in = fields.Datetime.to_datetime(f"{work_date} 08:00:00")
+        check_out = fields.Datetime.to_datetime(f"{work_date} 17:00:00")
         values = {
             "employee_id": self.employee.id,
             "department_id": self.department.id,
@@ -118,7 +123,8 @@ class TestHrAttendanceOffsystem(TransactionCase):
             "month_date": self.month,
         })
         hub.action_export_bm02()
-        content = BytesIO(hub.export_file)
+        # Binary fields return base64 bytes; the /web/content route decodes them.
+        content = BytesIO(base64.b64decode(hub.export_file))
         wb = load_workbook(content, data_only=True)
         sheet = wb["BM02"]
         self.assertIn(self.env.company.name or "", sheet.cell(row=1, column=1).value or "")

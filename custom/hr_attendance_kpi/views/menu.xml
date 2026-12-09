@@ -1,8 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
-    <delete model="ir.ui.menu" id="menu_hr_kpi_daily"/>
-    <delete model="ir.ui.menu" id="menu_hr_kpi_monthly"/>
-
     <menuitem id="menu_hr_kpi_hub"
               name="Đánh giá KPI"
               parent="hr_attendance_portal.menu_hr_attendance_more"

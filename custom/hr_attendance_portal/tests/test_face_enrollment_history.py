@@ -30,6 +30,8 @@ class TestFaceEnrollmentHistory(AttendancePortalMixin, TransactionCase):
             login="face_hist_officer",
             groups="hr_attendance.group_hr_attendance_officer,hr.group_hr_user",
         )
+        # Officer record rules cover events of employees they manage.
+        cls.employee.attendance_manager_id = cls.officer
 
     def _patch_face(self, vector):
         return patch(

@@ -17,6 +17,8 @@ class TestCrossSiteAttendance(AttendancePortalMixin, TransactionCase):
         super().setUpClass()
         cls.company.attendance_standard_hours = 8.0
         cls.lot_a = cls.department
+        cls.lot_a.timesheet_home_and_punch = False
+        cls.lot_a.timesheet_by_employee_department = False
         cls.location_b = cls.env["hr.attendance.location"].create({
             "name": "Lot B Gate",
             "latitude": 10.83,
@@ -76,6 +78,8 @@ class TestCrossSiteAttendance(AttendancePortalMixin, TransactionCase):
             payload["official_night"],
             payload["mobile_day"],
             payload["mobile_night"],
+            payload["support_day"],
+            payload["support_night"],
         ):
             for row in section:
                 if row["employee"].id == employee.id:
@@ -119,6 +123,10 @@ class TestCrossSiteAttendance(AttendancePortalMixin, TransactionCase):
             "Payroll at checkout lot",
         )
         attendance.invalidate_recordset()
+        # The wizards were read before the transfer; a real request starts with
+        # a fresh env cache.
+        wizard_a.env.invalidate_all()
+        wizard_b.env.invalidate_all()
 
         self.assertFalse(
             Timesheet._matches_site(attendance, lot_a_ids, location_a_ids)

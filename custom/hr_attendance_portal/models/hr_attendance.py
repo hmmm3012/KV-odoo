@@ -446,6 +446,7 @@ class HrAttendance(models.Model):
             return True
         return validating.id in user._hr_site_captain_department_ids()
 
+    @api.depends_context("uid", "su")
     @api.depends("validating_department_id")
     def _compute_captain_owns_validating_lot(self):
         for attendance in self:
@@ -506,6 +507,7 @@ class HrAttendance(models.Model):
             return self
         return self.filtered(lambda attendance: attendance._user_owns_validating_lot(user))
 
+    @api.depends_context("uid", "su")
     @api.depends("validating_department_id")
     def _compute_captain_visibility_role(self):
         user = self.env.user
@@ -521,6 +523,7 @@ class HrAttendance(models.Model):
             else:
                 attendance.captain_visibility_role = "none"
 
+    @api.depends_context("uid", "su")
     @api.depends("session_state", "overtime_candidate_hours", "overtime_state", "validating_department_id")
     def _compute_session_buttons(self):
         user = self.env.user
@@ -862,6 +865,16 @@ class HrAttendance(models.Model):
                 stale = [item for item in old_days if item not in current]
                 if stale:
                     self._reclassify_local_days(stale)
+        # The timesheet helper caches per cursor; any site/session edit must
+        # invalidate it or a wizard opened earlier keeps the old lot/hours.
+        if {
+            "check_in", "check_out", "in_department_id", "out_department_id",
+            "in_location_id", "out_location_id", "validating_department_manual_id",
+            "session_state",
+        }.intersection(vals):
+            cache = getattr(self.env.cr, "_kv_timesheet_attendance_cache", None)
+            if cache:
+                cache.clear()
         return res
 
     def _apply_session_vals(self, vals):

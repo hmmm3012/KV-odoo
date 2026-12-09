@@ -143,17 +143,17 @@ class HrKpiHub(models.TransientModel):
             start = hub._month_start()
             end = start + relativedelta(months=1, days=-1)
             fail_by_date = {}
-            for group in Daily.read_group(
+            for day, fail_count in Daily._read_group(
                 [
                     ("sheet_id", "=", hub.sheet_id.id),
                     ("is_fail", "=", True),
                     ("date", ">=", start),
                     ("date", "<=", end),
                 ],
-                ["date"],
-                ["date"],
+                ["date:day"],
+                ["__count"],
             ):
-                fail_by_date[group["date"]] = group["date_count"]
+                fail_by_date[day] = fail_count
 
             day = start
             while day <= end:

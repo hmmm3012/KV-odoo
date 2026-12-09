@@ -104,6 +104,9 @@ class HrKpiDailyWizard(models.TransientModel):
                     "monthly_employee_id": monthly_employee.id,
                     "date": day,
                     "criterion_id": criterion.id,
+                    # A freshly opened grid is blank, not a recorded failure.
+                    # Defaulting to True would trip the A/B deduction constraint.
+                    "is_fail": False,
                 })
         if to_create:
             Daily.create(to_create)

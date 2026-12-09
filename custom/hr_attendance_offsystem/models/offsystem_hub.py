@@ -13,8 +13,10 @@ from odoo.addons.kv_locale.models.tools import format_user_date
 
 try:
     from openpyxl import load_workbook
+    from openpyxl.cell.cell import MergedCell
 except ImportError:
     load_workbook = None
+    MergedCell = ()
 
 
 class HrAttendanceOffsystemHub(models.TransientModel):
@@ -162,7 +164,10 @@ class HrAttendanceOffsystemHub(models.TransientModel):
         row = 10
         tz = self.env.user.tz or "UTC"
         for index, close in enumerate(closes, start=1):
-            employee = close.employee_id
+            # Captain export: read the roster fields with sudo after the
+            # department scope check above. Odoo 19 routes job_id through
+            # hr.employee.version_id, which captains cannot read directly.
+            employee = close.employee_id.sudo()
             job = employee.job_id.name if employee.job_id else ""
             work_date = format_user_date(self.env, close.work_date) if close.work_date else ""
             check_in = close.check_in
@@ -191,7 +196,12 @@ class HrAttendanceOffsystemHub(models.TransientModel):
             row += 1
         for clear_row in range(row, 42):
             for col in range(1, 13):
-                sheet.cell(row=clear_row, column=col).value = None
+                cell = sheet.cell(row=clear_row, column=col)
+                # BM02 has merged title/signature cells; openpyxl exposes the
+                # non-anchor cells as read-only MergedCell instances.
+                if isinstance(cell, MergedCell):
+                    continue
+                cell.value = None
         output = BytesIO()
         workbook.save(output)
         return output.getvalue()

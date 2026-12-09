@@ -41,7 +41,8 @@ class HrKpiDailyEntry(models.TransientModel):
     @api.model
     def _day_list_action(self, sheet, day):
         view = self.env.ref("hr_attendance_kpi.view_hr_kpi_daily_day_entries_list")
-        entry_readonly = sheet._kpi_entry_readonly()
+        # Evaluate permissions in the acting user's env, not the caller's sheet env.
+        entry_readonly = sheet.with_env(self.env)._kpi_entry_readonly()
         view_modes = [(view.id, "list")]
         readonly_view = self.env.ref(
             "hr_attendance_kpi.view_hr_kpi_daily_day_entries_list_readonly",

@@ -18,11 +18,11 @@
             <xpath expr="//div[@id='activities']" position="attributes">
                 <attribute name="invisible">not kv_has_contract</attribute>
             </xpath>
-            <xpath expr="//div[@id='activities']" position="inside">
-                <div invisible="not kv_has_contract">
-                    <field name="set_date_end"/>
-                    <label for="set_date_end" string="Đóng hợp đồng"/>
-                </div>
+            <xpath expr="//field[@name='set_date_end']" position="attributes">
+                <attribute name="invisible">not kv_has_contract</attribute>
+            </xpath>
+            <xpath expr="//label[@for='set_date_end']" position="attributes">
+                <attribute name="string">Đóng hợp đồng</attribute>
             </xpath>
         </field>
     </record>

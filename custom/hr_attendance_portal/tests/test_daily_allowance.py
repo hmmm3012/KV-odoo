@@ -335,7 +335,7 @@ class TestDailyAllowance(AttendancePortalMixin, TransactionCase):
         preview = wizard.apply_daily_allowance_defaults(
             self.department.id, day, "2026-09-01", "2026-09-30", True
         )
-        self.assertEqual(preview.count("kv-allowance-row"), 3)
+        self.assertEqual(preview.count('<tr class="kv-allowance-row"'), 3)
 
     def test_partial_day_still_applies_remaining_defaults(self):
         wizard = self.env["hr.attendance.timesheet.wizard"]

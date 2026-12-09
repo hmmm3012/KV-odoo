@@ -422,6 +422,7 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
             login="timesheet_hour_officer",
             groups="hr_attendance.group_hr_attendance_officer",
         )
+        self.employee.attendance_manager_id = officer
         officer_cell = wizard.with_user(officer).get_hour_cell(self.employee.id, "2026-09-02")
         officer_methods = [item["method"] for item in officer_cell["turns"][0]["actions"]]
         self.assertIn("action_close_session", officer_methods)

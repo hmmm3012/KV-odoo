@@ -171,7 +171,8 @@ class TestHrAttendanceKpi(TransactionCase):
         })
         hub.department_id = self.department
         hub._onchange_filters()
-        self.assertFalse(hub.exists())
+        # Odoo 19 exists() returns new records as existing by convention.
+        self.assertFalse(hub._origin)
         day_line = hub.day_line_ids.filtered(lambda line: line.date == self.month)
         self.assertEqual(len(day_line), 1)
         action = day_line.action_open_day()
@@ -350,6 +351,7 @@ class TestHrAttendanceKpi(TransactionCase):
     def test_day_list_action_readonly_for_captain_when_locked(self):
         self._daily_fail(self.month, self.criterion_uniform)
         self.sheet.with_user(self.hr_user).action_hr_lock()
+        self.sheet.invalidate_recordset()
         Entry = self.env["hr.kpi.daily.entry"].with_user(self.captain)
         action = Entry._day_list_action(self.sheet, self.month)
         self.assertTrue(action["context"]["kpi_captain_readonly"])
@@ -429,9 +431,10 @@ class TestHrAttendanceKpi(TransactionCase):
         self.line.invalidate_recordset()
         self.assertEqual(self.line.rollup_a_percent, 25.0)
         self.assertEqual(self.line.rollup_b_percent, 3.0)
-        self.line.write({"rollup_a_percent": 12.0})
-        self.assertEqual(self.line.manual_a_percent, 12.0)
-        self.assertEqual(self.line.rollup_a_percent, 12.0)
+        # rollup = manual + daily (20), so an override must stay at or above 20.
+        self.line.write({"rollup_a_percent": 30.0})
+        self.assertEqual(self.line.manual_a_percent, 10.0)
+        self.assertEqual(self.line.rollup_a_percent, 30.0)
 
     def test_hub_monthly_list_view_one_column_per_group(self):
         arch = self.env.ref("hr_attendance_kpi.view_hr_kpi_hub_form").arch

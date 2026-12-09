@@ -52,6 +52,6 @@ class TestDepartureWizardArchive(TransactionCase):
             "departure_date": date(2026, 6, 30),
             "set_date_end": True,
         })
-        wizard.with_context(toggle_active=True).action_register_departure()
+        wizard.with_context(employee_termination=True).action_register_departure()
         self.assertFalse(employee.active)
         self.assertEqual(employee.version_id.contract_date_end, date(2026, 6, 30))
