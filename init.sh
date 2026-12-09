@@ -17,9 +17,11 @@ bad() { printf '%sFAIL%s  %s\n' "$RED" "$RST" "$*"; fail=1; }
 note(){ printf '%sWARN%s  %s\n' "$YLW" "$RST" "$*"; warn=1; }
 hdr() { printf '\n%s==> %s%s\n' "$BLD" "$*" "$RST"; }
 
-# Refuse to run if this script was copied into a production/staging-18 tree.
-case "$PWD" in
-  /home/debian1/KV-odoo|/*/KV-odoo|/home/debian1/KV-odoo-staging|/*/KV-odoo-staging)
+# Refuse to run inside the exact production / Odoo 18 staging trees.
+# Do not use a */KV-odoo pattern: the Odoo 19 staging repo is also named KV-odoo
+# (under /home/debian1/kv-odoo-19-upgrade), which would match and wrongly refuse.
+case "$(readlink -f "$PWD")" in
+  /home/debian1/KV-odoo|/home/debian1/KV-odoo-staging|/home/debian1/kv-odoo-19-prod)
     echo "REFUSE: init.sh must not run from production or Odoo 18 staging." >&2
     exit 2
     ;;

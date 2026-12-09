@@ -46,7 +46,6 @@ Không sửa core `odoo/` hay `addons/`.
 - `docs/SAFETY.md` — ranh giới staging / production / DB test
 - `.cursor/rules/odoo19-python.mdc`, `.cursor/rules/odoo19-views.mdc`, `.cursor/rules/odoo19-i18n.mdc`, `.cursor/rules/deploy-safety.mdc` — quy tắc theo glob
 - `custom/<module>/AGENTS.md` — ràng buộc sát từng module
-- `custom/docs/ACM_Agent_Operating_Guide v0.1.md` — hướng dẫn ACM cũ (tham khảo, không thay harness này)
 - `feature_list.json` — nguồn chân lý về việc cần làm và evidence
 - `PROGRESS.md` — nhật ký tiến độ giữa các phiên
 - `docs/evaluator-rubric.md`, `docs/sprint-contract.md` — chấm tách biệt và hợp đồng sprint UI
