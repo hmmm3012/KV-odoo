@@ -157,6 +157,7 @@ deploy_staging() {
   "${cmd[@]}" </dev/null
   echo "==> restarting only the staging odoo container"
   docker compose --project-directory "$UPGRADE_DIR" -p "$STAGE_PROJECT" restart odoo
+  wait_http "http://127.0.0.1:8269/web/login" 120
   if [[ -f "$UPGRADE_DIR/scripts/rehearsal-resanitize.sql" ]]; then
     docker exec -i "$STAGE_DB_CONTAINER" bash -c 'psql -U "$POSTGRES_USER" -d odoo_19_test' \
       < "$UPGRADE_DIR/scripts/rehearsal-resanitize.sql" >/dev/null

@@ -56,6 +56,18 @@ db_exists() {
     | tr -d '[:space:]'
 }
 
+# A pg_dump taken while odoo_19_test is mid-upgrade can capture a schema with
+# core constraints missing. Such a template looks big enough but Odoo dies on
+# ir_model_data's ON CONFLICT clause. Require the indexes every Odoo DB needs.
+template_schema_ok() {
+  local db="$1"
+  local count
+  count=$(docker compose --project-directory "$UPGRADE_DIR" -p "$COMPOSE_PROJECT" \
+    exec -T db bash -c "psql -U \"\$POSTGRES_USER\" -d $(printf '%q' "$db") -tAc \"SELECT count(*) FROM pg_indexes WHERE schemaname='public' AND indexname IN ('ir_model_data_pkey','ir_model_data_module_name_uniq_index','ir_module_module_pkey')\"" \
+    2>/dev/null | tr -d '[:space:]') || return 1
+  [[ "$count" == "3" ]]
+}
+
 wait_for_template_restore() {
   # If a previous dump/restore is still running, wait rather than starting a second one.
   local tries=0
@@ -78,11 +90,11 @@ ensure_template() {
     size=$(docker compose --project-directory "$UPGRADE_DIR" -p "$COMPOSE_PROJECT" \
       exec -T db bash -c 'psql -U "$POSTGRES_USER" -d postgres -tAc "SELECT pg_database_size('\''odoo_19_test_tpl'\'')"')
     # A finished clone of the 342MB source is well above 100MB; 16MB means a partial create.
-    if [[ -n "$size" && "$size" -gt 100000000 ]]; then
+    if [[ -n "$size" && "$size" -gt 100000000 ]] && template_schema_ok "$TEMPLATE_DB"; then
       echo "template $TEMPLATE_DB already present"
       return 0
     fi
-    echo "template $TEMPLATE_DB looks incomplete (size=$size); rebuilding"
+    echo "template $TEMPLATE_DB is incomplete or missing core constraints (size=$size); rebuilding"
   fi
   if [[ "$(db_exists "$TEMPLATE_DB")" == "1" ]]; then
     echo "Dropping existing $TEMPLATE_DB before refresh"
@@ -102,6 +114,11 @@ SQL
   if [[ -f "$SANITIZE_SQL" ]]; then
     echo "Sanitizing $TEMPLATE_DB (cron/mail/fetchmail off)"
     psql_db "$TEMPLATE_DB" < "$SANITIZE_SQL"
+  fi
+  if ! template_schema_ok "$TEMPLATE_DB"; then
+    echo "ERROR: $TEMPLATE_DB restored without core constraints; refusing to mark it as a template" >&2
+    echo "       (was odoo_19_test mid-upgrade? re-run --refresh-template when it is idle)" >&2
+    exit 1
   fi
   psql_postgres <<SQL
 ALTER DATABASE $TEMPLATE_DB IS_TEMPLATE true;

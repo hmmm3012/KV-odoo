@@ -46,6 +46,22 @@ WHERE name IN ($in_list) ORDER BY name;
 SQL
 }
 
+# A pg_dump taken mid-upgrade can restore a schema without core indexes; the
+# module versions still match, but Odoo fails on ir_model_data's ON CONFLICT.
+schema_count() {
+  local db="$1"
+  docker compose --project-directory "$UPGRADE_DIR" -p "$COMPOSE_PROJECT" \
+    exec -T db bash -c "psql -U \"\$POSTGRES_USER\" -d $(printf '%q' "$db") -tA" <<SQL
+SELECT count(*) FROM pg_indexes
+WHERE schemaname = 'public'
+  AND indexname IN (
+    'ir_model_data_pkey',
+    'ir_model_data_module_name_uniq_index',
+    'ir_module_module_pkey'
+  );
+SQL
+}
+
 tmp_tpl="$(mktemp)"
 tmp_src="$(mktemp)"
 trap 'rm -f "$tmp_tpl" "$tmp_src"' EXIT
@@ -56,6 +72,12 @@ if ! query "$TEMPLATE_DB" > "$tmp_tpl" 2>/dev/null; then
 fi
 if ! query "$SOURCE_DB" > "$tmp_src"; then
   echo "check-template-freshness: cannot query source '$SOURCE_DB'" >&2
+  exit 1
+fi
+
+tpl_schema="$(schema_count "$TEMPLATE_DB" 2>/dev/null | tr -d '[:space:]')" || tpl_schema=""
+if [[ "$tpl_schema" != "3" ]]; then
+  echo "check-template-freshness: FAIL template '$TEMPLATE_DB' is missing core constraints (${tpl_schema:-0}/3); run scripts/agent-reset-testdb.sh --refresh-template" >&2
   exit 1
 fi
 
