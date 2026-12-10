@@ -21,7 +21,10 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 - Tests: thêm 6 test cho lighting, crop clamp, NHWC preprocessing, fail-open, model load, recapture set.
 - Evidence: `./scripts/agent-verify.sh hr_attendance_portal` PASS, 0 failed / 0 error / 211 tests (247 module tests, 115.9s); `./init.sh` exit 0.
 - Harness: template `odoo_19_test_tpl` thiếu index lõi (`ir_model_data_module_name_uniq_index`) — dump lúc `odoo_19_test` đang upgrade — làm `agent-verify` chết với `ON CONFLICT`. Đã refresh template; `agent-reset-testdb.sh` và `check-template-freshness.sh` giờ kiểm tra schema lõi, không chỉ kích thước và phiên bản module.
-- Chưa deploy; bật/tắt bằng 2 checkbox trong Settings → Attendances → Attendance Portal. Rollback: tắt checkbox (không cần restart code).
+- Deploy staging 2026-12-10 12:02 +07: `./scripts/deploy.sh staging --modules hr_attendance_portal --apply`; `-u` 36s, restart odoo ~13s, HTTP local/public 200, module 19.0.1.3.48, 3 công ty có `dark_check=t`, `min_luma=45`, `mask_check=t`, `mask_threshold=0.80`; model load trong container trả `(1,2)`; `e2e-smoke.sh` PASS; 0 Traceback/ERROR trong log sau restart.
+- Script `deploy.sh` staging được bổ sung `wait_http` sau restart để smoke không còn 000 giả.
+- Template DB đã refresh từ `odoo_19_test` 3.48; `hr_attendance_offsystem` 14 test PASS sau refresh (trước đó đỏ vì template cũ thiếu cột `res_company.attendance_portal_face_*`).
+- Bật/tắt bằng 2 checkbox trong Settings → Attendances → Attendance Portal. Rollback: tắt checkbox (không cần restart code).
 
 ### 2026-12-09 — Hợp nhất staging, mở rộng gate 8 module, deploy/restore tooling
 
