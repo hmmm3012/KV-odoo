@@ -109,6 +109,14 @@ class TestFacePipeline(TransactionCase):
         self.assertFalse(reason)
         self.assertFalse(force)
 
+    def test_gate_config_keys_are_accepted_by_analyze(self):
+        """Contract: every gate_config key must be accepted by _analyze_face_image."""
+        portal = self.env["hr.attendance.portal"]
+        for company in self.env["res.company"].search([]):
+            gate = company._attendance_face_gate_config()
+            analyzed = portal._analyze_face_image(b"", **gate)
+            self.assertIn("unavailable", analyzed)
+
     def test_punch_face_accepts_full_gate_config(self):
         """Regression: gate_config cosine keys must not break punch analysis."""
         employee = self.env["hr.employee"].create({
