@@ -1,6 +1,6 @@
 # HR Attendance Portal
 
-Odoo 18 Community addon that lets employees check in and out **without Odoo user accounts**.
+Odoo 19 Community addon that lets employees check in and out **without Odoo user accounts**.
 
 Employees open `/attendance` on a phone, sign in with **employee code + PIN**, and punch with GPS. Shared workplace devices keep using Odoo's standard kiosk URL. Both paths write `hr.attendance` through the same validation, locking, and audit logic.
 
@@ -49,12 +49,25 @@ Default company policies (Attendances settings):
 | Outside the allowed radius | Needs review |
 | No workplace configured | Needs review |
 | Punch photo with no detectable face | Needs review |
+| Face too dark | Reject (recapture) |
+| Face covered by a mask | Reject (recapture) |
+| Mask classifier unavailable | Fail open (punch proceeds) |
 | Face check library unavailable | Needs review |
 | Kiosk without GPS | Allowed (device is assumed to be on site) |
 
 Needs-review punches still create `hr.attendance` and appear under **Attendances → Exceptions & Audit**.
 
-Punch photos on personal devices are checked for **at least one face** using OpenCV YuNet (see `requirements.txt`). A still with no face defaults to Needs Review. This is presence only, not identity matching or anti-spoofing.
+Punch photos on personal devices are checked server-side with OpenCV:
+
+- **YuNet** detects one face and its landmarks.
+- **Quality gate**: one face, minimum size, upright head, not turned.
+- **Light gate**: median luminance of the face area must reach the configured minimum (default 45/255).
+- **Mask gate**: a MobileNetV2 ONNX classifier scores the face; at or above the configured probability (default 0.80) the photo is rejected.
+- **SFace** computes a 128-float embedding and compares it 1:1 with the employee's enrolled vector.
+
+Cosine similarity bands: `>= 0.45` accepted, `0.30-0.45` Needs Review (punch recorded), `< 0.30` recapture. Dark photos and masked faces always recapture and do not create an `hr.attendance` row. Both gates can be turned off in Settings and their thresholds are configurable; the same gates run when HR enrolls a face, so a dark or masked selfie cannot become the stored template.
+
+Mask classifier: `data/face_mask_mobilenetv2.onnx`, converted from `chandrikadeb7/Face-Mask-Detection` (MIT). See `data/LICENSES/face_mask_mobilenetv2.MIT.txt`. There is still no liveness/anti-spoofing check.
 
 ## Shared kiosk
 

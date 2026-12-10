@@ -1,6 +1,6 @@
 {
   "project": "kv-odoo-19",
-  "last_updated": "2026-12-09 16:10 +07 (UTC+7)",
+  "last_updated": "2026-12-10",
   "rules": {
     "single_active_feature": true,
     "passing_requires_evidence": true,
@@ -473,6 +473,29 @@
             "agent-verify web_responsive -> 0 failed, 0 error(s) of 2 tests"
           ],
           "notes": "KPI: blank wizard lines no longer default is_fail=true, read_group -> _read_group(date:day), permission evaluated in the acting env. Offsystem: skip MergedCell when clearing BM02, sudo employee reads for captain export, date-relative fixture, base64-decode Binary. Portal: user-dependent button computes depend on uid/su, non-overlapping session fixtures, timesheet cache invalidation + support-section test coverage. Employee/contract: quote-insensitive view assertions, string action domain parsed with safe_eval, core set_date_end extended instead of duplicated, Odoo 19 employee_termination context. kv_locale: short_time_format removed in Odoo 19."
+        }
+      ]
+    },
+    {
+      "id": "portal-face-gate-dark-mask",
+      "priority": 15,
+      "area": "hr_attendance_portal",
+      "phase": 5,
+      "title": "Reject too-dark and masked faces in the attendance quality gate",
+      "user_visible_behavior": "Punch/enrollment photos whose face is too dark or covered by a mask are recaptured; thresholds and on/off switches are in Attendances settings.",
+      "status": "passing",
+      "passes": true,
+      "verification": [
+        "./scripts/agent-verify.sh hr_attendance_portal"
+      ],
+      "evidence": [
+        {
+          "at": "2026-12-10 11:47 +07 (UTC+7)",
+          "commands": [
+            "./scripts/agent-verify.sh hr_attendance_portal -> PASS; 0 failed, 0 error(s) of 211 tests (247 module tests, 115.9s)",
+            "./init.sh -> exit 0"
+          ],
+          "notes": "YuNet quality gate now also measures median face luminance (default 45/255) and runs a MobileNetV2 ONNX mask classifier (default 0.80). Both are company settings with on/off switches; punch and enrollment recapture on failure. Audit event stores face_luma, face_mask_score, face_mask_checked. Mask model data/face_mask_mobilenetv2.onnx (MIT, SHA256 fcc9e8d5...), NHWC 224x224 RGB input. Missing model fails open."
         }
       ]
     }

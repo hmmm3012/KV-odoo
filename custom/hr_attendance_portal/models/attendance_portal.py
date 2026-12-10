@@ -503,15 +503,20 @@ class HrAttendancePortal(models.AbstractModel):
         from .face_detection import detect_face_count
         return detect_face_count(photo_bytes)
 
-    def _analyze_face_image(self, photo_bytes):
+    def _analyze_face_image(self, photo_bytes, min_luma=None, mask_threshold=None):
         from .face_pipeline import process_face
-        return process_face(photo_bytes)
+        return process_face(
+            photo_bytes,
+            min_luma=min_luma,
+            mask_threshold=mask_threshold,
+        )
 
     def _process_punch_face(self, photo_bytes, employee):
-        """Run detect → quality → 1:1 cosine against this employee's enrolled vector."""
+        """Run detect → quality → light → mask → 1:1 cosine against this employee's enrolled vector."""
         from .face_pipeline import QUALITY_RECAPTURE, compare_embeddings, unpack_embedding
 
-        analyzed = self._analyze_face_image(photo_bytes)
+        gate = employee.company_id._attendance_face_gate_config()
+        analyzed = self._analyze_face_image(photo_bytes, **gate)
         result = {
             "unavailable": bool(analyzed.get("unavailable")),
             "face_count": analyzed.get("face_count") or 0,
@@ -519,6 +524,9 @@ class HrAttendancePortal(models.AbstractModel):
             "verify_reason": False,
             "force_reject": False,
             "cosine": None,
+            "luma": analyzed.get("luma"),
+            "mask_score": analyzed.get("mask_score"),
+            "mask_checked": bool(analyzed.get("mask_checked")),
         }
         if result["unavailable"]:
             result["quality_reason"] = False
@@ -557,7 +565,8 @@ class HrAttendancePortal(models.AbstractModel):
             }
         from .face_pipeline import QUALITY_RECAPTURE
 
-        analyzed = self._analyze_face_image(data)
+        gate = session.employee_id.company_id._attendance_face_gate_config()
+        analyzed = self._analyze_face_image(data, **gate)
         reason = False
         if not analyzed.get("unavailable"):
             reason = analyzed.get("quality_reason") or False
@@ -690,6 +699,9 @@ class HrAttendancePortal(models.AbstractModel):
         face_count = 0
         face_reason = False
         face_cosine = False
+        face_luma = False
+        face_mask_score = False
+        face_mask_checked = False
         recapture = False
         force_reject = False
         compared_enrollment = self.env["hr.attendance.face.enrollment"]
@@ -700,6 +712,9 @@ class HrAttendancePortal(models.AbstractModel):
             processed = self._process_punch_face(photo_bytes, employee)
             face_count = processed.get("face_count") or 0
             face_cosine = processed.get("cosine")
+            face_luma = processed.get("luma")
+            face_mask_score = processed.get("mask_score")
+            face_mask_checked = bool(processed.get("mask_checked"))
             recapture = bool(processed.get("quality_reason"))
             force_reject = bool(processed.get("force_reject"))
             face_reason = (
@@ -724,6 +739,9 @@ class HrAttendancePortal(models.AbstractModel):
             "face_image": photo_b64,
             "face_count": face_count,
             "face_cosine": face_cosine if face_cosine is not None else False,
+            "face_luma": face_luma if face_luma is not None else False,
+            "face_mask_score": face_mask_score if face_mask_score is not None else False,
+            "face_mask_checked": face_mask_checked,
             "face_enrollment_id": compared_enrollment.id if compared_enrollment else False,
             "face_check_skipped": not bool(photo_bytes),
         }

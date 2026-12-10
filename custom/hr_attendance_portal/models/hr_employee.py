@@ -406,7 +406,10 @@ class HrEmployee(models.Model):
 
         data = unwrap_image_bytes(raw)
 
-        result = process_face(data)
+        result = process_face(
+            data,
+            **self.company_id._attendance_face_gate_config(),
+        )
         if result.get("unavailable"):
             message = self.env._(
                 "Face recognition is unavailable. Install OpenCV and the SFace model."
@@ -462,6 +465,8 @@ class HrEmployee(models.Model):
             "face_too_small": "The face is too small. Upload a closer frontal selfie.",
             "face_tilted": "The face is tilted. Upload a photo with the head upright.",
             "face_turned": "The face is turned. Upload a photo looking straight at the camera.",
+            "face_too_dark": "The photo is too dark. Take the selfie in better light.",
+            "face_masked": "The face is covered by a mask. Remove the mask and take the selfie again.",
             "face_check_unavailable": "Face recognition is unavailable. Install OpenCV and the SFace model.",
         }.get(reason, "The photo is not usable for attendance face enrollment.")
 

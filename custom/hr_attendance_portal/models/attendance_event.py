@@ -59,6 +59,13 @@ class HrAttendanceEvent(models.Model):
     )
     face_count = fields.Integer(string="Faces Detected", readonly=True)
     face_cosine = fields.Float(string="Face Cosine", digits=(16, 6), readonly=True)
+    face_luma = fields.Float(string="Face Luma", digits=(16, 1), readonly=True)
+    face_mask_score = fields.Float(
+        string="Mask Probability",
+        digits=(16, 6),
+        readonly=True,
+    )
+    face_mask_checked = fields.Boolean(string="Mask Checked", readonly=True)
     face_enrollment_id = fields.Many2one(
         "hr.attendance.face.enrollment",
         string="Face Enrollment Compared",
@@ -91,6 +98,8 @@ class HrAttendanceEvent(models.Model):
             ("face_too_small", "Face too small"),
             ("face_tilted", "Face tilted"),
             ("face_turned", "Face turned"),
+            ("face_too_dark", "Face too dark"),
+            ("face_masked", "Face masked"),
             ("face_mismatch", "Face mismatch"),
             ("face_low_match", "Face match too low"),
             ("face_not_enrolled", "Face not enrolled"),

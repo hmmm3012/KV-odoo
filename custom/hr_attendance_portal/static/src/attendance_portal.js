@@ -24,6 +24,8 @@
         face_too_small: "Khuôn mặt quá nhỏ. Hãy lại gần camera và chụp lại.",
         face_tilted: "Khuôn mặt bị nghiêng. Hãy giữ đầu thẳng và chụp lại.",
         face_turned: "Hãy nhìn thẳng vào camera và chụp lại.",
+        face_too_dark: "Ảnh quá tối. Hãy đến nơi sáng hơn và chấm công lại.",
+        face_masked: "Khuôn mặt đang bị khẩu trang che. Hãy bỏ khẩu trang và chấm công lại.",
         face_mismatch: "Độ khớp chưa cao. HR sẽ xác minh.",
         face_low_match: "Độ khớp quá thấp. Hãy nhìn thẳng vào camera và chụp lại.",
         face_not_enrolled: "Chưa đăng ký khuôn mặt. HR sẽ xem xét.",

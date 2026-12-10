@@ -2,6 +2,7 @@
 
 import base64
 import math
+import os
 
 from odoo.tests.common import TransactionCase, tagged
 
@@ -45,6 +46,12 @@ class TestFacePipeline(TransactionCase):
             "face_turned",
         )
         self.assertFalse(evaluate_quality(image, self._face()))
+
+    def test_dark_and_masked_are_recapture_reasons(self):
+        from odoo.addons.hr_attendance_portal.models.face_pipeline import QUALITY_RECAPTURE
+
+        self.assertIn("face_too_dark", QUALITY_RECAPTURE)
+        self.assertIn("face_masked", QUALITY_RECAPTURE)
 
     def test_cosine_bands_and_packing(self):
         from odoo.addons.hr_attendance_portal.models.face_pipeline import (
@@ -109,6 +116,107 @@ class TestFacePipeline(TransactionCase):
         self.assertLessEqual(max(resized.shape[:2]), DETECT_MAX_SIDE)
         small = np.zeros((240, 320, 3), dtype=np.uint8)
         self.assertIs(_image_for_detect(small), small)
+
+    def test_lighting_rejects_dark_face_and_accepts_normal_face(self):
+        try:
+            import cv2  # noqa: F401
+        except ImportError:
+            self.skipTest("opencv-python-headless is not installed")
+        np = self._require_numpy()
+        from odoo.addons.hr_attendance_portal.models.face_pipeline import evaluate_lighting
+
+        face = self._face()
+        dark = np.full((480, 640, 3), 20, dtype=np.uint8)
+        luma, too_dark = evaluate_lighting(dark, face, 45)
+        self.assertLess(luma, 45)
+        self.assertTrue(too_dark)
+
+        normal = np.full((480, 640, 3), 140, dtype=np.uint8)
+        luma, too_dark = evaluate_lighting(normal, face, 45)
+        self.assertGreaterEqual(luma, 45)
+        self.assertFalse(too_dark)
+
+    def test_crop_face_box_clamps_to_image(self):
+        np = self._require_numpy()
+        from odoo.addons.hr_attendance_portal.models.face_pipeline import crop_face_box
+
+        image = np.zeros((100, 120, 3), dtype=np.uint8)
+        face = self._face(w=200, h=200)
+        crop = crop_face_box(image, face, margin=0.5)
+        self.assertLessEqual(crop.shape[0], 100)
+        self.assertLessEqual(crop.shape[1], 120)
+
+    def test_mask_classifier_uses_nhwc_rgb_input(self):
+        try:
+            import cv2  # noqa: F401
+        except ImportError:
+            self.skipTest("opencv-python-headless is not installed")
+        np = self._require_numpy()
+        from odoo.addons.hr_attendance_portal.models import face_pipeline
+
+        class FakeNet:
+            def __init__(self):
+                self.blob = None
+
+            def setInput(self, blob):
+                self.blob = blob
+
+            def forward(self):
+                return np.asarray([[0.9, 0.1]], dtype=np.float32)
+
+        fake = FakeNet()
+        image = np.full((480, 640, 3), 120, dtype=np.uint8)
+        previous_net = face_pipeline._mask_net
+        previous_failed = face_pipeline._mask_failed
+        face_pipeline._mask_net = fake
+        face_pipeline._mask_failed = False
+        try:
+            score = face_pipeline.classify_mask(image, self._face())
+        finally:
+            face_pipeline._mask_net = previous_net
+            face_pipeline._mask_failed = previous_failed
+        self.assertAlmostEqual(score, 0.9, places=5)
+        self.assertEqual(fake.blob.shape, (1, 224, 224, 3))
+
+    def test_mask_classifier_fails_open_when_model_is_missing(self):
+        np = self._require_numpy()
+        from odoo.addons.hr_attendance_portal.models import face_pipeline
+
+        previous_net = face_pipeline._mask_net
+        previous_failed = face_pipeline._mask_failed
+        face_pipeline._mask_net = None
+        face_pipeline._mask_failed = True
+        try:
+            score = face_pipeline.classify_mask(
+                np.full((480, 640, 3), 120, dtype=np.uint8),
+                self._face(),
+            )
+        finally:
+            face_pipeline._mask_net = previous_net
+            face_pipeline._mask_failed = previous_failed
+        self.assertIsNone(score)
+
+    def test_mask_model_loads_with_nhwc_input(self):
+        try:
+            import cv2
+        except ImportError:
+            self.skipTest("opencv-python-headless is not installed")
+        from odoo.addons.hr_attendance_portal.models.face_pipeline import (
+            MASK_INPUT_SIZE,
+            mask_model_path,
+        )
+
+        path = mask_model_path()
+        if not os.path.isfile(path):
+            self.skipTest("mask classifier model is not present")
+        net = cv2.dnn.readNetFromONNX(path)
+        blob = self._require_numpy().zeros(
+            (1, MASK_INPUT_SIZE, MASK_INPUT_SIZE, 3),
+            dtype=self._require_numpy().float32,
+        )
+        net.setInput(blob)
+        output = net.forward()
+        self.assertEqual(output.shape, (1, 2))
 
     def test_blank_jpeg_has_no_face(self):
         from odoo.addons.hr_attendance_portal.models.face_pipeline import process_face

@@ -4,11 +4,24 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 ## Trạng thái hiện tại
 
-- Nhánh: `19.0-upgrade` (local, không push)
+- Nhánh: `19.0-upgrade` (push lên `origin` — `hmmm3012/KV-odoo`)
 - Việc đang mở (`in_progress`, WIP=1): không có
-- Việc tiếp theo: deploy `kv_locale` 19.0.1.0.4 lên production khi có phê duyệt; bổ sung `i18n/vi.po` cho `hr_attendance_kpi`
+- Việc tiếp theo: deploy `hr_attendance_portal` 19.0.1.3.48 (dark/mask gate) lên staging rồi production khi có phê duyệt; deploy `kv_locale` 19.0.1.0.4; bổ sung `i18n/vi.po` cho `hr_attendance_kpi`
 
 ## Nhật ký phiên
+
+### 2026-12-10 — Quality gate: ảnh quá tối và khẩu trang
+
+- Thêm vào `hr_attendance_portal` 19.0.1.3.48:
+  - `evaluate_lighting()`: trung vị luminance (0-255) trên vùng ellipse của khuôn mặt, trước khi align; ngưỡng mặc định 45.
+  - `classify_mask()`: MobileNetV2 ONNX `data/face_mask_mobilenetv2.onnx` (9.56 MB, MIT, SHA256 `fcc9e8d5...`), input NHWC 224x224 RGB, output index 0 = mask; ngưỡng mặc định 0.80.
+  - Hai lý do mới `face_too_dark`, `face_masked` nằm trong `QUALITY_RECAPTURE`: chấm công và đăng ký khuôn mặt đều bắt chụp lại, không ghi `hr.attendance`.
+  - Cấu hình theo công ty: bật/tắt từng check, `attendance_portal_face_min_luma`, `attendance_portal_face_mask_threshold`. Model thiếu → fail open, chỉ log WARNING.
+  - Audit `hr.attendance.event`: `face_luma`, `face_mask_score`, `face_mask_checked`.
+- Tests: thêm 6 test cho lighting, crop clamp, NHWC preprocessing, fail-open, model load, recapture set.
+- Evidence: `./scripts/agent-verify.sh hr_attendance_portal` PASS, 0 failed / 0 error / 211 tests (247 module tests, 115.9s); `./init.sh` exit 0.
+- Harness: template `odoo_19_test_tpl` thiếu index lõi (`ir_model_data_module_name_uniq_index`) — dump lúc `odoo_19_test` đang upgrade — làm `agent-verify` chết với `ON CONFLICT`. Đã refresh template; `agent-reset-testdb.sh` và `check-template-freshness.sh` giờ kiểm tra schema lõi, không chỉ kích thước và phiên bản module.
+- Chưa deploy; bật/tắt bằng 2 checkbox trong Settings → Attendances → Attendance Portal. Rollback: tắt checkbox (không cần restart code).
 
 ### 2026-12-09 — Hợp nhất staging, mở rộng gate 8 module, deploy/restore tooling
 

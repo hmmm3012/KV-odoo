@@ -3,6 +3,8 @@
 from odoo import api, fields, models
 from odoo.exceptions import ValidationError
 
+from .face_pipeline import MIN_FACE_LUMA_DEFAULT, MASK_THRESHOLD_DEFAULT
+
 
 class ResCompany(models.Model):
     _inherit = "res.company"
@@ -95,3 +97,57 @@ class ResCompany(models.Model):
         required=True,
         help="When the employee has no enrolled face vector. Needs Review still records the punch.",
     )
+    attendance_portal_face_dark_check = fields.Boolean(
+        default=True,
+        help="Reject punches and enrollment photos when the face is too dark. "
+        "Turn off to skip the light check entirely.",
+    )
+    attendance_portal_face_min_luma = fields.Float(
+        default=MIN_FACE_LUMA_DEFAULT,
+        digits=(16, 1),
+        help="Minimum median luminance (0-255) of the face area. Lower values accept dimmer photos; "
+        "45 is a conservative starting point.",
+    )
+    attendance_portal_face_mask_check = fields.Boolean(
+        default=True,
+        help="Reject punches and enrollment photos when a face mask is detected. "
+        "Turn off to skip the mask classifier entirely.",
+    )
+    attendance_portal_face_mask_threshold = fields.Float(
+        default=MASK_THRESHOLD_DEFAULT,
+        digits=(5, 4),
+        help="Mask probability from the ONNX classifier at or above which the photo is rejected. "
+        "0.80 means high confidence; lower values reject more aggressively.",
+    )
+
+    @api.constrains("attendance_portal_face_min_luma")
+    def _check_attendance_portal_face_min_luma(self):
+        for company in self:
+            if not 0 <= company.attendance_portal_face_min_luma <= 255:
+                raise ValidationError(self.env._(
+                    "Ngưỡng sáng tối thiểu phải từ 0 đến 255.",
+                ))
+
+    @api.constrains("attendance_portal_face_mask_threshold")
+    def _check_attendance_portal_face_mask_threshold(self):
+        for company in self:
+            if not 0 < company.attendance_portal_face_mask_threshold <= 1:
+                raise ValidationError(self.env._(
+                    "Ngưỡng khẩu trang phải lớn hơn 0 và không quá 1.",
+                ))
+
+    def _attendance_face_gate_config(self):
+        """Thresholds passed to the face pipeline, or None to disable a check."""
+        self.ensure_one()
+        return {
+            "min_luma": (
+                self.attendance_portal_face_min_luma
+                if self.attendance_portal_face_dark_check
+                else None
+            ),
+            "mask_threshold": (
+                (self.attendance_portal_face_mask_threshold or MASK_THRESHOLD_DEFAULT)
+                if self.attendance_portal_face_mask_check
+                else None
+            ),
+        }

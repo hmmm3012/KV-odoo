@@ -21,6 +21,9 @@
                 <field name="failure_reason_code"/>
                 <field name="face_count" optional="hide"/>
                 <field name="face_cosine" optional="hide"/>
+                <field name="face_luma" optional="hide"/>
+                <field name="face_mask_score" optional="hide"/>
+                <field name="face_mask_checked" optional="hide"/>
                 <field name="face_check_skipped" optional="hide"/>
                 <field name="face_enrollment_id" optional="hide"/>
                 <field name="review_status" widget="badge"/>
@@ -66,6 +69,9 @@
                     <group string="Punch Photo" col="1">
                         <field name="face_count" readonly="1"/>
                         <field name="face_cosine" readonly="1"/>
+                        <field name="face_luma" readonly="1"/>
+                        <field name="face_mask_score" readonly="1"/>
+                        <field name="face_mask_checked" readonly="1"/>
                         <field name="face_check_skipped" readonly="1"/>
                         <field name="face_enrollment_id" readonly="1"/>
                         <field name="face_image" widget="punch_photo" options="{'size': [640, 480], 'img_class': 'o_punch_photo'}" nolabel="1" readonly="1"/>

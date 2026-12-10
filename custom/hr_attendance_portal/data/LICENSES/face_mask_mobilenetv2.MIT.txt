@@ -1,0 +1,52 @@
+Face mask classifier — MobileNetV2 (ONNX)
+==========================================
+
+File: data/face_mask_mobilenetv2.onnx
+SHA256: fcc9e8d5a19b8000e11fbae4e2cb40315c477c32c5dbf533d3a00f84fd258c00
+Size: 9,564,435 bytes
+Opset: 13
+
+Upstream model
+--------------
+chandrikadeb7/Face-Mask-Detection
+https://github.com/chandrikadeb7/Face-Mask-Detection
+Copyright (c) 2021 chandrikadeb7
+License: MIT
+
+ONNX conversion
+---------------
+Dao-Dung/face-mask-detector-onnx
+https://huggingface.co/Dao-Dung/face-mask-detector-onnx
+The conversion README states that the weights are identical to the upstream
+mask_detector.model and that the conversion is distributed under the same
+MIT license.
+
+Model contract used by hr_attendance_portal
+-------------------------------------------
+Input:  [N, 224, 224, 3] NHWC, float32, RGB, MobileNetV2 preprocessing x/127.5 - 1
+Output: [N, 2] softmax, index 0 = Mask, index 1 = No Mask
+
+OpenCV note: cv2.dnn.blobFromImage() produces NCHW and fails on this model.
+Build the NHWC array manually in face_pipeline.classify_mask().
+
+MIT License
+-----------
+Copyright (c) 2021 chandrikadeb7
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

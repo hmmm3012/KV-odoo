@@ -78,6 +78,22 @@ class ResConfigSettings(models.TransientModel):
         related="company_id.attendance_portal_face_not_enrolled_policy",
         readonly=False,
     )
+    attendance_portal_face_dark_check = fields.Boolean(
+        related="company_id.attendance_portal_face_dark_check",
+        readonly=False,
+    )
+    attendance_portal_face_min_luma = fields.Float(
+        related="company_id.attendance_portal_face_min_luma",
+        readonly=False,
+    )
+    attendance_portal_face_mask_check = fields.Boolean(
+        related="company_id.attendance_portal_face_mask_check",
+        readonly=False,
+    )
+    attendance_portal_face_mask_threshold = fields.Float(
+        related="company_id.attendance_portal_face_mask_threshold",
+        readonly=False,
+    )
     attendance_google_maps_api_key = fields.Char(
         related="company_id.attendance_google_maps_api_key",
         readonly=False,
