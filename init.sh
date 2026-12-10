@@ -71,7 +71,7 @@ if [[ -f scripts/xpath_check.py ]]; then
     docker exec kv-odoo-19-test-odoo-1 mkdir -p /tmp/kv-harness-scripts </dev/null
     docker cp scripts/xpath_check.py kv-odoo-19-test-odoo-1:/tmp/kv-harness-scripts/xpath_check.py
     docker cp scripts/installed-modules-19.txt kv-odoo-19-test-odoo-1:/tmp/kv-harness-scripts/installed-modules-19.txt
-    docker exec kv-odoo-19-test-odoo-1 python3 /tmp/kv-harness-scripts/xpath_check.py --addons-root /opt/odoo --custom-root /opt/odoo-custom --all-custom </dev/null && xpath_ok=1
+    docker exec kv-odoo-19-test-odoo-1 python3 /tmp/kv-harness-scripts/xpath_check.py --addons-root /opt/odoo --custom-root /opt/odoo-release/envs/staging/current/custom --all-custom </dev/null && xpath_ok=1
   else
     echo "    (không có lxml trên host và container test không chạy)"
   fi
@@ -205,6 +205,13 @@ else
         ok "template DB khớp odoo_19_test"
       else
         bad "template DB lags odoo_19_test (chạy scripts/agent-reset-testdb.sh --refresh-template)"
+      fi
+    fi
+    if [[ -x scripts/check-release-state.sh ]]; then
+      if scripts/check-release-state.sh; then
+        ok "release store staging/production pointers"
+      else
+        bad "release store pointers are invalid (xem scripts/check-release-state.sh)"
       fi
     fi
   fi

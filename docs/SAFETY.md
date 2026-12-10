@@ -7,11 +7,11 @@ Bất biến này phải được tôn trọng bằng hành động, không ch�
 | Môi trường | Đường dẫn / compose | Domain / cổng | Được phép làm gì |
 | --- | --- | --- | --- |
 | Production Odoo 19 | `/home/debian1/kv-odoo-19-prod`, compose `kv-odoo19-prod`; container `kv-odoo19-prod-odoo-1`; DB `odoo_19` trong `kv-odoo-db-1` (project `kv-odoo`) | `hrmkienviet.ddns.net`, `127.0.0.1:8069` | Chỉ khi user yêu cầu rõ: backup → `-u` trong container đang chạy → restart **chỉ** `kv-odoo19-prod-odoo-1`. Không `down`/`stop`, không restart DB/Apache. |
-| Staging Odoo 19 | `/home/debian1/kv-odoo-19-upgrade`, compose `kv-odoo-19-test`; mount `KV-odoo/custom` | `odoo.psm.im`, `127.0.0.1:8269` / `8272` | Được làm việc. Image `kv-odoo:19`. DB tay: `odoo_19_test`. |
+| Staging Odoo 19 | `/home/debian1/kv-odoo-19-upgrade`, compose `kv-odoo-19-test`; mount `/home/debian1/kv-odoo-releases/runtime` | `odoo.psm.im`, `127.0.0.1:8269` / `8272` | Được làm việc. Image `kv-odoo:19`. DB tay: `odoo_19_test`. |
 | Legacy Odoo 18 | `/home/debian1/KV-odoo`, compose `kv-odoo` | — | Chỉ còn **DB container** `kv-odoo-db-1` chạy; Odoo 18 app đã dừng. Đây cũng là DB production 19. Không start lại app 18. |
 | Đã xoá | `/home/debian1/KV-odoo-staging`, compose `kv-odoo-staging` | — | Project exited, thư mục không còn. Không khôi phục. |
 
-`init.sh` chỉ *đọc* hoặc tạo DB tạm trên project `kv-odoo-19-test`. Không gọi `docker compose` với project `kv-odoo` (trừ `pg_dump` đọc trong `deploy.sh`) hay `kv-odoo-staging`.
+`init.sh` chỉ *đọc* hoặc tạo DB tạm trên project `kv-odoo-19-test`. Không gọi `docker compose` với project `kv-odoo` (trừ `pg_dump` đọc trong `release-deploy.sh`) hay `kv-odoo-staging`.
 
 ## Mốc 16:00 UTC+7
 
@@ -19,9 +19,11 @@ Không gây downtime server công ty từ 16:00 UTC+7 (giờ nhân sự chấm c
 
 ## Deploy và rollback
 
-- Dry-run mặc định: `./scripts/deploy.sh staging` / `./scripts/deploy.sh prod`.
-- Production chỉ chạy khi có `--apply --yes-prod`; script tự dump DB, backup `release/custom`, ghi `release/MANIFEST` và chỉ restart `kv-odoo19-prod-odoo-1`.
-- Rollback code: `release/custom.backup-pre-deploy-*` + `docker restart kv-odoo19-prod-odoo-1`. Rollback DB chỉ khi có phê duyệt riêng.
+- Build artifact từ commit: `./scripts/release-build.sh <git-sha> --migration-risk none|schema|data`.
+- Dry-run mặc định: `./scripts/release-deploy.sh staging|prod <release-id|sha>`.
+- Production chỉ chạy khi có `--apply --yes-prod`; script tự dump DB, giữ release cũ làm code rollback target, `-u` chỉ module thay đổi, và chỉ restart `kv-odoo19-prod-odoo-1`.
+- Rollback code: `./scripts/release-rollback.sh prod <release-id|sha> --apply --yes-prod`. Với `migration_risk` schema/data, phải restore dump DB trước; code rollback không phải DB rollback.
+- Chi tiết: `docs/RELEASES.md`.
 
 ## Bảo vệ `odoo_19_test`
 

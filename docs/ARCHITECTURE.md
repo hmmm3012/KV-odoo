@@ -8,7 +8,7 @@ Cập nhật ngày 09/12/2026 trên nhánh `19.0-upgrade`, DB test `odoo_19_test
 - Agent **chỉ sửa** `custom/`, `scripts/`, và file harness ở gốc (`AGENTS.md`, `docs/`, `init.sh`, `feature_list.json`, `PROGRESS.md`, `.cursor/rules/`).
 - Không sửa core `odoo/` hay `addons/`.
 - Script nâng cấp rehearsal (không thuộc repo harness): `/home/debian1/kv-odoo-19-upgrade/scripts/` (gồm `q.sh`, bản `xpath_check.py` cũ, `rehearsal-resanitize.sql`).
-- Compose test: `/home/debian1/kv-odoo-19-upgrade/docker-compose.yml`, project `kv-odoo-19-test`, mount `KV-odoo/custom` vào `/opt/odoo-custom` và `KV-odoo/utils` vào `/opt/utils`.
+- Compose test: `/home/debian1/kv-odoo-19-upgrade/docker-compose.yml`, project `kv-odoo-19-test`, mount `/home/debian1/kv-odoo-releases/runtime` vào `/opt/odoo-release`; addons path trỏ `envs/staging/current/custom`.
 
 ## Các module custom
 
