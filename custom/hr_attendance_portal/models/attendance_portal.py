@@ -503,7 +503,9 @@ class HrAttendancePortal(models.AbstractModel):
         from .face_detection import detect_face_count
         return detect_face_count(photo_bytes)
 
-    def _analyze_face_image(self, photo_bytes, min_luma=None, mask_threshold=None):
+    def _analyze_face_image(self, photo_bytes, min_luma=None, mask_threshold=None, **_gate_options):
+        # Extra gate_config keys (e.g. cosine thresholds) are consumed by
+        # _process_punch_face/compare_embeddings, not by process_face.
         from .face_pipeline import process_face
         return process_face(
             photo_bytes,

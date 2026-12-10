@@ -109,6 +109,17 @@ class TestFacePipeline(TransactionCase):
         self.assertFalse(reason)
         self.assertFalse(force)
 
+    def test_punch_face_accepts_full_gate_config(self):
+        """Regression: gate_config cosine keys must not break punch analysis."""
+        employee = self.env["hr.employee"].create({
+            "name": "Face Gate Regression",
+            "company_id": self.env.company.id,
+        })
+        photo = base64.b64decode(TINY_JPEG_B64)
+        result = self.env["hr.attendance.portal"]._process_punch_face(photo, employee)
+        self.assertIn("cosine", result)
+        self.assertNotEqual(result.get("verify_reason"), "cosine_accept")
+
     def test_unwraps_odoo_binary_base64_cache_bytes(self):
         from odoo.addons.hr_attendance_portal.models.face_detection import (
             _decode_image,
