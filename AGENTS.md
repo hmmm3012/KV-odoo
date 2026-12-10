@@ -47,11 +47,13 @@ Không sửa core `odoo/` hay `addons/`.
 - Module map: `./scripts/check-module-map.py`
 - Quét secret: `./scripts/check-secrets.py`
 - So khớp staging/prod: `./scripts/check-env-parity.sh`
-- Deploy (dry-run mặc định): `./scripts/deploy.sh staging|prod`
+- Build release: `./scripts/release-build.sh <git-sha> --migration-risk none|schema|data`
+- Deploy release (dry-run mặc định): `./scripts/release-deploy.sh staging|prod <release-id|sha>` (prod cần `--apply --yes-prod`); xem `docs/RELEASES.md`
 - Diễn tập restore trên staging: `./scripts/restore-drill.sh`
 
 ## Tài liệu chuyên đề (đọc khi đúng việc)
 
+- `docs/RELEASES.md` — release artifact, promote staging → production, rollback
 - `docs/ARCHITECTURE.md` — bản đồ 4 module custom và nhóm quyền
 - `docs/ODOO19.md` — quy ước API / tương thích Odoo 19
 - `docs/SAFETY.md` — ranh giới staging / production / DB test

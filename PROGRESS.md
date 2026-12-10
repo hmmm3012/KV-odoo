@@ -6,9 +6,19 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 - Nhánh: `19.0-upgrade` (push lên `origin` — `hmmm3012/KV-odoo`)
 - Việc đang mở (`in_progress`, WIP=1): không có
-- Việc tiếp theo: deploy `hr_attendance_portal` 19.0.1.3.48 (dark/mask gate) lên staging rồi production khi có phê duyệt; deploy `kv_locale` 19.0.1.0.4; bổ sung `i18n/vi.po` cho `hr_attendance_kpi`
+- Việc tiếp theo: promote release `20261210-133726-e8c53d6f91f4` (portal 19.0.1.3.48, kv_locale 19.0.1.0.4, KPI/offsystem changes) lên production khi có phê duyệt; bổ sung `i18n/vi.po` cho `hr_attendance_kpi`
 
 ## Nhật ký phiên
+
+### 2026-12-10 — Immutable release model (staging + production)
+
+- Thêm `/home/debian1/kv-odoo-releases/runtime`: `releases/<id>/{custom,utils,manifest.json,release.tar.gz,release.sha256}`, `envs/{staging,production}/current`, backups ở `backups/`.
+- Tooling: `scripts/release-build.sh`, `scripts/release-deploy.sh`, `scripts/release-rollback.sh`; `scripts/deploy.sh` thành wrapper.
+- Staging chuyển sang mount `runtime:/opt/odoo-release:ro`; addons path `envs/staging/current/custom`. Release đang chạy: `20261210-133726-e8c53d6f91f4` (git `e8c53d6f91f`).
+- Production chuyển sang cùng mount; seed legacy release `20261210-133500-legacyprod` (đúng cây `release/custom` cũ, portal 19.0.1.3.47). `release/custom` không còn được mount.
+- Verification: recreate staging 59s, prod 29s; HTTP local/public 200; prod module versions unchanged; 0 Traceback/ERROR sau recreate; `e2e-smoke.sh` PASS; rollback/redeploy staging PASS.
+- DB backup migration: `/home/debian1/kv-odoo-releases/backups/odoo_19-pre-20261210-133500-legacyprod-20261210_133900.dump` (32 MB, 11,033 TOC lines).
+- Chưa promote release staging mới lên production; chờ phê duyệt.
 
 ### 2026-12-10 — Quality gate: ảnh quá tối và khẩu trang
 
