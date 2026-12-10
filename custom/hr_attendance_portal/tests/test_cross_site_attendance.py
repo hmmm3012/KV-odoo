@@ -36,12 +36,14 @@ class TestCrossSiteAttendance(AttendancePortalMixin, TransactionCase):
             groups="hr_attendance_portal.group_hr_attendance_site_captain",
         )
         cls.captain_a.hr_authorized_department_ids = cls.lot_a
+        cls.captain_a.tz = "Asia/Ho_Chi_Minh"
         cls.captain_b = new_test_user(
             cls.env,
             login="captain_lot_b",
             groups="hr_attendance_portal.group_hr_attendance_site_captain",
         )
         cls.captain_b.hr_authorized_department_ids = cls.lot_b
+        cls.captain_b.tz = "Asia/Ho_Chi_Minh"
         cls.officer = new_test_user(
             cls.env,
             login="cross_site_officer",
@@ -84,8 +86,10 @@ class TestCrossSiteAttendance(AttendancePortalMixin, TransactionCase):
 
     def test_timesheet_follows_validating_lot_after_hr_transfer(self):
         attendance = self._cross_site_shift(hours=8)
+        # Use the timesheet user's environment so date_from matches _timesheet_date.
+        captain_env = self.env(user=self.captain_a)
         day = fields.Datetime.context_timestamp(
-            self.env.user,
+            captain_env.user,
             attendance.check_in,
         ).date()
         lot_a_ids = {self.lot_a.id}

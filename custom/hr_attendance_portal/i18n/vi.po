@@ -1494,6 +1494,12 @@ msgstr "Ca chuyển bãi này do %(lot)s duyệt. Bạn chỉ được xem."
 
 #. module: hr_attendance_portal
 #. odoo-python
+#: code:addons/hr_attendance_portal/models/hr_attendance.py:0
+msgid "Captains can only change shifts from %(first)s to today. Only HR can change older shifts."
+msgstr "Đội trưởng chỉ được sửa ca từ %(first)s đến hôm nay. Chỉ nhân sự được sửa ca cũ hơn."
+
+#. module: hr_attendance_portal
+#. odoo-python
 #: code:addons/hr_attendance_portal/models/attendance_timesheet.py:0
 msgid "That day is outside this timesheet."
 msgstr "Ngày này nằm ngoài bảng công đang xem."

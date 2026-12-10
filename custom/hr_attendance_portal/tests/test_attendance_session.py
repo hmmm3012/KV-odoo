@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
+import pytz
 from lxml import etree
 
 from odoo import fields
@@ -10,6 +11,8 @@ from odoo.tests.common import TransactionCase, new_test_user, tagged
 from odoo.tools.safe_eval import safe_eval
 
 from .common import AttendancePortalMixin
+
+PORTAL_TZ = pytz.timezone("Asia/Ho_Chi_Minh")
 
 
 @tagged("post_install", "-at_install")
@@ -42,6 +45,22 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         })
         if check_out:
             attendance.with_context(attendance_original_punch=True).write({"check_out": end})
+        return attendance
+
+    def _session_days_ago(self, days, hours=11):
+        if days:
+            local_end = (datetime.now(PORTAL_TZ) - timedelta(days=days)).replace(
+                hour=10, minute=0, second=0, microsecond=0,
+            )
+            end = local_end.astimezone(pytz.UTC).replace(tzinfo=None)
+        else:
+            end = fields.Datetime.now()
+        start = end - timedelta(hours=hours)
+        attendance = self.env["hr.attendance"].create({
+            "employee_id": self.employee.id,
+            "check_in": start,
+        })
+        attendance.with_context(attendance_original_punch=True).write({"check_out": end})
         return attendance
 
     def test_worked_time_rounds_to_payroll_hours(self):
@@ -216,7 +235,7 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         self.assertEqual(wizard.adjustment_mode, "recognized")
         wizard.action_apply()
         self.assertTrue(attendance.check_out)
-        self.assertLessEqual(attendance.check_out, now)
+        self.assertLessEqual(attendance.check_out, fields.Datetime.now())
         self.assertEqual(attendance.exception_code, "none")
         self.assertEqual(attendance.session_state, "validated")
         self.assertAlmostEqual(attendance.payroll_regular_hours, 8.0, places=2)
@@ -232,12 +251,18 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
             "check_in": check_in,
         })
         attendance.with_user(self.captain).action_reduce_regular(8.0, "still on site")
-        self.assertLessEqual(attendance.check_out, now)
+        self.assertLessEqual(attendance.check_out, fields.Datetime.now())
         self.assertGreater(attendance.check_out, check_in)
         self.assertAlmostEqual(attendance.payroll_regular_hours, 8.0, places=2)
         self.assertEqual(attendance.session_state, "validated")
 
     def test_captain_reduces_several_forgotten_checkout_shifts_at_once(self):
+        # Fixture days are older than the captain window; window tests are separate.
+        self.patch(
+            type(self.env["hr.attendance"]),
+            "_captain_edit_first_day",
+            lambda *args: fields.Date.to_date("2000-01-01"),
+        )
         now = fields.Datetime.now()
 
         def shift(hours, end):
@@ -351,6 +376,12 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         self.assertAlmostEqual(attendance.payroll_overtime_hours, 3, places=2)
 
     def test_captain_decides_several_overtime_shifts_at_once(self):
+        # Fixture days are older than the captain window; window tests are separate.
+        self.patch(
+            type(self.env["hr.attendance"]),
+            "_captain_edit_first_day",
+            lambda *args: fields.Date.to_date("2000-01-01"),
+        )
         now = fields.Datetime.now()
 
         def shift(hours, end):
@@ -384,6 +415,12 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         self.assertEqual(short.overtime_state, "not_required")
 
     def test_captain_requests_time_corrections_for_several_shifts(self):
+        # Fixture days are older than the captain window; window tests are separate.
+        self.patch(
+            type(self.env["hr.attendance"]),
+            "_captain_edit_first_day",
+            lambda *args: fields.Date.to_date("2000-01-01"),
+        )
         now = fields.Datetime.now()
 
         def shift(hours, end):
@@ -422,6 +459,12 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         self.assertFalse(closed.correction_ids)
 
     def test_captain_overtime_is_final_without_hr(self):
+        # Fixture days are older than the captain window; window tests are separate.
+        self.patch(
+            type(self.env["hr.attendance"]),
+            "_captain_edit_first_day",
+            lambda *args: fields.Date.to_date("2000-01-01"),
+        )
         now = fields.Datetime.now()
 
         def shift(hours, end):
@@ -453,6 +496,12 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
 
     def test_captain_can_still_adjust_after_overtime_finalized(self):
         """captain_reviewed is captain-final for payroll, not a lock until HR closes."""
+        # Fixture days are older than the captain window; window tests are separate.
+        self.patch(
+            type(self.env["hr.attendance"]),
+            "_captain_edit_first_day",
+            lambda *args: fields.Date.to_date("2000-01-01"),
+        )
         now = fields.Datetime.now()
 
         def shift(hours, end):
@@ -880,3 +929,55 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         attendance.with_user(self.officer).action_close_session()
         with self.assertRaises(UserError):
             attendance.with_user(self.captain).action_undo_deny_session(6, "too late")
+
+    def test_captain_can_change_shifts_in_three_day_window(self):
+        for days in (2, 1, 0):
+            attendance = self._session_days_ago(days, 6)
+            captain = attendance.with_user(self.captain)
+            self.assertTrue(captain.can_decide_session, days)
+            captain.action_reduce_regular(4, "inside the three-day window")
+            self.assertAlmostEqual(attendance.recognized_regular_hours, 4, places=2)
+
+    def test_captain_cannot_change_shifts_older_than_three_days_but_hr_can(self):
+        attendance = self._session_days_ago(3, 9)
+        captain = attendance.with_user(self.captain)
+        self.assertFalse(captain.can_decide_session)
+        self.assertFalse(captain.can_review_overtime)
+        for method, args in (
+            ("action_reduce_regular", (6, "too old")),
+            ("action_deny_session", ("too old",)),
+            ("action_captain_overtime", (1, "too old")),
+            ("action_request_correction", (
+                "check_out", attendance.check_in + timedelta(hours=8), "too old",
+            )),
+            ("action_open_correction_wizard", ()),
+            ("action_open_deny_wizard", ()),
+            ("action_open_overtime_wizard", ()),
+        ):
+            with self.assertRaisesRegex(UserError, "Only HR", msg=method):
+                getattr(captain, method)(*args)
+        # HR is not limited by the captain's three-day window.
+        self.assertTrue(attendance.with_user(self.officer).can_decide_session)
+        attendance.with_user(self.officer).action_reduce_regular(6, "HR correction")
+        self.assertAlmostEqual(attendance.recognized_regular_hours, 6, places=2)
+
+    def test_captain_cannot_undo_deny_on_shift_older_than_three_days(self):
+        attendance = self._session_days_ago(3, 6)
+        self.env["hr.attendance.hour.decision"].sudo().create({
+            "attendance_id": attendance.id,
+            "decision_type": "deny_session",
+            "regular_before": 8.0,
+            "regular_after": 0.0,
+            "reason": "seed deny",
+            "user_id": self.captain.id,
+            "role": "captain",
+        })
+        attendance.sudo()._apply_session_vals({
+            "session_state": "denied",
+            "recognized_regular_hours": 0.0,
+        })
+        attendance.invalidate_recordset(["hour_decision_ids", "can_undo_deny"])
+        captain = attendance.with_user(self.captain)
+        self.assertFalse(captain.can_undo_deny)
+        with self.assertRaisesRegex(UserError, "Only HR"):
+            captain.action_undo_deny_session(6, "too old")

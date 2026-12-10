@@ -174,6 +174,13 @@ class TestHrAttendanceOffsystem(TransactionCase):
         self.assertEqual(close.attendance_id.check_out, check_out)
 
     def test_captain_can_adjust_and_deny_linked_shift(self):
+        # The fixture sits in the previous month; this test checks delegation
+        # to the linked shift, not the captain's three-day edit window.
+        self.patch(
+            type(self.env["hr.attendance"]),
+            "_captain_edit_first_day",
+            lambda *args: fields.Date.to_date("2000-01-01"),
+        )
         close = self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
             self._close_vals()
         )
