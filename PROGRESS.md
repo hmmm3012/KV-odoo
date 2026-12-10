@@ -10,6 +10,13 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 ## Nhật ký phiên
 
+### 2026-12-10 — Configurable face similarity thresholds (portal 19.0.1.3.49)
+
+- Thêm setting theo công ty `attendance_portal_face_cosine_accept` (mặc định 0.45) và `attendance_portal_face_cosine_review` (mặc định 0.30); ràng buộc `0 < review < accept ≤ 1`.
+- `compare_embeddings()` nhận accept/review từ `_attendance_face_gate_config()`; UI ở Settings → Attendances → Attendance Portal.
+- Đặt review = 0.40 nghĩa là dưới 40% bắt chụp lại, 40–45% ghi công + HR xác minh, ≥45% chấp nhận thẳng.
+- Tests: thêm `test_cosine_thresholds_are_configurable`.
+
 ### 2026-12-10 — Immutable release model (staging + production)
 
 - Thêm `/home/debian1/kv-odoo-releases/runtime`: `releases/<id>/{custom,utils,manifest.json,release.tar.gz,release.sha256}`, `envs/{staging,production}/current`, backups ở `backups/`.

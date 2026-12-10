@@ -3,7 +3,12 @@
 from odoo import api, fields, models
 from odoo.exceptions import ValidationError
 
-from .face_pipeline import MIN_FACE_LUMA_DEFAULT, MASK_THRESHOLD_DEFAULT
+from .face_pipeline import (
+    COSINE_ACCEPT_DEFAULT,
+    COSINE_REVIEW_DEFAULT,
+    MIN_FACE_LUMA_DEFAULT,
+    MASK_THRESHOLD_DEFAULT,
+)
 
 
 class ResCompany(models.Model):
@@ -119,6 +124,19 @@ class ResCompany(models.Model):
         help="Mask probability from the ONNX classifier at or above which the photo is rejected. "
         "0.80 means high confidence; lower values reject more aggressively.",
     )
+    attendance_portal_face_cosine_accept = fields.Float(
+        default=COSINE_ACCEPT_DEFAULT,
+        digits=(5, 4),
+        help="Cosine similarity at or above which a punch is accepted without HR review. "
+        "Default 0.45 (45%).",
+    )
+    attendance_portal_face_cosine_review = fields.Float(
+        default=COSINE_REVIEW_DEFAULT,
+        digits=(5, 4),
+        help="Cosine similarity below which the employee must retake the photo. "
+        "Between review and accept, HR must verify the punch. "
+        "Default 0.30 (30%); set 0.40 to retake below 40%.",
+    )
 
     @api.constrains("attendance_portal_face_min_luma")
     def _check_attendance_portal_face_min_luma(self):
@@ -126,6 +144,19 @@ class ResCompany(models.Model):
             if not 0 <= company.attendance_portal_face_min_luma <= 255:
                 raise ValidationError(self.env._(
                     "Ngưỡng sáng tối thiểu phải từ 0 đến 255.",
+                ))
+
+    @api.constrains(
+        "attendance_portal_face_cosine_accept",
+        "attendance_portal_face_cosine_review",
+    )
+    def _check_attendance_portal_face_cosine_thresholds(self):
+        for company in self:
+            accept = company.attendance_portal_face_cosine_accept
+            review = company.attendance_portal_face_cosine_review
+            if not (0 < review < accept <= 1):
+                raise ValidationError(self.env._(
+                    "Ngưỡng độ khớp khuôn mặt phải thỏa mãn: 0 < ngưỡng chụp lại < ngưỡng chấp nhận ≤ 1.",
                 ))
 
     @api.constrains("attendance_portal_face_mask_threshold")
@@ -149,5 +180,11 @@ class ResCompany(models.Model):
                 (self.attendance_portal_face_mask_threshold or MASK_THRESHOLD_DEFAULT)
                 if self.attendance_portal_face_mask_check
                 else None
+            ),
+            "cosine_accept": (
+                self.attendance_portal_face_cosine_accept or COSINE_ACCEPT_DEFAULT
+            ),
+            "cosine_review": (
+                self.attendance_portal_face_cosine_review or COSINE_REVIEW_DEFAULT
             ),
         }

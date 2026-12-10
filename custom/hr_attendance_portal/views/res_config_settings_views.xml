@@ -78,7 +78,15 @@
                         <field name="attendance_portal_face_mask_threshold" class="text-center" style="width: 6ch;"/>
                         <span> (0-1)</span>
                     </setting>
-                    <setting string="Face mismatch" help="Độ khớp trung bình (30-45%) luôn cần HR xác minh và vẫn ghi công. Dưới 30% bắt chụp lại, không ghi công.">
+                    <setting string="Ngưỡng chấp nhận khuôn mặt" help="Độ khớp cosine (0-1) từ ngưỡng này trở lên: chấm công được chấp nhận, không cần HR xác minh. Mặc định 0.45 (45%).">
+                        <field name="attendance_portal_face_cosine_accept" class="text-center" style="width: 6ch;"/>
+                        <span> (0-1)</span>
+                    </setting>
+                    <setting string="Ngưỡng chụp lại khuôn mặt" help="Độ khớp cosine dưới ngưỡng này: bắt chụp lại, không ghi công. Giữa ngưỡng chụp lại và ngưỡng chấp nhận: vẫn ghi công nhưng HR phải xác minh. Mặc định 0.30 (30%); đặt 0.40 nếu muốn dưới 40% chụp lại.">
+                        <field name="attendance_portal_face_cosine_review" class="text-center" style="width: 6ch;"/>
+                        <span> (0-1)</span>
+                    </setting>
+                    <setting string="Face mismatch" help="Độ khớp trung bình (giữa ngưỡng chụp lại và ngưỡng chấp nhận) luôn cần HR xác minh và vẫn ghi công. Dưới ngưỡng chụp lại bắt chụp lại, không ghi công.">
                         <field name="attendance_portal_face_mismatch_policy"/>
                     </setting>
                     <setting string="Face not enrolled" help="When the employee has no registered attendance face. Needs Review records the punch for HR.">

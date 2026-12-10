@@ -94,6 +94,14 @@ class ResConfigSettings(models.TransientModel):
         related="company_id.attendance_portal_face_mask_threshold",
         readonly=False,
     )
+    attendance_portal_face_cosine_accept = fields.Float(
+        related="company_id.attendance_portal_face_cosine_accept",
+        readonly=False,
+    )
+    attendance_portal_face_cosine_review = fields.Float(
+        related="company_id.attendance_portal_face_cosine_review",
+        readonly=False,
+    )
     attendance_google_maps_api_key = fields.Char(
         related="company_id.attendance_google_maps_api_key",
         readonly=False,

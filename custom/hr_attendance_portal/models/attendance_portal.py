@@ -542,7 +542,12 @@ class HrAttendancePortal(models.AbstractModel):
         if not enrolled:
             result["verify_reason"] = "face_not_enrolled"
             return result
-        score, reason, force_reject = compare_embeddings(analyzed.get("embedding"), enrolled)
+        score, reason, force_reject = compare_embeddings(
+            analyzed.get("embedding"),
+            enrolled,
+            accept=gate.get("cosine_accept"),
+            review=gate.get("cosine_review"),
+        )
         result["cosine"] = score
         result["verify_reason"] = reason
         result["force_reject"] = force_reject

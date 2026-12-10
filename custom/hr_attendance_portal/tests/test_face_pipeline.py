@@ -86,6 +86,29 @@ class TestFacePipeline(TransactionCase):
         self.assertEqual(len(unpacked), 128)
         self.assertAlmostEqual(unpacked[0], 1.0)
 
+    def test_cosine_thresholds_are_configurable(self):
+        from odoo.addons.hr_attendance_portal.models.face_pipeline import compare_embeddings
+
+        same = [1.0] + [0.0] * 127
+        at36 = [0.36, math.sqrt(1.0 - 0.36**2)] + [0.0] * 126
+        # Default review band (0.30): 36% is a mismatch but still recorded.
+        _score, reason, force = compare_embeddings(same, at36)
+        self.assertEqual(reason, "face_mismatch")
+        self.assertFalse(force)
+        # Raised review threshold (0.40): 36% must retake, no punch.
+        _score, reason, force = compare_embeddings(same, at36, accept=0.45, review=0.40)
+        self.assertEqual(reason, "face_low_match")
+        self.assertTrue(force)
+        # Between review and accept: HR verification, punch still recorded.
+        at42 = [0.42, math.sqrt(1.0 - 0.42**2)] + [0.0] * 126
+        _score, reason, force = compare_embeddings(same, at42, accept=0.45, review=0.40)
+        self.assertEqual(reason, "face_mismatch")
+        self.assertFalse(force)
+        # At/above accept: clean pass without review.
+        _score, reason, force = compare_embeddings(same, same, accept=0.45, review=0.40)
+        self.assertFalse(reason)
+        self.assertFalse(force)
+
     def test_unwraps_odoo_binary_base64_cache_bytes(self):
         from odoo.addons.hr_attendance_portal.models.face_detection import (
             _decode_image,

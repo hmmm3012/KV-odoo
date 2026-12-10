@@ -17,6 +17,8 @@ MAX_ROLL_DEG = 15.0
 MAX_YAW_RATIO = 0.35
 COSINE_ACCEPT = 0.45
 COSINE_REVIEW = 0.30
+COSINE_ACCEPT_DEFAULT = COSINE_ACCEPT
+COSINE_REVIEW_DEFAULT = COSINE_REVIEW
 
 MASK_MODEL = "face_mask_mobilenetv2.onnx"
 MASK_INPUT_SIZE = 224
@@ -349,19 +351,22 @@ def cosine_similarity(left, right):
     return float(np.dot(a, b) / denom)
 
 
-def compare_embeddings(probe, enrolled):
+def compare_embeddings(probe, enrolled, accept=None, review=None):
     """Return (cosine, reason, force_reject).
 
-    Cosine >= 0.45 accept (no HR review).
-    0.30-0.45 face_mismatch needs HR verification (punch is still recorded).
-    < 0.30 face_low_match recapture (no punch).
+    Cosine >= accept accept (no HR review). Defaults: accept 0.45.
+    review-accept face_mismatch needs HR verification (punch is still recorded).
+    < review face_low_match recapture (no punch). Default review 0.30;
+    companies may raise it (e.g. 0.40) via portal settings.
     """
+    accept = COSINE_ACCEPT if accept is None else float(accept)
+    review = COSINE_REVIEW if review is None else float(review)
     score = cosine_similarity(probe, enrolled)
     if score is None:
         return None, "face_check_unavailable", False
-    if score >= COSINE_ACCEPT:
+    if score >= accept:
         return score, False, False
-    if score >= COSINE_REVIEW:
+    if score >= review:
         return score, "face_mismatch", False
     return score, "face_low_match", True
 

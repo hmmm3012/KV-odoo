@@ -2205,3 +2205,21 @@ msgstr "Một số nhân viên trong thứ tự bảng công không còn."
 #: code:addons/hr_attendance_portal/models/attendance_validating_transfer.py:0
 msgid "The new validating lot must be the check-in or check-out lot."
 msgstr "Bãi duyệt mới phải là bãi vào hoặc bãi ra."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/res_company.py:0
+msgid "Cosine similarity at or above which a punch is accepted without HR review. Default 0.45 (45%)."
+msgstr "Độ khớp cosine từ ngưỡng này trở lên: chấm công được chấp nhận, không cần HR xác minh. Mặc định 0.45 (45%)."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/res_company.py:0
+msgid "Cosine similarity below which the employee must retake the photo. Between review and accept, HR must verify the punch. Default 0.30 (30%); set 0.40 to retake below 40%."
+msgstr "Độ khớp cosine dưới ngưỡng này: nhân viên phải chụp lại. Giữa ngưỡng chụp lại và ngưỡng chấp nhận: HR phải xác minh. Mặc định 0.30 (30%); đặt 0.40 nếu muốn dưới 40% chụp lại."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/res_company.py:0
+msgid "Ngưỡng độ khớp khuôn mặt phải thỏa mãn: 0 < ngưỡng chụp lại < ngưỡng chấp nhận ≤ 1."
+msgstr "Ngưỡng độ khớp khuôn mặt phải thỏa mãn: 0 < ngưỡng chụp lại < ngưỡng chấp nhận ≤ 1."
