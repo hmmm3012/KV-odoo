@@ -8,6 +8,8 @@ from odoo import SUPERUSER_ID, api, fields, models
 from odoo.exceptions import AccessError, UserError
 from odoo.tools import float_compare
 
+from odoo.addons.kv_locale.models.tools import format_user_date
+
 # Same zone as the attendance portal sheet. Split shifts share one local day.
 PORTAL_TZ = pytz.timezone("Asia/Ho_Chi_Minh")
 
@@ -499,13 +501,16 @@ class HrAttendance(models.Model):
         return ["!"] + domain
 
     def _sessions_captain_can_decide(self):
-        """Drop shifts a captain cannot decide so one foreign row cannot abort a batch."""
+        """Drop shifts a captain cannot decide so one foreign or old row cannot abort a batch."""
         user = self.env.user
         if not user.has_group("hr_attendance_portal.group_hr_attendance_site_captain"):
             return self
         if user.has_group("hr_attendance.group_hr_attendance_officer"):
             return self
-        return self.filtered(lambda attendance: attendance._user_owns_validating_lot(user))
+        return self.filtered(lambda attendance: (
+            attendance._user_owns_validating_lot(user)
+            and attendance._captain_edit_window_open()
+        ))
 
     @api.depends_context("uid", "su")
     @api.depends("validating_department_id")
@@ -524,15 +529,25 @@ class HrAttendance(models.Model):
                 attendance.captain_visibility_role = "none"
 
     @api.depends_context("uid", "su")
-    @api.depends("session_state", "overtime_candidate_hours", "overtime_state", "validating_department_id")
+    @api.depends(
+        "session_state",
+        "overtime_candidate_hours",
+        "overtime_state",
+        "validating_department_id",
+        "check_in",
+        "effective_check_in",
+    )
     def _compute_session_buttons(self):
         user = self.env.user
         is_captain = user.has_group("hr_attendance_portal.group_hr_attendance_site_captain")
         is_hr = user.has_group("hr_attendance.group_hr_attendance_officer")
         for attendance in self:
             open_session = attendance.session_state != "closed"
+            captain_window_open = attendance._captain_edit_window_open()
             can_decide = is_hr or (
-                is_captain and attendance._user_owns_validating_lot(user)
+                is_captain
+                and captain_window_open
+                and attendance._user_owns_validating_lot(user)
             )
             attendance.can_decide_session = open_session and can_decide
             attendance.can_review_overtime = (
@@ -557,6 +572,7 @@ class HrAttendance(models.Model):
                     is_hr
                     or (
                         is_captain
+                        and captain_window_open
                         and attendance._user_owns_validating_lot(user)
                         and deny
                         and deny.user_id == user
@@ -651,6 +667,19 @@ class HrAttendance(models.Model):
         if not moment:
             return False
         return pytz.UTC.localize(moment).astimezone(PORTAL_TZ).date()
+
+    @api.model
+    def _captain_edit_first_day(self):
+        """First shift day a captain may still edit: today and two days back."""
+        return self._local_day(fields.Datetime.now()) - timedelta(days=2)
+
+    def _captain_edit_window_open(self):
+        """True while this shift is inside the captain's three-day edit window."""
+        self.ensure_one()
+        start = self.effective_check_in or self.check_in
+        if not start:
+            return True
+        return self._local_day(start) >= self._captain_edit_first_day()
 
     def _sessions_on_local_day(self, employee, day):
         """Closed and open sessions whose worked time starts on this local day."""
@@ -1319,7 +1348,7 @@ class HrAttendance(models.Model):
         self.check_access("read")
 
     def _check_session_decidable(self):
-        """Block captain payroll actions on mirror (non-validating) lots."""
+        """Block captain actions on mirror lots and outside the three-day window."""
         self.ensure_one()
         if self.env.user.has_group("hr_attendance.group_hr_attendance_officer"):
             return
@@ -1331,6 +1360,12 @@ class HrAttendance(models.Model):
             raise AccessError(self.env._(
                 "This cross-site shift is validated at %(lot)s. You can view it only.",
                 lot=lot,
+            ))
+        if not self._captain_edit_window_open():
+            raise UserError(self.env._(
+                "Captains can only change shifts from %(first)s to today. "
+                "Only HR can change older shifts.",
+                first=format_user_date(self.env, self._captain_edit_first_day()),
             ))
 
     def _require_reason(self, reason):

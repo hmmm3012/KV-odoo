@@ -28,6 +28,12 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
         )
         cls.captain.tz = "Asia/Ho_Chi_Minh"
         cls.captain.hr_authorized_department_ids = cls.department
+        cls.officer = new_test_user(
+            cls.env,
+            login="timesheet_officer",
+            groups="hr_attendance.group_hr_attendance_officer,hr.group_hr_user",
+        )
+        cls.employee.attendance_manager_id = cls.officer
         cls.support_department = cls.env["hr.department"].create({
             "name": "Support Team",
             "company_id": cls.company.id,
@@ -96,9 +102,9 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
         day = datetime(2026, 9, 1, 1, 0, 0)
         self._shift(self.employee, day, 8, self.department)
         denied = self._shift(self.employee, day + timedelta(days=1), 6, self.department)
-        denied.action_deny_session("absent")
+        denied.with_user(self.officer).action_deny_session("absent")
         overtime = self._shift(self.employee, day + timedelta(days=1, hours=6), 10, self.department)
-        overtime.action_captain_overtime(2, "peak")
+        overtime.with_user(self.officer).action_captain_overtime(2, "peak")
         self._shift(self.support, day, 4, self.department)
         self._shift(self.employee, day + timedelta(hours=8), 8, self.other_department)
         # Night-property staff punched in daytime hours still land in Ca Đêm.
@@ -254,10 +260,10 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
         self.assertEqual(support["worked_days"], 1)
 
     def test_timesheet_highlights_half_hour_day_cells(self):
-        """Yellow cells still mark .5 values from captain reduce / legacy data."""
+        """Yellow cells still mark .5 values from a captain/HR reduce or legacy data."""
         day = datetime(2026, 9, 1, 1, 0, 0)
         reduced = self._shift(self.employee, day, 8, self.department)
-        reduced.with_user(self.captain).action_reduce_regular(7.5, "Captain rounding display test")
+        reduced.with_user(self.officer).action_reduce_regular(7.5, "HR rounding display test")
         self._shift(self.employee, day + timedelta(days=1), 8, self.department)
         wizard = self.env["hr.attendance.timesheet.wizard"].with_user(self.captain).create({
             "department_id": self.department.id,
@@ -346,6 +352,13 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
 
     def test_hour_cell_links_turns_and_reuses_captain_actions(self):
         """A day cell points at the turns behind it, and panel actions are the existing ones."""
+        # This test fixes September dates to check cell layout and action wiring,
+        # not the captain's three-day edit window.
+        self.patch(
+            type(self.env["hr.attendance"]),
+            "_captain_edit_first_day",
+            lambda *args: fields.Date.to_date("2000-01-01"),
+        )
         day = datetime(2026, 9, 1, 1, 0, 0)
         morning = self._shift(self.employee, day, 4, self.department)
         afternoon = self._shift(self.employee, day + timedelta(hours=6), 4, self.department)
@@ -486,7 +499,10 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
     def test_correction_wizard_action_includes_views_and_context(self):
         """The client maps action.views. call_kw does not add that key."""
         attendance = self._shift(
-            self.employee, datetime(2026, 9, 8, 1, 0, 0), 8, self.department
+            self.employee,
+            fields.Datetime.now() - timedelta(days=1, hours=8),
+            8,
+            self.department,
         )
         action = attendance.with_user(self.captain).action_open_correction_wizard()
         self.assertEqual(action["type"], "ir.actions.act_window")
@@ -506,7 +522,10 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
     def test_overtime_wizard_action_includes_views(self):
         """The client maps action.views. call_kw does not add that key."""
         attendance = self._shift(
-            self.employee, datetime(2026, 9, 9, 1, 0, 0), 10, self.department
+            self.employee,
+            fields.Datetime.now() - timedelta(days=1, hours=10),
+            10,
+            self.department,
         )
         opened = attendance.with_user(self.captain).action_open_overtime_wizard()
         self.assertEqual(opened["type"], "ir.actions.act_window")

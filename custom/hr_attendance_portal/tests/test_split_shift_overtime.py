@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytz
 
@@ -37,6 +37,11 @@ class TestSplitShiftOvertime(AttendancePortalMixin, TransactionCase):
 
     def _ict(self, year, month, day, hour, minute=0):
         local = PORTAL_TZ.localize(datetime(year, month, day, hour, minute))
+        return local.astimezone(pytz.UTC).replace(tzinfo=None)
+
+    def _recent_ict(self, days_ago, hour, minute=0):
+        local = datetime.now(PORTAL_TZ) - timedelta(days=days_ago)
+        local = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
         return local.astimezone(pytz.UTC).replace(tzinfo=None)
 
     def _shift(self, start, end, employee=None):
@@ -109,16 +114,16 @@ class TestSplitShiftOvertime(AttendancePortalMixin, TransactionCase):
         treated as a forgotten checkout.
         """
         long_shift = self._shift(
-            self._ict(2026, 6, 16, 0, 30),
-            self._ict(2026, 6, 16, 14, 30),
+            self._recent_ict(2, 0, 30),
+            self._recent_ict(2, 14, 30),
         )
         self.assertAlmostEqual(long_shift.recognized_regular_hours, 12, places=4)
         self.assertAlmostEqual(long_shift.overtime_candidate_hours, 2, places=4)
         self.assertEqual(long_shift.overtime_state, "pending_captain")
 
         later = self._shift(
-            self._ict(2026, 6, 16, 15, 0),
-            self._ict(2026, 6, 16, 22, 0),
+            self._recent_ict(2, 15, 0),
+            self._recent_ict(2, 22, 0),
         )
         self.assertAlmostEqual(long_shift.recognized_regular_hours, 12, places=4)
         self.assertAlmostEqual(long_shift.overtime_candidate_hours, 2, places=4)
