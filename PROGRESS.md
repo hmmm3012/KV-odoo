@@ -6,9 +6,19 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 - Nhánh: `19.0-upgrade` (push lên `origin` — `hmmm3012/KV-odoo`)
 - Việc đang mở (`in_progress`, WIP=1): không có
-- Việc tiếp theo: promote release `20261210-133726-e8c53d6f91f4` (portal 19.0.1.3.48, kv_locale 19.0.1.0.4, KPI/offsystem changes) lên production khi có phê duyệt; bổ sung `i18n/vi.po` cho `hr_attendance_kpi`
+- Việc tiếp theo: không có bản staging nào chờ promote; production đang chạy release `20261211-191653-c30256b2baf5` (portal 19.0.1.3.52)
 
 ## Nhật ký phiên
+
+### 2026-12-11 — Phát hiện client dùng script gọi API (portal 19.0.1.3.52)
+
+- Thêm phân loại nguồn gửi punch (silent, flag-only) trên `hr.attendance.event`: `client_channel` = browser / webview / unknown / scripted / kiosk, kèm `client_ua_class`, `client_signals`, `user_agent`, `suspected_script`; `hr.attendance.portal_suspected_script` gắn cờ cả ca in/out nếu một punch là `scripted`.
+- Zalo/Facebook/Messenger/Android-iOS webview được map thành `webview` và không bao giờ bị cờ. Chỉ UA không phải trình duyệt, hoặc client lạ không có Origin/Referer/Fetch metadata, mới thành `scripted`.
+- Không đổi response API (không reject, không thêm field) nên nhân viên không biết bị phát hiện. HR lọc/nhóm theo **Suspected Script** ở Exceptions & Audit và danh sách chấm công.
+- Migration `19.0.1.3.52` backfill: kiosk → `kiosk`, còn lại `unknown`; không gắn cờ dữ liệu lịch sử.
+- Test: `agent-verify.sh hr_attendance_portal` trên artifact PASS, 221 test, 0 failed / 0 error. Template DB đã refresh trước khi gate.
+- Deploy staging + prod release `20261211-191653-c30256b2baf5` (git `c30256b2baf5`, migration_risk schema). Backup `/home/debian1/kv-odoo-releases/backups/odoo_19-pre-20261211-191653-c30256b2baf5-20261211_192503.dump` (33 MB). `-u hr_attendance_portal`; chỉ restart `kv-odoo19-prod-odoo-1`; downtime ~7s; HTTP local/public 200; DB `odoo_19` báo `19.0.1.3.52`; 0 Traceback sau restart.
+- Punch thật sau deploy: event 68156 (Zalo webview) success, face cosine 0.759; event 68155 (browser) rejected `unknown_location`. Hai event phát sinh đúng lúc `-u` (service cũ vẫn chạy) bị NULL channel, đã chuẩn hoá về `unknown`.
 
 ### 2026-12-11 — Sửa lỗi lưu/úp ảnh nhân viên: process_face() từ chối cosine_accept (portal 19.0.1.3.51)
 
