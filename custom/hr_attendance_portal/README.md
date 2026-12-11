@@ -82,6 +82,24 @@ Use the existing company kiosk URL. Enable **Employee PIN Identification** in At
 
 Failed PIN attempts are counted per employee code (hashed) and per IP. After the configured threshold the employee or IP is locked **temporarily** (1 / 5 / 15 minutes). Unauthenticated requests cannot permanently disable check-in.
 
+## Scripted-client detection (audit only)
+
+Personal-web punches are classified silently and stored on the audit event and
+the attendance session:
+
+- **Browser / In-app webview** (Zalo, Facebook, Messenger, Android/iOS webview) — normal.
+- **Unknown** — a plausible client without navigation headers; visible but not flagged.
+- **Scripted / direct API** — a non-browser user agent, or a generic client with no
+  Origin/Referer/Fetch metadata.
+
+A scripted classification sets **Suspected Script** on the event and **Suspected
+Scripted Punch** on the attendance. The employee's response is unchanged (same
+result, no extra fields), so detection is silent. HR can filter and group by it
+under **Exceptions & Audit** and on the attendance list.
+
+This is a heuristic, not proof: replayed browser headers look identical to the
+portal. Detection never changes the punch result.
+
 ## HR screens
 
 - Attendances → **Exceptions & Audit**

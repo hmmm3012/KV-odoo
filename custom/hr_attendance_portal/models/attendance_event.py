@@ -3,6 +3,14 @@
 from odoo import SUPERUSER_ID, api, fields, models
 from odoo.exceptions import UserError
 
+CLIENT_CHANNEL_SELECTION = [
+    ("browser", "Browser"),
+    ("webview", "In-app webview"),
+    ("unknown", "Unknown"),
+    ("scripted", "Scripted / direct API"),
+    ("kiosk", "Kiosk"),
+]
+
 
 class HrAttendanceEvent(models.Model):
     _name = "hr.attendance.event"
@@ -83,6 +91,25 @@ class HrAttendanceEvent(models.Model):
     department_id = fields.Many2one("hr.department", string="Department / Site", ondelete="set null")
     device_id = fields.Many2one("hr.attendance.device", string="Device", ondelete="set null")
     ip_address = fields.Char(string="IP Address")
+    client_channel = fields.Selection(
+        CLIENT_CHANNEL_SELECTION,
+        string="Client Channel",
+        default="unknown",
+        index=True,
+        readonly=True,
+        help="How the request reached the API. Detection only; never shown to the employee.",
+    )
+    client_ua_class = fields.Char(string="Client Type", readonly=True)
+    client_signals = fields.Char(string="Client Signals", readonly=True)
+    user_agent = fields.Char(string="User Agent", readonly=True)
+    suspected_script = fields.Boolean(
+        string="Suspected Script",
+        compute="_compute_suspected_script",
+        store=True,
+        readonly=True,
+        index=True,
+        help="Flagged when the punch looks like a direct API call instead of the attendance portal.",
+    )
     failure_reason_code = fields.Selection(
         [
             ("invalid_credentials", "Invalid credentials"),
@@ -143,6 +170,11 @@ class HrAttendanceEvent(models.Model):
         "unique(request_id)",
         "Duplicate attendance request.",
     )
+
+    @api.depends("client_channel")
+    def _compute_suspected_script(self):
+        for event in self:
+            event.suspected_script = event.client_channel == "scripted"
 
     @api.model
     def _log(self, values):

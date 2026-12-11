@@ -16,6 +16,9 @@
                 <field name="event_type"/>
                 <field name="result" widget="badge" decoration-success="result == 'success'" decoration-warning="result == 'needs_review'" decoration-danger="result == 'rejected'"/>
                 <field name="source"/>
+                <field name="client_channel" widget="badge" optional="show" decoration-danger="client_channel == 'scripted'"/>
+                <field name="suspected_script" optional="hide"/>
+                <field name="client_ua_class" optional="hide"/>
                 <field name="location_id"/>
                 <field name="department_id" optional="show"/>
                 <field name="failure_reason_code"/>
@@ -66,6 +69,13 @@
                             <field name="request_id" readonly="1"/>
                         </group>
                     </group>
+                    <group string="Client" col="2">
+                        <field name="client_channel" readonly="1"/>
+                        <field name="suspected_script" readonly="1"/>
+                        <field name="client_ua_class" readonly="1"/>
+                        <field name="client_signals" readonly="1"/>
+                        <field name="user_agent" readonly="1"/>
+                    </group>
                     <group string="Punch Photo" col="1">
                         <field name="face_count" readonly="1"/>
                         <field name="face_cosine" readonly="1"/>
@@ -98,11 +108,15 @@
                 <filter name="filter_success" string="Success" domain="[('result', '=', 'success')]"/>
                 <filter name="filter_personal" string="Personal Web" domain="[('source', '=', 'personal_web')]"/>
                 <filter name="filter_kiosk" string="Kiosk" domain="[('source', '=', 'kiosk')]"/>
+                <filter name="filter_suspected_script" string="Suspected Script" domain="[('client_channel', '=', 'scripted')]"/>
+                <filter name="filter_web_client" string="Web Client" domain="[('client_channel', 'in', ['browser', 'webview'])]"/>
+                <filter name="filter_unknown_client" string="Unknown Client" domain="[('client_channel', '=', 'unknown')]"/>
                 <group>
                     <filter name="group_employee" string="Employee" context="{'group_by': 'employee_id'}"/>
                     <filter name="group_result" string="Result" context="{'group_by': 'result'}"/>
                     <filter name="group_reason" string="Reason" context="{'group_by': 'failure_reason_code'}"/>
                     <filter name="group_location" string="Workplace" context="{'group_by': 'location_id'}"/>
+                    <filter name="group_client_channel" string="Client Channel" context="{'group_by': 'client_channel'}"/>
                 </group>
             </search>
         </field>

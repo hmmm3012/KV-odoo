@@ -120,6 +120,21 @@ class HrAttendance(models.Model):
         string="Portal Events",
     )
     portal_event_count = fields.Integer(compute="_compute_portal_event_count")
+    portal_suspected_script = fields.Boolean(
+        string="Suspected Scripted Punch",
+        compute="_compute_portal_suspected_script",
+        store=True,
+        index=True,
+        help="At least one punch in this session looks like a direct API call instead of the attendance portal. Detection only.",
+    )
+
+    @api.depends("portal_event_ids.client_channel")
+    def _compute_portal_suspected_script(self):
+        for attendance in self:
+            attendance.portal_suspected_script = any(
+                channel == "scripted"
+                for channel in attendance.portal_event_ids.mapped("client_channel")
+            )
 
     def _compute_portal_event_count(self):
         counts = {}

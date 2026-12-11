@@ -57,6 +57,14 @@ class TestAttendancePortalAPI(AttendancePortalMixin, TransactionCase):
         self.assertEqual(event.face_count, 1)
         self.assertAlmostEqual(event.face_cosine, 0.82, places=2)
 
+    def test_kiosk_punch_records_channel(self):
+        _, token = self._issue_token(source="kiosk")
+        result = self._register(token, "check_in", request_id="kiosk-chan")
+        self.assertTrue(result["ok"])
+        event = self.env["hr.attendance.event"].search([("request_id", "=", "kiosk-chan")])
+        self.assertEqual(event.client_channel, "kiosk")
+        self.assertFalse(event.suspected_script)
+
     def test_attendance_sheet_lists_only_own_month(self):
         from datetime import datetime
 
@@ -630,6 +638,83 @@ class TestAttendancePortalHttp(AttendancePortalMixin, HttpCase):
         self.assertEqual(preview["reason"], "face_too_small")
         self.assertNotIn("embedding", preview)
         self.assertFalse(self.env["hr.attendance"].search([("employee_id", "=", self.employee.id)]))
+
+    def _check_with_headers(self, request_id, headers):
+        return self.make_jsonrpc_request("/attendance/api/check", {
+            "event_type": "check_in",
+            "latitude": 10.8231,
+            "longitude": 106.6297,
+            "gps_accuracy": 15,
+            "face_image": TINY_JPEG_B64,
+            "request_id": request_id,
+            "source": "personal_web",
+        }, headers=headers)
+
+    def _login_http(self):
+        return self.make_jsonrpc_request("/attendance/api/login", {
+            "employee_code": "KV-HTTP-001",
+            "pin": "2468",
+            "source": "personal_web",
+        })
+
+    def test_http_scripted_client_is_flagged_silently(self):
+        self.assertTrue(self._login_http()["ok"])
+        punched = self._check_with_headers("http-script-1", {
+            "User-Agent": "python-requests/2.31.0",
+        })
+        self.assertTrue(punched["ok"])
+        self.assertEqual(punched["result"], "success")
+        self.assertNotIn("client_channel", punched)
+        self.assertNotIn("suspected_script", punched)
+        event = self.env["hr.attendance.event"].search([("request_id", "=", "http-script-1")])
+        self.assertEqual(event.client_channel, "scripted")
+        self.assertTrue(event.suspected_script)
+        attendance = self.env["hr.attendance"].search([
+            ("employee_id", "=", self.employee.id),
+        ], limit=1)
+        self.assertTrue(attendance.portal_suspected_script)
+
+    def test_http_browser_client_is_not_flagged(self):
+        self.assertTrue(self._login_http()["ok"])
+        punched = self._check_with_headers("http-browser-1", {
+            "User-Agent": (
+                "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 "
+                "Chrome/120.0 Mobile Safari/537.36"
+            ),
+            "Origin": "http://localhost",
+            "Referer": "http://localhost/attendance",
+            "Sec-Fetch-Site": "same-origin",
+            "Sec-Fetch-Mode": "cors",
+            "Sec-Fetch-Dest": "empty",
+        })
+        self.assertTrue(punched["ok"])
+        event = self.env["hr.attendance.event"].search([("request_id", "=", "http-browser-1")])
+        self.assertEqual(event.client_channel, "browser")
+        self.assertFalse(event.suspected_script)
+
+    def test_http_zalo_webview_is_not_flagged(self):
+        self.assertTrue(self._login_http()["ok"])
+        punched = self._check_with_headers("http-zalo-1", {
+            "User-Agent": (
+                "Mozilla/5.0 (Linux; Android 14; wv) AppleWebKit/537.36 "
+                "Chrome/120 Mobile Safari/537.36 Zalo android/12"
+            ),
+        })
+        self.assertTrue(punched["ok"])
+        event = self.env["hr.attendance.event"].search([("request_id", "=", "http-zalo-1")])
+        self.assertEqual(event.client_channel, "webview")
+        self.assertFalse(event.suspected_script)
+
+    def test_http_unknown_client_with_navigation_is_not_flagged(self):
+        self.assertTrue(self._login_http()["ok"])
+        punched = self._check_with_headers("http-app-1", {
+            "User-Agent": "SomeCompanyAttendanceApp/1.0",
+            "Referer": "http://localhost/attendance",
+        })
+        self.assertTrue(punched["ok"])
+        event = self.env["hr.attendance.event"].search([("request_id", "=", "http-app-1")])
+        self.assertEqual(event.client_channel, "unknown")
+        self.assertFalse(event.suspected_script)
 
 
 @tagged("post_install", "-at_install")

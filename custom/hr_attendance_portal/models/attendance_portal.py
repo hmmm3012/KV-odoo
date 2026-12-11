@@ -28,6 +28,19 @@ MAX_FACE_IMAGE_BYTES = 300 * 1024
 JPEG_MAGIC = b"\xff\xd8\xff"
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
+SCRIPT_UA_MARKERS = (
+    "curl/", "python-requests", "python-urllib", "aiohttp", "httpx/",
+    "okhttp/", "go-http-client", "java/", "axios/", "node-fetch",
+    "postmanruntime", "insomnia", "wget/", "httpie", "libwww-perl",
+    "scrapy", "requests/", "restsharp", "guzzlehttp", "http-client",
+)
+# Real rendering engines, including the in-app browsers employees actually use.
+WEBVIEW_UA_CLASSES = {
+    "zalo", "facebook", "messenger", "instagram", "other_app",
+    "android_webview", "ios_webview",
+}
+BROWSER_UA_CLASSES = {"chrome", "safari", "edge", "samsung", "firefox"}
+
 POLICY_REASON_FIELDS = {
     "missing_gps": "attendance_portal_missing_gps_policy",
     "gps_inaccurate": "attendance_portal_gps_inaccurate_policy",
@@ -65,6 +78,51 @@ class HrAttendancePortal(models.AbstractModel):
         if not request:
             return False
         return request.httprequest.user_agent.browser
+
+    def _client_provenance(self, source="personal_web"):
+        """Classify how the request reached the API for silent audit only.
+
+        This is a detection heuristic, not proof: a determined caller can
+        replay browser headers. It is deliberately conservative so that Zalo
+        and other in-app webviews are never flagged. The result is stored on
+        the audit event and never returned to the client.
+        """
+        if source == "kiosk":
+            return {"channel": "kiosk", "ua_class": False, "user_agent": False, "signals": False}
+        if not request:
+            return {"channel": "unknown", "ua_class": False, "user_agent": False, "signals": False}
+        headers = request.httprequest.headers
+        origin = headers.get("Origin")
+        referer = headers.get("Referer")
+        fetch_site = headers.get("Sec-Fetch-Site")
+        fetch_mode = headers.get("Sec-Fetch-Mode")
+        fetch_dest = headers.get("Sec-Fetch-Dest")
+        user_agent = self._user_agent() or ""
+        ua_class, _platform = self.env["hr.attendance.client.issue"]._classify_user_agent(user_agent)
+        has_navigation = bool(origin or referer or fetch_site)
+        if ua_class in WEBVIEW_UA_CLASSES:
+            channel = "webview"
+        elif ua_class in BROWSER_UA_CLASSES:
+            channel = "browser" if has_navigation else "unknown"
+        else:
+            channel = "unknown"
+        lowered = user_agent.lower()
+        scripted = (
+            any(marker in lowered for marker in SCRIPT_UA_MARKERS)
+            or (not user_agent and not has_navigation)
+            or (ua_class == "other" and not has_navigation)
+        )
+        if scripted:
+            channel = "scripted"
+        signals = "origin=%s;referer=%s;sf-site=%s;sf-mode=%s;sf-dest=%s" % (
+            bool(origin), bool(referer), fetch_site or "-", fetch_mode or "-", fetch_dest or "-",
+        )
+        return {
+            "channel": channel,
+            "ua_class": ua_class or False,
+            "user_agent": user_agent[:256] or False,
+            "signals": signals,
+        }
 
     def _geoip_city(self):
         if not request:
@@ -652,6 +710,7 @@ class HrAttendancePortal(models.AbstractModel):
 
         employee = session.employee_id.sudo()
         source = session.source or "personal_web"
+        provenance = self._client_provenance(source)
 
         eligible, reason = employee._attendance_portal_eligible()
         if not eligible:
@@ -743,6 +802,10 @@ class HrAttendancePortal(models.AbstractModel):
             "department_id": department.id if department else False,
             "device_id": device.id if device else False,
             "ip_address": ip_address,
+            "client_channel": provenance["channel"],
+            "client_ua_class": provenance["ua_class"],
+            "client_signals": provenance["signals"],
+            "user_agent": provenance["user_agent"],
             "face_image": photo_b64,
             "face_count": face_count,
             "face_cosine": face_cosine if face_cosine is not None else False,
