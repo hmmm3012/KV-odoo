@@ -77,12 +77,17 @@ def detect_face_count(image_bytes):
     return presence.detect_face_count(image_bytes)
 
 
-def process_face(image_bytes, min_luma=None, mask_threshold=None):
+def process_face(image_bytes, min_luma=None, mask_threshold=None, **_gate_options):
     """Detect, score quality, check light/mask, align, and embed.
 
     min_luma and mask_threshold come from the company settings. Passing None
     disables that check. A missing mask model fails open: the punch is still
     processed, but mask_checked is False.
+
+    ``_gate_options`` absorbs the remaining keys of the shared
+    ``_attendance_face_gate_config()`` dict (the cosine accept/review
+    thresholds), so callers can keep splatting it here; cosine similarity is
+    consumed by ``compare_embeddings``, not by this function.
 
     Returns a dict with the legacy keys plus luma, mask_score and mask_checked.
     """

@@ -117,6 +117,33 @@ class TestFacePipeline(TransactionCase):
             analyzed = portal._analyze_face_image(b"", **gate)
             self.assertIn("unavailable", analyzed)
 
+    def test_gate_config_keys_are_accepted_by_process_face(self):
+        """Contract: process_face accepts the full shared gate_config dict."""
+        from odoo.addons.hr_attendance_portal.models.face_pipeline import process_face
+
+        for company in self.env["res.company"].search([]):
+            gate = company._attendance_face_gate_config()
+            result = process_face(b"", **gate)
+            self.assertIn("unavailable", result)
+
+    def test_employee_face_image_save_accepts_full_gate_config(self):
+        """Regression: saving an employee photo must not fail on gate_config keys.
+
+        The employee enrollment path splats _attendance_face_gate_config()
+        straight into process_face(); before the fix the cosine keys raised
+        TypeError and HR could not save or upload a profile photo.
+        """
+        employee = self.env["hr.employee"].create({
+            "name": "Face Enroll Gate Regression",
+            "company_id": self.env.company.id,
+        })
+        # Image fields expect base64 on write; the enrollment path unwraps it.
+        photo = base64.b64encode(base64.b64decode(TINY_JPEG_B64))
+        employee.with_context(attendance_face_enroll_lenient=True).write({
+            "attendance_face_image": photo,
+        })
+        self.assertTrue(employee.attendance_face_image)
+
     def test_punch_face_accepts_full_gate_config(self):
         """Regression: gate_config cosine keys must not break punch analysis."""
         employee = self.env["hr.employee"].create({

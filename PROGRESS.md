@@ -10,6 +10,14 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 ## Nhật ký phiên
 
+### 2026-12-11 — Sửa lỗi lưu/úp ảnh nhân viên: process_face() từ chối cosine_accept (portal 19.0.1.3.51)
+
+- Triệu chứng production: HR bấm Lưu hoặc úp ảnh trong hồ sơ nhân viên → hộp thoại "Rất tiếc! / RPC_ERROR / Odoo Server Error" trên model `hr.employee`, xảy ra lúc 2026-12-11 02:01 GMT (09:01 ICT).
+- Nguyên nhân: commit `24e255d8089` đưa `cosine_accept`/`cosine_review` vào `_attendance_face_gate_config()`; `hr_employee._enroll_attendance_face` splat nguyên dict vào `process_face()` nhưng hàm chỉ nhận `min_luma`/`mask_threshold` → `TypeError: process_face() got an unexpected keyword argument 'cosine_accept'`. Commit `.50` (`371bb7dc740`) chỉ vá đường punch `_analyze_face_image`, bỏ sót đường ghi ảnh nhân viên.
+- Cách sửa: `process_face(..., **_gate_options)` hấp thụ các khóa gate còn lại (cosine do `compare_embeddings` tiêu thụ), cùng hợp đồng với `_analyze_face_image`.
+- Test: thêm `test_gate_config_keys_are_accepted_by_process_face` và `test_employee_face_image_save_accepts_full_gate_config` (đúng đường `write(attendance_face_image)`).
+- Version `hr_attendance_portal` 19.0.1.3.50 → 19.0.1.3.51; chưa deploy.
+
 ### 2026-12-10 — Configurable face similarity thresholds (portal 19.0.1.3.49)
 
 - Thêm setting theo công ty `attendance_portal_face_cosine_accept` (mặc định 0.45) và `attendance_portal_face_cosine_review` (mặc định 0.30); ràng buộc `0 < review < accept ≤ 1`.
