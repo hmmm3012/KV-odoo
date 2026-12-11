@@ -16,7 +16,8 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 - Nguyên nhân: commit `24e255d8089` đưa `cosine_accept`/`cosine_review` vào `_attendance_face_gate_config()`; `hr_employee._enroll_attendance_face` splat nguyên dict vào `process_face()` nhưng hàm chỉ nhận `min_luma`/`mask_threshold` → `TypeError: process_face() got an unexpected keyword argument 'cosine_accept'`. Commit `.50` (`371bb7dc740`) chỉ vá đường punch `_analyze_face_image`, bỏ sót đường ghi ảnh nhân viên.
 - Cách sửa: `process_face(..., **_gate_options)` hấp thụ các khóa gate còn lại (cosine do `compare_embeddings` tiêu thụ), cùng hợp đồng với `_analyze_face_image`.
 - Test: thêm `test_gate_config_keys_are_accepted_by_process_face` và `test_employee_face_image_save_accepts_full_gate_config` (đúng đường `write(attendance_face_image)`).
-- Version `hr_attendance_portal` 19.0.1.3.50 → 19.0.1.3.51; chưa deploy.
+- Version `hr_attendance_portal` 19.0.1.3.50 → 19.0.1.3.51.
+- Kiểm chứng: `agent-verify.sh hr_attendance_portal` trên artifact `20261211-104402-3b02f17eda24` PASS (216 test, 0 failed / 0 error). Deploy staging 10:44 ICT rồi promote prod 10:52 ICT; backup `/home/debian1/kv-odoo-releases/backups/odoo_19-pre-20261211-104402-3b02f17eda24-20261211_105244.dump` (33 MB); `-u hr_attendance_portal`; chỉ restart `kv-odoo19-prod-odoo-1`; HTTP local/public 200; DB `odoo_19` báo `19.0.1.3.51`; 0 Traceback/ERROR sau deploy.
 
 ### 2026-12-10 — Configurable face similarity thresholds (portal 19.0.1.3.49)
 
