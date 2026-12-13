@@ -353,7 +353,7 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
     def test_hour_cell_links_turns_and_reuses_captain_actions(self):
         """A day cell points at the turns behind it, and panel actions are the existing ones."""
         # This test fixes September dates to check cell layout and action wiring,
-        # not the captain's three-day edit window.
+        # not the captain's edit window.
         self.patch(
             type(self.env["hr.attendance"]),
             "_captain_edit_first_day",

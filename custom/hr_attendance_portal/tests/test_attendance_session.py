@@ -935,16 +935,16 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         with self.assertRaises(UserError):
             attendance.with_user(self.captain).action_undo_deny_session(6, "too late")
 
-    def test_captain_can_change_shifts_in_three_day_window(self):
-        for days in (2, 1, 0):
+    def test_captain_can_change_shifts_in_four_day_window(self):
+        for days in (3, 2, 1, 0):
             attendance = self._session_days_ago(days, 6)
             captain = attendance.with_user(self.captain)
             self.assertTrue(captain.can_decide_session, days)
-            captain.action_reduce_regular(4, "inside the three-day window")
+            captain.action_reduce_regular(4, "inside the four-day window")
             self.assertAlmostEqual(attendance.recognized_regular_hours, 4, places=2)
 
-    def test_captain_cannot_change_shifts_older_than_three_days_but_hr_can(self):
-        attendance = self._session_days_ago(3, 9)
+    def test_captain_cannot_change_shifts_older_than_four_days_but_hr_can(self):
+        attendance = self._session_days_ago(4, 9)
         captain = attendance.with_user(self.captain)
         self.assertFalse(captain.can_decide_session)
         self.assertFalse(captain.can_review_overtime)
@@ -961,13 +961,13 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         ):
             with self.assertRaisesRegex(UserError, "Only HR", msg=method):
                 getattr(captain, method)(*args)
-        # HR is not limited by the captain's three-day window.
+        # HR is not limited by the captain's edit window.
         self.assertTrue(attendance.with_user(self.officer).can_decide_session)
         attendance.with_user(self.officer).action_reduce_regular(6, "HR correction")
         self.assertAlmostEqual(attendance.recognized_regular_hours, 6, places=2)
 
-    def test_captain_cannot_undo_deny_on_shift_older_than_three_days(self):
-        attendance = self._session_days_ago(3, 6)
+    def test_captain_cannot_undo_deny_on_shift_older_than_four_days(self):
+        attendance = self._session_days_ago(4, 6)
         self.env["hr.attendance.hour.decision"].sudo().create({
             "attendance_id": attendance.id,
             "decision_type": "deny_session",

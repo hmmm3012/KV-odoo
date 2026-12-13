@@ -181,7 +181,7 @@ class TestHrAttendanceOffsystem(TransactionCase):
 
     def test_captain_can_adjust_and_deny_linked_shift(self):
         # The fixture sits in the previous month; this test checks delegation
-        # to the linked shift, not the captain's three-day edit window.
+        # to the linked shift, not the captain's edit window.
         self.patch(
             type(self.env["hr.attendance"]),
             "_captain_edit_first_day",

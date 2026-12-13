@@ -685,11 +685,12 @@ class HrAttendance(models.Model):
 
     @api.model
     def _captain_edit_first_day(self):
-        """First shift day a captain may still edit: today and two days back."""
-        return self._local_day(fields.Datetime.now()) - timedelta(days=2)
+        """First shift day a captain may still edit: today and three days back."""
+        return self._local_day(fields.Datetime.now()) - timedelta(days=3)
 
     def _captain_edit_window_open(self):
-        """True while this shift is inside the captain's three-day edit window."""
+        """True while this shift is inside the captain's four-day edit window
+        (today plus the three previous days)."""
         self.ensure_one()
         start = self.effective_check_in or self.check_in
         if not start:
@@ -1363,7 +1364,7 @@ class HrAttendance(models.Model):
         self.check_access("read")
 
     def _check_session_decidable(self):
-        """Block captain actions on mirror lots and outside the three-day window."""
+        """Block captain actions on mirror lots and outside the edit window."""
         self.ensure_one()
         if self.env.user.has_group("hr_attendance.group_hr_attendance_officer"):
             return
