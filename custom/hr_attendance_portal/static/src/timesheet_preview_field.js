@@ -1035,15 +1035,22 @@ function enableHourPanel(root, deps) {
     };
 
     const refreshSheet = async () => {
-        const record = deps.getRecord();
-        const refreshGrid = async () => {
-            if (!record?.resId) {
-                return;
-            }
-            await deps.orm.call(record.resModel, "action_preview", [[record.resId]]);
-            await record.load();
-        };
-        await Promise.all([refreshGrid(), reloadOpenShiftForm()]);
+        try {
+            const record = deps.getRecord();
+            const refreshGrid = async () => {
+                if (!record?.resId) {
+                    return;
+                }
+                await deps.orm.call(record.resModel, "action_preview", [[record.resId]]);
+                await record.load();
+            };
+            await Promise.all([refreshGrid(), reloadOpenShiftForm()]);
+        } catch {
+            // A docked shift dialog can outlive the timesheet field (tab
+            // switch, menu navigation). Odoo 19 then rejects service calls
+            // with "Component is destroyed". This runs from a dialog onClose
+            // that nobody awaits, so the rejection must be swallowed here.
+        }
     };
     const unregisterRefresh = registerTimesheetRefresh(refreshSheet);
 

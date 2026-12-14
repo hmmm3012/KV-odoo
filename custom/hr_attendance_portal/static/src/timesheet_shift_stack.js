@@ -180,7 +180,14 @@ patch(dialogService, {
                 ...options,
                 onClose() {
                     const wasRoot = entry.el?.classList.contains("kv-timesheet-shift-root");
-                    userOnClose?.();
+                    // A shift dialog can outlive the timesheet field that
+                    // opened it. Its onClose then calls an ORM service bound
+                    // to the destroyed component, which Odoo 19 rejects with
+                    // "Component is destroyed". Odoo calls this callback
+                    // without catching, so never let it reject.
+                    Promise.resolve()
+                        .then(() => userOnClose?.())
+                        .catch(() => {});
                     if (wasRoot) {
                         refreshTimesheet();
                     }
