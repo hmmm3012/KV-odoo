@@ -6,9 +6,19 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 - Nhánh: `19.0-upgrade` (push lên `origin` — `hmmm3012/KV-odoo`)
 - Việc đang mở (`in_progress`, WIP=1): không có
-- Việc tiếp theo: rà soát screen replay đã lên **cả staging và production** — release `20261215-024037-99be5ed30b25` (portal 19.0.1.3.57). Còn calibration ảnh thật để chốt ngưỡng; kết quả chỉ là tín hiệu cho admin xem lại.
+- Việc tiếp theo: portal .58 (zoom preview + full-frame capture + `face_too_close`) mới lên **staging** release `20261215-040452-82af57de729c`; cần test thiết bị + calibration ngưỡng framing trước khi promote production. Rà soát screen replay đã lên cả staging và production (portal .57), còn calibration ảnh thật để chốt ngưỡng PAD.
 
 ## Nhật ký phiên
+
+### 2026-12-15 — Camera portal zoom preview nhẹ, ảnh chấm công full-frame rộng hơn + chặn `face_too_close` (portal 19.0.1.3.58)
+
+- Preview portal vẽ center-crop ~1.25x của video kèm khung hướng dẫn đặt khuôn mặt; ảnh chụp gửi lên vẫn là **full-frame** từ `<video>` (rộng hơn preview 1.25x mỗi chiều), xin luồng `1280×960` 4:3 ideal, chụp tối đa cạnh dài `768`, encode JPEG thích ứng quality 0.62/0.55/0.48 rồi fallback `512/0.62`, ngân sách ≤ 280 KB (dưới giới hạn server 300 KB). Preview canvas cap 720px; không dùng `track.applyConstraints({zoom})` và không crop ảnh chụp.
+- Server `face_pipeline`: thêm `face_too_close` vào `QUALITY_RECAPTURE`; kiểm tra framing (YuNet box trên ảnh đã resize 512): width ratio ≤ 0.55, height ratio ≤ 0.70, cách mép ≥ 3% cạnh ngắn. Chỉ bật cho `_process_punch_face`/`preview_face` bằng `enforce_framing=True`; `process_face()` mặc định và đường enrollment không đổi. Punch bị reject `face_too_close` vẫn lưu `face_image` để hậu kiểm; thêm selection `face_too_close` + filter **Face Too Close** trong search event; message portal hướng dẫn lùi lại.
+- Admin `punch_photo_field.css` đổi `object-fit: contain` để thấy đủ bối cảnh, không crop ảnh; ảnh event/attendance/face review giữ nguyên kích thước hiển thị.
+- Test thêm framing (biên kích thước/mép/option/enrollment), `preview_face`, và punch thật (không mock `_process_punch_face`) bị reject `face_too_close`, event `rejected` lưu ảnh, không tạo `hr.attendance`. Cô lập `TestFaceReviewBatch` khỏi batch active có sẵn trong template DB (clone từ staging) bằng cancel trong transaction test.
+- Version `19.0.1.3.57` → `19.0.1.3.58`; commits `bcbe04cb61a`, `82af57de729`; release `20261215-040452-82af57de729c` (migration_risk none) deploy **staging** (chưa promote production), `-u hr_attendance_portal`, HTTP `/web/login` + `/attendance` 200.
+- Kiểm chứng: `./scripts/agent-verify.sh hr_attendance_portal` PASS **252 test, 0 failed / 0 error**; ruff/compile/XML/invariants/xpath PASS; `./scripts/e2e-smoke.sh` PASS. Template DB refresh từ staging .58.
+- Chưa kiểm thử thực tế trên điện thoại/trình duyệt và chưa calibration ngưỡng framing/capture size trên ảnh thật; cần làm trước khi tin hoàn toàn hoặc promote production.
 
 ### 2026-12-15 — Rà soát ảnh chấm công bị chụp lại từ màn hình (portal 19.0.1.3.57)
 
@@ -18,7 +28,7 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 - Kết quả: `live`, `screen_replay_suspected`, `print_suspected`, `uncertain`; face outcome `single_face`, `no_face`, `multiple_faces`, `unreadable`, `no_photo`, `error`. Ảnh không copy; dòng kết quả đọc ảnh gốc qua `sudo()` sau ACL chỉ admin; có `checked`/`admin_note`, không sửa event/attendance.
 - Chạy nền: cron `ir_cron_process_face_review` mỗi phút, tối đa `chunk_size=200` ảnh/lần, khóa `pg_try_advisory_xact_lock`, tự dừng 15:45–17:15 ICT (đổi qua system param), snapshot `max_event_id`, cursor `last_event_id`, unique `(batch_id,event_id)`, huỷ/chạy tiếp, một đợt active tại một thời điểm. Kết quả không nhúng vào form batch để tránh tải hàng chục nghìn dòng; mở qua nút **Open Results**.
 - Test: thêm `tests/test_face_review.py` (helper detect/PAD, scope gồm rejected, cron/retry/cancel/quiet hours, ACL/menu cho admin thuần + internal/HR/attendance officer/captain, missing filestore). `./scripts/agent-verify.sh hr_attendance_portal` PASS: **246 test, 0 failed / 0 error**; ruff/compile/XML/invariants/xpath PASS.
-- Fix .57: ảnh event thiếu file trong filestore (staging) không còn làm hỏng cả batch; đọc ảnh lỗi được ghi thành dòng `unreadable`/`error` và batch tiếp tục. Batch đang `queued` trên staging trước đó không chạy vì stack test đặt `ODOO_MAX_CRON_THREADS=0`; production có `max_cron_threads=1` nên cron xử lý bình thường.
+- Fix .57: ảnh event thiếu file trong filestore (staging) không còn làm hỏng cả batch; đọc ảnh lỗi được ghi thành dòng `unreadable`/`error` và batch tiếp tục. Batch `FR/2026/0002` trên staging trước đó kẹt `queued` vì stack test đặt `ODOO_MAX_CRON_THREADS=0`; đã bật thành `1`, recreate container staging, batch chuyển `running`. Production có `max_cron_threads=1` và batch production cũng `running` (600+/15.862 ảnh tại thời điểm ghi). Staging chỉ có 478 file filestore cho 62k attachment nên phần lớn ảnh staging sẽ thành `no_photo`; dùng production để rà soát thật.
 - Release `20261215-024037-99be5ed30b25` (git `99be5ed30b2`, migration_risk none) deploy staging và production; `-u hr_attendance_portal` thành công, chỉ restart container Odoo của từng môi trường. Prod backup `/home/debian1/kv-odoo-releases/backups/odoo_19-pre-20261215-024037-99be5ed30b25-20261215_024851.dump`.
 - Smoke production: local `/web/login` + `/attendance` 200, public `https://hrmkienviet.ddns.net/web/login` 200; DB `odoo_19` báo 19.0.1.3.57; menu **Face Review** có group `Role / Administrator`; cron `Attendance: process face review batches` active mỗi 1 phút; `SHOW jit` = off; log sau restart 0 Traceback/CRITICAL/ERROR.
 - Template `odoo_19_test_tpl` refreshed từ staging .57; `./init.sh` PASS (ruff/compile/xpath/invariants/i18n/doc-drift/module-map/feature-state/secrets/template freshness/HTTP/release pointers). `e2e-smoke.sh` PASS.
