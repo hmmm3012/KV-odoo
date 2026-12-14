@@ -1,6 +1,6 @@
 {
   "project": "kv-odoo-19",
-  "last_updated": "2026-12-10",
+  "last_updated": "2026-12-15",
   "rules": {
     "single_active_feature": true,
     "passing_requires_evidence": true,
@@ -496,6 +496,31 @@
             "./init.sh -> exit 0"
           ],
           "notes": "YuNet quality gate now also measures median face luminance (default 45/255) and runs a MobileNetV2 ONNX mask classifier (default 0.80). Both are company settings with on/off switches; punch and enrollment recapture on failure. Audit event stores face_luma, face_mask_score, face_mask_checked. Mask model data/face_mask_mobilenetv2.onnx (MIT, SHA256 fcc9e8d5...), NHWC 224x224 RGB input. Missing model fails open."
+        }
+      ]
+    },
+    {
+      "id": "portal-screen-replay-review",
+      "priority": 16,
+      "area": "hr_attendance_portal",
+      "phase": 5,
+      "title": "Admin screen-replay review of stored punch photos",
+      "user_visible_behavior": "Only Administrator can create a date/company/employee/department-scoped review of stored punch photos, including rejected punches. YuNet crops the face and MiniFASNetV2 labels it live / screen replay suspected / printed photo suspected / uncertain. Results are review-only and never change attendance.",
+      "status": "passing",
+      "passes": true,
+      "verification": [
+        "./scripts/agent-verify.sh hr_attendance_portal",
+        "./scripts/release-deploy.sh staging 20261215-020639-accbe24feee6 --apply"
+      ],
+      "evidence": [
+        {
+          "at": "2026-12-15 02:14 +07 (UTC+7)",
+          "commands": [
+            "./scripts/agent-verify.sh hr_attendance_portal -> PASS; 0 failed, 0 error(s) of 245 tests (temp DB odoo_19_agent_20261215_020753_2942956)",
+            "./scripts/release-deploy.sh staging 20261215-020639-accbe24feee6 --apply -> deployed; smoke /web/login + /attendance 200",
+            "./init.sh -> exit 0; 20 features, 0 in_progress; template freshness OK"
+          ],
+          "notes": "New hr.attendance.face.review.batch/.line models and admin-only menu; default result_filter=all includes rejected; YuNet 2023mar + MiniFASNetV2 ONNX (Apache-2.0, SHA256 0cbe5caec95c31de9d2ef845cb85407d76aecd1b6a2c0e343f7d35306bfbccb8); cron chunks with advisory lock, 15:45-17:15 ICT pause, cursor/max event snapshot and unique constraint; no event/attendance writes; no active liveness or 3D. Calibration thresholds remain provisional."
         }
       ]
     }
