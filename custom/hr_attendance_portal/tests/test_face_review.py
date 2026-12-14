@@ -425,7 +425,7 @@ class TestFaceReviewSecurity(TransactionCase):
         cls.company = cls.env.company
         cls.employee = cls.env["hr.employee"].create({
             "name": "Face Review Sec Employee",
-            "emp_code": "KV-FR-SEC",
+            "emp_code": "KV-FR-SEC1",
             "company_id": cls.company.id,
         })
         cls.event = cls.env["hr.attendance.event"].create({
@@ -504,4 +504,4 @@ class TestFaceReviewSecurity(TransactionCase):
         self.assertTrue(self.line.checked)
         self.assertEqual(self.line.checked_by, self.admin)
         with self.assertRaises(AccessError):
-            self.line.with_user(self.settings_admin).action_mark_checked()
+            self.line.with_user(self.hr_manager).action_mark_checked()

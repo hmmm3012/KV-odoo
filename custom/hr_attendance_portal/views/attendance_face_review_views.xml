@@ -33,6 +33,7 @@
                     <button name="action_start" type="object" string="Start Review" class="btn-primary" invisible="state != 'draft'"/>
                     <button name="action_cancel" type="object" string="Cancel" class="btn-secondary" invisible="state not in ('queued', 'running')" confirm="Cancel this review?"/>
                     <button name="action_retry" type="object" string="Retry" class="btn-primary" invisible="state not in ('failed', 'cancelled')"/>
+                    <button name="action_open_lines" type="object" string="Open Results" class="btn-secondary" invisible="processed_count == 0"/>
                     <field name="state" widget="statusbar" statusbar_visible="draft,queued,running,done"/>
                 </header>
                 <sheet>

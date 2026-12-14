@@ -17,6 +17,7 @@ Cập nhật ngày 09/12/2026 trên nhánh `19.0-upgrade`, DB test `odoo_19_test
 Cổng chấm công `/attendance` (mã NV + PIN, không cần tài khoản Odoo), GPS/WiFi (IP công cộng), ảnh chấm công, kiosk dùng chung, workplaces, audit. Ghi `hr.attendance` sau khi kiểm PIN/session.
 
 - Nhóm riêng: `hr_attendance_portal.group_hr_attendance_site_captain` (EN: Department Captain, VI: **Đội trưởng bộ phận**). Chỉ đọc nhân viên/chấm công trong phòng được ủy quyền, không tạo/sửa/xóa.
+- Rà soát screen replay (chỉ `base.group_system`): `hr.attendance.face.review.batch` / `.line` quét ảnh `hr.attendance.event.face_image` bằng YuNet (detect/crop) + MiniFASNetV2 (passive 2D PAD), chạy cron từng khúc, không sửa event/attendance. Không phải xác minh danh tính hay 3D; kết quả chỉ để admin xem lại.
 - Test: 9 file trong `custom/hr_attendance_portal/tests/` (`test_attendance_api`, concurrency, geofence, public IP, security, session, timesheet, department_structure, face_pipeline).
 - README hiện có (`custom/hr_attendance_portal/README.md`) vẫn mở đầu bằng "Odoo 18"; module trên nhánh này đã port lên 19 (`cd8608e4b13` và các commit sau).
 

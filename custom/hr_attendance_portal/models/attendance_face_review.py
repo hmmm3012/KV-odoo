@@ -271,6 +271,7 @@ class HrAttendanceFaceReviewBatch(models.Model):
 
     def _scope_stats(self):
         self.ensure_one()
+        self.env.flush_all()
         where, params = self._scope_where()
         self.env.cr.execute(
             "SELECT COUNT(*), COALESCE(MAX(e.id), 0) FROM hr_attendance_event e WHERE " + where,
@@ -281,6 +282,7 @@ class HrAttendanceFaceReviewBatch(models.Model):
 
     def _next_event_ids(self, limit):
         self.ensure_one()
+        self.env.flush_all()
         where, params = self._scope_where(self.max_event_id or 0)
         where += " AND e.id > %s ORDER BY e.id LIMIT %s"
         params = list(params) + [self.last_event_id or 0, int(limit)]
@@ -701,8 +703,9 @@ class HrAttendanceFaceReviewLine(models.Model):
     @api.depends("event_id")
     def _compute_photo(self):
         for line in self:
-            if line.event_id:
-                line.photo = line.event_id.sudo().with_context(bin_size=False).face_image
+            event = line.sudo().event_id
+            if event:
+                line.photo = event.with_context(bin_size=False).face_image
             else:
                 line.photo = False
 

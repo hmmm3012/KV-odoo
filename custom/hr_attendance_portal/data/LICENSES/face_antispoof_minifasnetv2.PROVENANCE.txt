@@ -1,0 +1,44 @@
+MiniFASNetV2 (2.7_80x80) — face anti-spoofing / liveness model
+============================================================
+
+Files in this module
+--------------------
+data/face_antispoof_minifasnetv2.onnx
+  SHA256 0cbe5caec95c31de9d2ef845cb85407d76aecd1b6a2c0e343f7d35306bfbccb8
+  Size   1744126 bytes
+
+Upstream project
+----------------
+minivision-ai/Silent-Face-Anti-Spoofing
+  https://github.com/minivision-ai/Silent-Face-Anti-Spoofing
+  License: Apache License 2.0 (see face_antispoof_minifasnetv2.Apache-2.0.txt)
+  Weights: resources/anti_spoof_models/2.7_80x80_MiniFASNetV2.pth
+  Weights SHA256: a5eb02e1843f19b5386b953cc4c9f011c3f985d0ee2bb9819eea9a142099bec0
+
+ONNX export
+-----------
+QingHeYang/Silent-Face-Anti-Spoofing-onnx (Apache-2.0, follows upstream)
+  https://github.com/QingHeYang/Silent-Face-Anti-Spoofing-onnx
+  onnx/2.7_80x80_MiniFASNetV2.onnx
+  Obtained 2026-12-15. The export was smoke-tested with OpenCV DNN inside the
+  Odoo 19 staging container against the upstream sample images:
+    image_F1.jpg / image_F2.jpg -> screen class
+    image_T1.jpg / image_T2.jpg -> live class
+
+Expected preprocessing (implemented in models/face_liveness.py)
+---------------------------------------------------------------
+1. Detect one face (YuNet 2023mar).
+2. Expand the face box by scale 2.7 around its center, clamped to the image.
+3. Resize the BGR crop to 80x80.
+4. Convert to float32 in [0, 255], CHW layout, batch size 1.
+   Do not divide by 255 and do not convert BGR to RGB.
+
+Output classes
+--------------
+index 0 = printed photo (paper)
+index 1 = live face
+index 2 = screen / replay
+
+The model is a passive single-frame 2D classifier. It is not a 3D/depth sensor,
+not active liveness, and not a guarantee against high-quality replay or
+deepfake attacks. It is only a review signal for administrators.
