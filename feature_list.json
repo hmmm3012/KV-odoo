@@ -510,17 +510,17 @@
       "passes": true,
       "verification": [
         "./scripts/agent-verify.sh hr_attendance_portal",
-        "./scripts/release-deploy.sh staging 20261215-020639-accbe24feee6 --apply"
+        "./scripts/release-deploy.sh prod 20261215-024037-99be5ed30b25 --apply --yes-prod"
       ],
       "evidence": [
         {
-          "at": "2026-12-15 02:14 +07 (UTC+7)",
+          "at": "2026-12-15 02:48 +07 (UTC+7)",
           "commands": [
-            "./scripts/agent-verify.sh hr_attendance_portal -> PASS; 0 failed, 0 error(s) of 245 tests (temp DB odoo_19_agent_20261215_020753_2942956)",
-            "./scripts/release-deploy.sh staging 20261215-020639-accbe24feee6 --apply -> deployed; smoke /web/login + /attendance 200",
+            "./scripts/agent-verify.sh hr_attendance_portal -> PASS; 0 failed, 0 error(s) of 246 tests (temp DB odoo_19_agent_20261215_024147_2971780)",
+            "./scripts/release-deploy.sh prod 20261215-024037-99be5ed30b25 --apply --yes-prod -> deployed; local /web/login + /attendance 200; public 200",
             "./init.sh -> exit 0; 20 features, 0 in_progress; template freshness OK"
           ],
-          "notes": "New hr.attendance.face.review.batch/.line models and admin-only menu; default result_filter=all includes rejected; YuNet 2023mar + MiniFASNetV2 ONNX (Apache-2.0, SHA256 0cbe5caec95c31de9d2ef845cb85407d76aecd1b6a2c0e343f7d35306bfbccb8); cron chunks with advisory lock, 15:45-17:15 ICT pause, cursor/max event snapshot and unique constraint; no event/attendance writes; no active liveness or 3D. Calibration thresholds remain provisional."
+          "notes": "hr_attendance_portal 19.0.1.3.57 on staging and production. New hr.attendance.face.review.batch/.line models and admin-only menu; default result_filter=all includes rejected; YuNet 2023mar + MiniFASNetV2 ONNX (Apache-2.0, SHA256 0cbe5caec95c31de9d2ef845cb85407d76aecd1b6a2c0e343f7d35306bfbccb8); cron chunks with advisory lock, 15:45-17:15 ICT pause, cursor/max event snapshot and unique constraint; missing filestore files become unreadable lines and do not abort the batch; no event/attendance writes; no active liveness or 3D. Production DB backup odoo_19-pre-20261215-024037-99be5ed30b25-20261215_024851.dump. Calibration thresholds remain provisional."
         }
       ]
     }

@@ -6,21 +6,23 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 - Nhánh: `19.0-upgrade` (push lên `origin` — `hmmm3012/KV-odoo`)
 - Việc đang mở (`in_progress`, WIP=1): không có
-- Việc tiếp theo: rà soát screen replay đã lên staging — release `20261215-020639-accbe24feee6` (portal 19.0.1.3.56); production vẫn `20261214-162936-b107ce20c677` (portal 19.0.1.3.55). Cần admin calibration ảnh thật và duyệt promote trước khi lên production.
+- Việc tiếp theo: rà soát screen replay đã lên **cả staging và production** — release `20261215-024037-99be5ed30b25` (portal 19.0.1.3.57). Còn calibration ảnh thật để chốt ngưỡng; kết quả chỉ là tín hiệu cho admin xem lại.
 
 ## Nhật ký phiên
 
-### 2026-12-15 — Rà soát ảnh chấm công bị chụp lại từ màn hình (portal 19.0.1.3.56)
+### 2026-12-15 — Rà soát ảnh chấm công bị chụp lại từ màn hình (portal 19.0.1.3.57)
 
 - Mục tiêu chốt với admin: chỉ admin rà soát ảnh đã lưu để tìm dấu hiệu chụp lại màn hình; quét cả lượt `rejected`; dùng MiniFASNet (không SDK thương mại); không làm active liveness/3D, không đổi luồng chấm công.
 - Thêm `hr.attendance.face.review.batch` / `.line` và menu **Face Review** dưới Chấm công, chỉ `base.group_system` (menu, ACL, record rule multi-company, method guard). Root menu Chấm công được mở thêm cho `base.group_system` để admin thuần cũng thấy menu.
 - Pipeline rà soát: YuNet 2023mar detect/crop (ngưỡng audit score 0.70, cạnh nhỏ 20 px, rộng ≥ 3% ảnh) + **MiniFASNetV2 2.7_80x80** ONNX (`data/face_antispoof_minifasnetv2.onnx`, Apache-2.0, SHA256 `0cbe5caec95c31de9d2ef845cb85407d76aecd1b6a2c0e343f7d35306bfbccb8`, crop scale 2.7, input 80×80 BGR [0,255], lớp 0 giấy / 1 người thật / 2 màn hình). Không dùng SFace/model mask/đo sáng trong đường rà soát.
 - Kết quả: `live`, `screen_replay_suspected`, `print_suspected`, `uncertain`; face outcome `single_face`, `no_face`, `multiple_faces`, `unreadable`, `no_photo`, `error`. Ảnh không copy; dòng kết quả đọc ảnh gốc qua `sudo()` sau ACL chỉ admin; có `checked`/`admin_note`, không sửa event/attendance.
 - Chạy nền: cron `ir_cron_process_face_review` mỗi phút, tối đa `chunk_size=200` ảnh/lần, khóa `pg_try_advisory_xact_lock`, tự dừng 15:45–17:15 ICT (đổi qua system param), snapshot `max_event_id`, cursor `last_event_id`, unique `(batch_id,event_id)`, huỷ/chạy tiếp, một đợt active tại một thời điểm. Kết quả không nhúng vào form batch để tránh tải hàng chục nghìn dòng; mở qua nút **Open Results**.
-- Test: thêm `tests/test_face_review.py` (helper detect/PAD, scope gồm rejected, cron/retry/cancel/quiet hours, ACL/menu cho admin thuần + internal/HR/attendance officer/captain). `./scripts/agent-verify.sh hr_attendance_portal` PASS: **245 test, 0 failed / 0 error**; ruff/compile/XML/invariants/xpath PASS.
-- Release `20261215-020639-accbe24feee6` (git `accbe24feee`, migration_risk none) deploy staging: `-u hr_attendance_portal` thành công, chỉ restart `kv-odoo-19-test-odoo-1`, HTTP 8269 `/web/login` + `/attendance` 200; DB `odoo_19_test` báo 19.0.1.3.56.
-- Template `odoo_19_test_tpl` refreshed từ staging .56; `./init.sh` PASS (ruff/compile/xpath/invariants/i18n/doc-drift/module-map/feature-state/secrets/template freshness/HTTP/release pointers). `e2e-smoke.sh` PASS.
-- Chưa promote production. Chưa calibration trên ảnh thật: ngưỡng mặc định live 0.80 / screen 0.50 / print 0.50 chỉ là khởi đầu; cần chạy mẫu người thật + ảnh chụp màn hình và chốt ngưỡng trước khi tin kết quả.
+- Test: thêm `tests/test_face_review.py` (helper detect/PAD, scope gồm rejected, cron/retry/cancel/quiet hours, ACL/menu cho admin thuần + internal/HR/attendance officer/captain, missing filestore). `./scripts/agent-verify.sh hr_attendance_portal` PASS: **246 test, 0 failed / 0 error**; ruff/compile/XML/invariants/xpath PASS.
+- Fix .57: ảnh event thiếu file trong filestore (staging) không còn làm hỏng cả batch; đọc ảnh lỗi được ghi thành dòng `unreadable`/`error` và batch tiếp tục. Batch đang `queued` trên staging trước đó không chạy vì stack test đặt `ODOO_MAX_CRON_THREADS=0`; production có `max_cron_threads=1` nên cron xử lý bình thường.
+- Release `20261215-024037-99be5ed30b25` (git `99be5ed30b2`, migration_risk none) deploy staging và production; `-u hr_attendance_portal` thành công, chỉ restart container Odoo của từng môi trường. Prod backup `/home/debian1/kv-odoo-releases/backups/odoo_19-pre-20261215-024037-99be5ed30b25-20261215_024851.dump`.
+- Smoke production: local `/web/login` + `/attendance` 200, public `https://hrmkienviet.ddns.net/web/login` 200; DB `odoo_19` báo 19.0.1.3.57; menu **Face Review** có group `Role / Administrator`; cron `Attendance: process face review batches` active mỗi 1 phút; `SHOW jit` = off; log sau restart 0 Traceback/CRITICAL/ERROR.
+- Template `odoo_19_test_tpl` refreshed từ staging .57; `./init.sh` PASS (ruff/compile/xpath/invariants/i18n/doc-drift/module-map/feature-state/secrets/template freshness/HTTP/release pointers). `e2e-smoke.sh` PASS.
+- Chưa calibration trên ảnh thật: ngưỡng mặc định live 0.80 / screen 0.50 / print 0.50 chỉ là khởi đầu; cần chạy mẫu người thật + ảnh chụp màn hình và chốt ngưỡng trước khi tin kết quả.
 
 ### 2026-12-14 — Ca cần xử lý ẩn ca đã chốt (portal 19.0.1.3.55)
 
