@@ -6,9 +6,19 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 - Nhánh: `19.0-upgrade` (push lên `origin` — `hmmm3012/KV-odoo`)
 - Việc đang mở (`in_progress`, WIP=1): không có
-- Việc tiếp theo: không có bản staging nào chờ promote; production đang chạy release `20261211-191653-c30256b2baf5` (portal 19.0.1.3.52)
+- Việc tiếp theo: promote release `20261214-162936-b107ce20c677` (portal 19.0.1.3.55) lên production ngoài giờ chấm công; production đang chạy release `20261214-112232-7b82be9cf4fb` (portal 19.0.1.3.54)
 
 ## Nhật ký phiên
+
+### 2026-12-14 — Ca cần xử lý ẩn ca đã chốt (portal 19.0.1.3.55)
+
+- "Ca cần xử lý" (`action_site_captain_session`) vẫn hiện ca HR đã chốt vì `exception_code = missing_checkout` còn nguyên sau khi chốt; domain cũ chỉ lọc `pending_review`, nhánh exception không loại `closed`.
+- Domain thêm `('session_state', '!=', 'closed')`. Bỏ chốt ca đưa `session_state` về `pending_review` nên ca xuất hiện lại bình thường.
+- Test mới `test_closed_session_leaves_captain_queue`: ca 15 giờ (missing_checkout) có trong queue → HR chốt thì biến mất → bỏ chốt thì trở lại.
+- Version 19.0.1.3.54 → 19.0.1.3.55; commit `b107ce20c67`.
+- Release `20261214-162936-b107ce20c677` (migration_risk none) deploy staging 16:30 ICT: `-u hr_attendance_portal` 27.6s, chỉ restart `kv-odoo-19-test-odoo-1`; HTTP 8269 `/web/login` + `/attendance` 200; DB `odoo_19_test` báo 19.0.1.3.55 và domain mới.
+- `agent-verify.sh hr_attendance_portal` trên artifact vừa deploy PASS: 222 test, 0 failed / 0 error; `e2e-smoke.sh` PASS; 0 ERROR/Traceback trong log staging sau restart (traceback `cursor already closed` lúc shutdown là noise đã biết).
+- Chưa promote production: thời điểm deploy 16:30 ICT nằm trong giờ chấm công.
 
 ### 2026-12-11 — Phát hiện client dùng script gọi API (portal 19.0.1.3.52)
 
