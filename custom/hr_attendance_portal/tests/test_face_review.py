@@ -313,6 +313,7 @@ class TestFaceReviewBatch(TransactionCase):
         self._create_event()
         batch = self._create_batch()
         self._start(batch)
+        self.env.invalidate_all()
         from odoo.addons.base.models.ir_attachment import IrAttachment
         with patch.object(IrAttachment, "_file_read", side_effect=FileNotFoundError("missing")):
             batch._process_chunk()
