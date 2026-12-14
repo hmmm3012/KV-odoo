@@ -193,7 +193,12 @@ def _min_face_width(image):
     return max(MIN_FACE_PIXELS, int(width * MIN_FACE_WIDTH_RATIO))
 
 
-def _detect_with_yunet(image):
+AUDIT_MIN_FACE_PX = 20
+AUDIT_MIN_FACE_WIDTH_RATIO = 0.03
+
+
+def _run_yunet(image):
+    """Run YuNet and return raw face rows, [] for no face, None for unavailable."""
     detector = _get_yunet_detector()
     if detector is None:
         return None
@@ -208,15 +213,98 @@ def _detect_with_yunet(image):
         _logger.exception("YuNet face detection failed.")
         return None
     if faces is None or len(faces) == 0:
-        return 0
+        return []
+    return [row for row in np.atleast_2d(faces)]
+
+
+def _detect_with_yunet(image):
+    faces = _run_yunet(image)
+    if faces is None:
+        return None
     min_width = _min_face_width(image)
     count = 0
-    for face in np.atleast_2d(faces):
+    for face in faces:
         face_width = float(face[2])
         score = float(face[-1])
         if face_width >= min_width and score >= SCORE_THRESHOLD:
             count += 1
     return count
+
+
+def detect_faces_in_image(image, min_score=None, min_side_px=AUDIT_MIN_FACE_PX,
+                          min_width_ratio=AUDIT_MIN_FACE_WIDTH_RATIO):
+    """Return all faces above the audit threshold without changing live face_count rules."""
+    import time
+
+    started = time.perf_counter()
+    height, width = image.shape[:2]
+    result = {
+        "available": False,
+        "decoded": True,
+        "width": int(width),
+        "height": int(height),
+        "faces": [],
+        "duration_ms": 0.0,
+    }
+    rows = _run_yunet(image)
+    if rows is None:
+        result["duration_ms"] = round((time.perf_counter() - started) * 1000.0, 3)
+        return result
+    result["available"] = True
+    threshold = SCORE_THRESHOLD if min_score is None else max(SCORE_THRESHOLD, float(min_score))
+    min_width = max(int(min_side_px), int(width * float(min_width_ratio)))
+    for row in rows:
+        x, y, box_w, box_h = (float(value) for value in row[:4])
+        score = float(row[-1])
+        if score < threshold or box_w < min_width or box_h < int(min_side_px):
+            continue
+        result["faces"].append({
+            "x": x,
+            "y": y,
+            "w": box_w,
+            "h": box_h,
+            "score": score,
+            "box": [x, y, box_w, box_h],
+            "box_norm": [x / width, y / height, box_w / width, box_h / height],
+        })
+    result["faces"].sort(key=lambda item: item["score"], reverse=True)
+    result["duration_ms"] = round((time.perf_counter() - started) * 1000.0, 3)
+    return result
+
+
+def detect_faces(image_bytes, min_score=None, min_side_px=AUDIT_MIN_FACE_PX,
+                 min_width_ratio=AUDIT_MIN_FACE_WIDTH_RATIO):
+    """Decode, resize and return audit face detections for one photo."""
+    import time
+
+    started = time.perf_counter()
+    result = {
+        "available": False,
+        "decoded": False,
+        "width": 0,
+        "height": 0,
+        "faces": [],
+        "duration_ms": 0.0,
+    }
+    try:
+        import cv2  # noqa: F401
+        import numpy  # noqa: F401
+    except ImportError:
+        return result
+    image = _decode_image(image_bytes)
+    if image is None:
+        result["available"] = _get_yunet_detector() is not None
+        result["duration_ms"] = round((time.perf_counter() - started) * 1000.0, 3)
+        return result
+    image = _image_for_detect(image)
+    result = detect_faces_in_image(
+        image,
+        min_score=min_score,
+        min_side_px=min_side_px,
+        min_width_ratio=min_width_ratio,
+    )
+    result["decoded"] = True
+    return result
 
 
 def _get_yunet_detector():

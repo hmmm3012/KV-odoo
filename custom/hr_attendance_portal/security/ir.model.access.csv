@@ -71,3 +71,5 @@ access_hr_department_off_captain,hr.department.off.captain,model_hr_department_o
 access_hr_department_off_export_hr_user,hr.department.off.export.hr.user,model_hr_department_off_export,hr.group_hr_user,1,1,1,1
 access_hr_department_off_export_officer,hr.department.off.export.officer,model_hr_department_off_export,hr_attendance.group_hr_attendance_officer,1,1,1,1
 access_hr_department_off_export_captain,hr.department.off.export.captain,model_hr_department_off_export,group_hr_attendance_site_captain,1,1,1,1
+access_hr_attendance_face_review_batch_system,hr.attendance.face.review.batch.system,model_hr_attendance_face_review_batch,base.group_system,1,1,1,1
+access_hr_attendance_face_review_line_system,hr.attendance.face.review.line.system,model_hr_attendance_face_review_line,base.group_system,1,1,1,1

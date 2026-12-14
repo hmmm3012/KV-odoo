@@ -27,3 +27,4 @@ from . import ir_actions_act_window
 from . import res_company
 from . import res_config_settings
 from . import attendance_portal
+from . import attendance_face_review

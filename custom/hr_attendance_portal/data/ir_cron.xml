@@ -39,4 +39,14 @@
         <field name="interval_type">days</field>
         <field name="active">True</field>
     </record>
+
+    <record id="ir_cron_process_face_review" model="ir.cron">
+        <field name="name">Attendance: process face review batches</field>
+        <field name="model_id" ref="model_hr_attendance_face_review_batch"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_process_batches()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">minutes</field>
+        <field name="active">True</field>
+    </record>
 </odoo>

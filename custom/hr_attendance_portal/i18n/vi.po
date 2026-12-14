@@ -2223,3 +2223,439 @@ msgstr "Độ khớp cosine dưới ngưỡng này: nhân viên phải chụp l�
 #: code:addons/hr_attendance_portal/models/res_company.py:0
 msgid "Ngưỡng độ khớp khuôn mặt phải thỏa mãn: 0 < ngưỡng chụp lại < ngưỡng chấp nhận ≤ 1."
 msgstr "Ngưỡng độ khớp khuôn mặt phải thỏa mãn: 0 < ngưỡng chụp lại < ngưỡng chấp nhận ≤ 1."
+
+#. module: hr_attendance_portal
+msgid "Attendance Face Review Batch"
+msgstr "Đợt rà soát khuôn mặt chấm công"
+
+#. module: hr_attendance_portal
+msgid "Attendance Face Review Line"
+msgstr "Kết quả rà soát khuôn mặt"
+
+#. module: hr_attendance_portal
+msgid "Face Review"
+msgstr "Rà soát khuôn mặt"
+
+#. module: hr_attendance_portal
+msgid "Face Review Results"
+msgstr "Kết quả rà soát khuôn mặt"
+
+#. module: hr_attendance_portal
+msgid "Status"
+msgstr "Trạng thái"
+
+#. module: hr_attendance_portal
+msgid "Company"
+msgstr "Công ty"
+
+#. module: hr_attendance_portal
+msgid "From Date"
+msgstr "Từ ngày"
+
+#. module: hr_attendance_portal
+msgid "To Date"
+msgstr "Đến ngày"
+
+#. module: hr_attendance_portal
+msgid "All Sources"
+msgstr "Tất cả nguồn"
+
+#. module: hr_attendance_portal
+msgid "Punch Result"
+msgstr "Kết quả lượt chấm"
+
+#. module: hr_attendance_portal
+msgid "All Results"
+msgstr "Tất cả kết quả"
+
+#. module: hr_attendance_portal
+msgid "Accepted (Success + Needs Review)"
+msgstr "Đã ghi nhận (Thành công + Cần xác minh)"
+
+#. module: hr_attendance_portal
+msgid "Employees"
+msgstr "Nhân viên"
+
+#. module: hr_attendance_portal
+msgid "Photos to Review"
+msgstr "Số ảnh cần rà soát"
+
+#. module: hr_attendance_portal
+msgid "Processed"
+msgstr "Đã xử lý"
+
+#. module: hr_attendance_portal
+msgid "Progress"
+msgstr "Tiến độ"
+
+#. module: hr_attendance_portal
+msgid "Last Event Snapshot"
+msgstr "Mốc lượt chấm cuối"
+
+#. module: hr_attendance_portal
+msgid "Last Processed Event"
+msgstr "Lượt đã xử lý gần nhất"
+
+#. module: hr_attendance_portal
+msgid "Live"
+msgstr "Người thật"
+
+#. module: hr_attendance_portal
+msgid "Screen Replay"
+msgstr "Nghi chụp lại màn hình"
+
+#. module: hr_attendance_portal
+msgid "Printed Photo"
+msgstr "Nghi ảnh in"
+
+#. module: hr_attendance_portal
+msgid "Uncertain"
+msgstr "Chưa chắc chắn"
+
+#. module: hr_attendance_portal
+msgid "No Face"
+msgstr "Không có khuôn mặt"
+
+#. module: hr_attendance_portal
+msgid "Multiple Faces"
+msgstr "Nhiều khuôn mặt"
+
+#. module: hr_attendance_portal
+msgid "Unreadable"
+msgstr "Ảnh không đọc được"
+
+#. module: hr_attendance_portal
+msgid "Missing Photo"
+msgstr "Thiếu ảnh"
+
+#. module: hr_attendance_portal
+msgid "Errors"
+msgstr "Lỗi"
+
+#. module: hr_attendance_portal
+msgid "Face Detector"
+msgstr "Model phát hiện khuôn mặt"
+
+#. module: hr_attendance_portal
+msgid "Detector SHA256"
+msgstr "SHA256 model phát hiện"
+
+#. module: hr_attendance_portal
+msgid "Detector Threshold"
+msgstr "Ngưỡng phát hiện"
+
+#. module: hr_attendance_portal
+msgid "Detect Max Side"
+msgstr "Cạnh dài tối đa khi phát hiện"
+
+#. module: hr_attendance_portal
+msgid "Liveness Model"
+msgstr "Model kiểm tra người thật"
+
+#. module: hr_attendance_portal
+msgid "Liveness SHA256"
+msgstr "SHA256 model kiểm tra người thật"
+
+#. module: hr_attendance_portal
+msgid "Live Threshold"
+msgstr "Ngưỡng người thật"
+
+#. module: hr_attendance_portal
+msgid "Screen Threshold"
+msgstr "Ngưỡng nghi màn hình"
+
+#. module: hr_attendance_portal
+msgid "Print Threshold"
+msgstr "Ngưỡng nghi ảnh in"
+
+#. module: hr_attendance_portal
+msgid "Requested By"
+msgstr "Người yêu cầu"
+
+#. module: hr_attendance_portal
+msgid "Started At"
+msgstr "Bắt đầu lúc"
+
+#. module: hr_attendance_portal
+msgid "Finished At"
+msgstr "Kết thúc lúc"
+
+#. module: hr_attendance_portal
+msgid "Last Error"
+msgstr "Lỗi gần nhất"
+
+#. module: hr_attendance_portal
+msgid "Results"
+msgstr "Kết quả"
+
+#. module: hr_attendance_portal
+msgid "Count Photos"
+msgstr "Đếm số ảnh"
+
+#. module: hr_attendance_portal
+msgid "Start Review"
+msgstr "Bắt đầu rà soát"
+
+#. module: hr_attendance_portal
+msgid "Cancel"
+msgstr "Huỷ"
+
+#. module: hr_attendance_portal
+msgid "Retry"
+msgstr "Chạy tiếp"
+
+#. module: hr_attendance_portal
+msgid "Scope"
+msgstr "Phạm vi"
+
+#. module: hr_attendance_portal
+msgid "Model Snapshot"
+msgstr "Thông tin model"
+
+#. module: hr_attendance_portal
+msgid "Summary"
+msgstr "Tổng hợp"
+
+#. module: hr_attendance_portal
+msgid "Liveness Results"
+msgstr "Kết quả kiểm tra người thật"
+
+#. module: hr_attendance_portal
+msgid "Face Results"
+msgstr "Kết quả phát hiện khuôn mặt"
+
+#. module: hr_attendance_portal
+msgid "Face Result"
+msgstr "Kết quả khuôn mặt"
+
+#. module: hr_attendance_portal
+msgid "Liveness Result"
+msgstr "Kết quả người thật"
+
+#. module: hr_attendance_portal
+msgid "Screen Replay Suspected"
+msgstr "Nghi chụp lại màn hình"
+
+#. module: hr_attendance_portal
+msgid "Printed Photo Suspected"
+msgstr "Nghi ảnh in"
+
+#. module: hr_attendance_portal
+msgid "Liveness Error"
+msgstr "Lỗi kiểm tra người thật"
+
+#. module: hr_attendance_portal
+msgid "Punch Type"
+msgstr "Loại lượt chấm"
+
+#. module: hr_attendance_portal
+msgid "Punch"
+msgstr "Lượt chấm công"
+
+#. module: hr_attendance_portal
+msgid "Review Result"
+msgstr "Kết quả rà soát"
+
+#. module: hr_attendance_portal
+msgid "Admin Review"
+msgstr "Admin xem lại"
+
+#. module: hr_attendance_portal
+msgid "Mark Checked"
+msgstr "Đánh dấu đã kiểm tra"
+
+#. module: hr_attendance_portal
+msgid "Open Attendance Event"
+msgstr "Mở lượt chấm công"
+
+#. module: hr_attendance_portal
+msgid "Checked"
+msgstr "Đã kiểm tra"
+
+#. module: hr_attendance_portal
+msgid "Checked By"
+msgstr "Người kiểm tra"
+
+#. module: hr_attendance_portal
+msgid "Checked At"
+msgstr "Kiểm tra lúc"
+
+#. module: hr_attendance_portal
+msgid "Admin Note"
+msgstr "Ghi chú của admin"
+
+#. module: hr_attendance_portal
+msgid "Employee Name"
+msgstr "Tên nhân viên"
+
+#. module: hr_attendance_portal
+msgid "Employee Code"
+msgstr "Mã nhân viên"
+
+#. module: hr_attendance_portal
+msgid "Department"
+msgstr "Phòng ban"
+
+#. module: hr_attendance_portal
+msgid "Department Name"
+msgstr "Tên phòng ban"
+
+#. module: hr_attendance_portal
+msgid "Live Pipeline Faces"
+msgstr "Số mặt pipeline hiện tại"
+
+#. module: hr_attendance_portal
+msgid "Max Detector Score"
+msgstr "Điểm phát hiện cao nhất"
+
+#. module: hr_attendance_portal
+msgid "Live Score"
+msgstr "Điểm người thật"
+
+#. module: hr_attendance_portal
+msgid "Paper Score"
+msgstr "Điểm ảnh in"
+
+#. module: hr_attendance_portal
+msgid "Screen Score"
+msgstr "Điểm màn hình"
+
+#. module: hr_attendance_portal
+msgid "Face Boxes"
+msgstr "Toạ độ khuôn mặt"
+
+#. module: hr_attendance_portal
+msgid "Image Width"
+msgstr "Chiều rộng ảnh"
+
+#. module: hr_attendance_portal
+msgid "Image Height"
+msgstr "Chiều cao ảnh"
+
+#. module: hr_attendance_portal
+msgid "Processing Time (ms)"
+msgstr "Thời gian xử lý (ms)"
+
+#. module: hr_attendance_portal
+msgid "Error"
+msgstr "Lỗi"
+
+#. module: hr_attendance_portal
+msgid "Face Anomaly"
+msgstr "Bất thường khuôn mặt"
+
+#. module: hr_attendance_portal
+msgid "Suspected Spoof"
+msgstr "Nghi giả mạo"
+
+#. module: hr_attendance_portal
+msgid "Unchecked"
+msgstr "Chưa kiểm tra"
+
+#. module: hr_attendance_portal
+msgid "Draft"
+msgstr "Nháp"
+
+#. module: hr_attendance_portal
+msgid "Queued"
+msgstr "Đang chờ"
+
+#. module: hr_attendance_portal
+msgid "Running"
+msgstr "Đang chạy"
+
+#. module: hr_attendance_portal
+msgid "Done"
+msgstr "Hoàn tất"
+
+#. module: hr_attendance_portal
+msgid "Failed"
+msgstr "Thất bại"
+
+#. module: hr_attendance_portal
+msgid "Cancelled"
+msgstr "Đã huỷ"
+
+#. module: hr_attendance_portal
+msgid "Failed or Cancelled"
+msgstr "Thất bại hoặc đã huỷ"
+
+#. module: hr_attendance_portal
+msgid "Create a review to scan stored punch photos for screen replay signals."
+msgstr "Tạo đợt rà soát để quét ảnh chấm công đã lưu, tìm dấu hiệu chụp lại màn hình."
+
+#. module: hr_attendance_portal
+msgid "No face reviews yet"
+msgstr "Chưa có đợt rà soát khuôn mặt"
+
+#. module: hr_attendance_portal
+msgid "Only administrators can run attendance face reviews."
+msgstr "Chỉ quản trị viên được chạy rà soát khuôn mặt chấm công."
+
+#. module: hr_attendance_portal
+msgid "Only administrators can review attendance photos."
+msgstr "Chỉ quản trị viên được xem lại ảnh chấm công."
+
+#. module: hr_attendance_portal
+msgid "A review cannot change its scope after it has started. Create a new review instead."
+msgstr "Không thể đổi phạm vi sau khi đợt rà soát đã bắt đầu. Hãy tạo đợt mới."
+
+#. module: hr_attendance_portal
+msgid "Only draft reviews can be counted."
+msgstr "Chỉ đợt rà soát nháp mới được đếm ảnh."
+
+#. module: hr_attendance_portal
+msgid "%(count)s punch photos match this review."
+msgstr "%(count)s ảnh chấm công khớp với đợt rà soát này."
+
+#. module: hr_attendance_portal
+msgid "Only draft reviews can be started."
+msgstr "Chỉ đợt rà soát nháp mới được bắt đầu."
+
+#. module: hr_attendance_portal
+msgid "The from date must be before the to date."
+msgstr "Từ ngày phải trước đến ngày."
+
+#. module: hr_attendance_portal
+msgid "Another face review is already queued or running. Wait for it to finish."
+msgstr "Đang có một đợt rà soát khác chờ hoặc đang chạy. Hãy đợi đợt đó xong."
+
+#. module: hr_attendance_portal
+msgid "The YuNet face detector is unavailable."
+msgstr "Model phát hiện khuôn mặt YuNet không khả dụng."
+
+#. module: hr_attendance_portal
+msgid "The MiniFASNet anti-spoofing model is unavailable."
+msgstr "Model kiểm tra người thật MiniFASNet không khả dụng."
+
+#. module: hr_attendance_portal
+msgid "No punch photo matches this review."
+msgstr "Không có ảnh chấm công nào khớp với đợt rà soát này."
+
+#. module: hr_attendance_portal
+msgid "%(count)s photos queued. Processing will run in the background."
+msgstr "Đã đưa %(count)s ảnh vào hàng đợi. Hệ thống sẽ xử lý ở chế độ nền."
+
+#. module: hr_attendance_portal
+msgid "Only a queued or running review can be cancelled."
+msgstr "Chỉ đợt rà soát đang chờ hoặc đang chạy mới được huỷ."
+
+#. module: hr_attendance_portal
+msgid "The review was cancelled."
+msgstr "Đã huỷ đợt rà soát."
+
+#. module: hr_attendance_portal
+msgid "Only a failed or cancelled review can be retried."
+msgstr "Chỉ đợt rà soát thất bại hoặc đã huỷ mới được chạy tiếp."
+
+#. module: hr_attendance_portal
+msgid "The review was queued again."
+msgstr "Đã đưa đợt rà soát vào hàng đợi lại."
+
+#. module: hr_attendance_portal
+msgid "The attendance event no longer exists."
+msgstr "Lượt chấm công không còn tồn tại."
+
+#. module: hr_attendance_portal
+msgid "Attendance Event"
+msgstr "Lượt chấm công"
