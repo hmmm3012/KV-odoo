@@ -2397,6 +2397,10 @@ msgid "Open Results"
 msgstr "Mở kết quả"
 
 #. module: hr_attendance_portal
+msgid "Results are opened from the <strong>Open Results</strong> button. The full result list is not embedded here because a review can contain tens of thousands of photos."
+msgstr "Kết quả được mở từ nút <strong>Mở kết quả</strong>. Không nhúng toàn bộ danh sách kết quả vào đây vì một đợt rà soát có thể có hàng chục nghìn ảnh."
+
+#. module: hr_attendance_portal
 msgid "Start Review"
 msgstr "Bắt đầu rà soát"
 

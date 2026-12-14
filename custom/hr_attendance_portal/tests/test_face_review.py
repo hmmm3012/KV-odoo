@@ -405,22 +405,22 @@ class TestFaceReviewSecurity(TransactionCase):
         cls.hr_officer = new_test_user(
             cls.env,
             login="face_review_hr_officer",
-            groups="hr.group_hr_user",
+            groups="base.group_user,hr.group_hr_user",
         )
         cls.hr_manager = new_test_user(
             cls.env,
             login="face_review_hr_manager",
-            groups="hr.group_hr_manager",
+            groups="base.group_user,hr.group_hr_manager",
         )
         cls.attendance_officer = new_test_user(
             cls.env,
             login="face_review_attendance_officer",
-            groups="hr_attendance.group_hr_attendance_officer",
+            groups="base.group_user,hr_attendance.group_hr_attendance_officer",
         )
         cls.captain = new_test_user(
             cls.env,
             login="face_review_captain",
-            groups="hr_attendance_portal.group_hr_attendance_site_captain",
+            groups="base.group_user,hr_attendance_portal.group_hr_attendance_site_captain",
         )
         cls.company = cls.env.company
         cls.employee = cls.env["hr.employee"].create({

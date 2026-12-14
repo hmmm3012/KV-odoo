@@ -95,25 +95,9 @@
                             </group>
                         </page>
                         <page string="Results" name="lines">
-                            <field name="line_ids" readonly="1" nolabel="1">
-                                <list create="0" edit="0" delete="0" decoration-danger="liveness_outcome == 'screen_replay_suspected'" decoration-warning="liveness_outcome == 'uncertain'" decoration-info="liveness_outcome == 'live'">
-                                    <field name="server_time"/>
-                                    <field name="employee_name"/>
-                                    <field name="employee_code" optional="show"/>
-                                    <field name="department_name" optional="show"/>
-                                    <field name="event_type"/>
-                                    <field name="event_result" optional="hide"/>
-                                    <field name="face_outcome" optional="hide"/>
-                                    <field name="liveness_outcome" widget="badge"/>
-                                    <field name="screen_score" optional="show"/>
-                                    <field name="live_score" optional="show"/>
-                                    <field name="paper_score" optional="hide"/>
-                                    <field name="face_count" optional="hide"/>
-                                    <field name="live_face_count" optional="hide"/>
-                                    <field name="checked"/>
-                                    <field name="admin_note" optional="hide"/>
-                                </list>
-                            </field>
+                            <div class="text-muted">
+                                Results are opened from the <strong>Open Results</strong> button. The full result list is not embedded here because a review can contain tens of thousands of photos.
+                            </div>
                         </page>
                     </notebook>
                 </sheet>
