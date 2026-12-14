@@ -6,7 +6,7 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 - Nhánh: `19.0-upgrade` (push lên `origin` — `hmmm3012/KV-odoo`)
 - Việc đang mở (`in_progress`, WIP=1): không có
-- Việc tiếp theo: promote release `20261214-162936-b107ce20c677` (portal 19.0.1.3.55) lên production ngoài giờ chấm công; production đang chạy release `20261214-112232-7b82be9cf4fb` (portal 19.0.1.3.54)
+- Việc tiếp theo: không có bản staging nào chờ promote; staging và production cùng chạy release `20261214-162936-b107ce20c677` (portal 19.0.1.3.55)
 
 ## Nhật ký phiên
 
@@ -18,7 +18,7 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 - Version 19.0.1.3.54 → 19.0.1.3.55; commit `b107ce20c67`.
 - Release `20261214-162936-b107ce20c677` (migration_risk none) deploy staging 16:30 ICT: `-u hr_attendance_portal` 27.6s, chỉ restart `kv-odoo-19-test-odoo-1`; HTTP 8269 `/web/login` + `/attendance` 200; DB `odoo_19_test` báo 19.0.1.3.55 và domain mới.
 - `agent-verify.sh hr_attendance_portal` trên artifact vừa deploy PASS: 222 test, 0 failed / 0 error; `e2e-smoke.sh` PASS; 0 ERROR/Traceback trong log staging sau restart (traceback `cursor already closed` lúc shutdown là noise đã biết).
-- Chưa promote production: thời điểm deploy 16:30 ICT nằm trong giờ chấm công.
+- Promote production 01:02 ICT ngày 15/12 (ngoài giờ chấm công): backup `/home/debian1/kv-odoo-releases/backups/odoo_19-pre-20261214-162936-b107ce20c677-20261215_010211.dump` (34 MB); `-u hr_attendance_portal` 26.3s; chỉ restart `kv-odoo19-prod-odoo-1`; HTTP local/public 200; DB `odoo_19` báo 19.0.1.3.55 và domain mới; 0 ERROR/Traceback sau restart.
 
 ### 2026-12-11 — Phát hiện client dùng script gọi API (portal 19.0.1.3.52)
 
