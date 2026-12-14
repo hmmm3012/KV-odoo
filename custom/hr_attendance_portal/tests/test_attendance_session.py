@@ -134,6 +134,28 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
     def _on_domain(self, attendance, domain):
         return bool(self.env["hr.attendance"].search([("id", "=", attendance.id)] + domain))
 
+    def test_closed_session_leaves_captain_queue(self):
+        """Đã chốt counts as handled: a closed shift leaves Ca cần xử lý.
+
+        Missing checkout is kept in exception_code when HR closes the shift,
+        so the queue must exclude closed itself. Reopening puts the shift
+        back for the captain.
+        """
+        action = self.env.ref("hr_attendance_portal.action_site_captain_session")
+        domain = safe_eval(action.domain)
+        attendance = self._session(15)
+        self.assertEqual(attendance.session_state, "pending_review")
+        self.assertEqual(attendance.exception_code, "missing_checkout")
+        self.assertTrue(self._on_domain(attendance, domain))
+
+        attendance.with_user(self.officer).action_close_session()
+        self.assertEqual(attendance.session_state, "closed")
+        self.assertFalse(self._on_domain(attendance, domain))
+
+        attendance.with_user(self.officer).action_reopen_session()
+        self.assertEqual(attendance.session_state, "pending_review")
+        self.assertTrue(self._on_domain(attendance, domain))
+
     def test_shift_under_twenty_five_minutes_hidden_by_default_filter(self):
         """Short closed shifts stay off Lượt hợp lệ until the captain clears the filter."""
         action = self.env.ref("hr_attendance_portal.action_site_captain_attendance")
