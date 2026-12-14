@@ -309,6 +309,20 @@ class TestFaceReviewBatch(TransactionCase):
         self.assertEqual(batch.count_error, 1)
         self.assertEqual(batch.processed_count, 3)
 
+    def test_missing_filestore_marks_unreadable_and_continues(self):
+        self._create_event()
+        batch = self._create_batch()
+        self._start(batch)
+        from odoo.addons.base.models.ir_attachment import IrAttachment
+        with patch.object(IrAttachment, "_file_read", side_effect=FileNotFoundError("missing")):
+            batch._process_chunk()
+        self.assertEqual(batch.state, "done")
+        self.assertEqual(batch.processed_count, 1)
+        self.assertEqual(batch.count_unreadable, 1)
+        line = batch.line_ids
+        self.assertEqual(line.face_outcome, "unreadable")
+        self.assertEqual(line.error_message, "attachment_file_missing")
+
     def test_process_chunk_continues_after_analysis_exception(self):
         self._create_event()
         self._create_event()

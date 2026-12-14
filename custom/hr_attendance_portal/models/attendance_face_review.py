@@ -449,7 +449,6 @@ class HrAttendanceFaceReviewBatch(models.Model):
         }
 
     def _line_values(self, event):
-        photo = event.with_context(bin_size=False).face_image
         employee = event.employee_id.sudo()
         department = event.department_id or employee.department_id
         base = {
@@ -470,6 +469,30 @@ class HrAttendanceFaceReviewBatch(models.Model):
             "checked_at": False,
             "admin_note": False,
         }
+        try:
+            photo = event.with_context(bin_size=False).face_image
+        except FileNotFoundError:
+            _logger.warning("Face review photo file is missing for event %s.", event.id)
+            base.update({
+                "face_outcome": "unreadable",
+                "liveness_outcome": False,
+                "face_count": 0,
+                "boxes": [],
+                "duration_ms": 0.0,
+                "error_message": "attachment_file_missing",
+            })
+            return base
+        except Exception as exc:
+            _logger.warning("Could not read face review photo for event %s: %s", event.id, exc)
+            base.update({
+                "face_outcome": "error",
+                "liveness_outcome": False,
+                "face_count": 0,
+                "boxes": [],
+                "duration_ms": 0.0,
+                "error_message": (str(exc) or "attachment_read_error")[:300],
+            })
+            return base
         if not photo:
             base.update({
                 "face_outcome": "no_photo",
@@ -704,9 +727,13 @@ class HrAttendanceFaceReviewLine(models.Model):
     def _compute_photo(self):
         for line in self:
             event = line.sudo().event_id
-            if event:
+            if not event:
+                line.photo = False
+                continue
+            try:
                 line.photo = event.with_context(bin_size=False).face_image
-            else:
+            except Exception:
+                # A missing filestore object must not break the review form.
                 line.photo = False
 
     def _check_admin(self):
