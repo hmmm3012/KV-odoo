@@ -105,6 +105,7 @@
                 <field name="failure_reason_code"/>
                 <filter name="filter_needs_review" string="Needs Review" domain="[('result', '=', 'needs_review'), ('review_status', '=', 'pending')]"/>
                 <filter name="filter_rejected" string="Rejected" domain="[('result', '=', 'rejected')]"/>
+                <filter name="filter_face_too_close" string="Face Too Close" domain="[('failure_reason_code', '=', 'face_too_close')]"/>
                 <filter name="filter_success" string="Success" domain="[('result', '=', 'success')]"/>
                 <filter name="filter_personal" string="Personal Web" domain="[('source', '=', 'personal_web')]"/>
                 <filter name="filter_kiosk" string="Kiosk" domain="[('source', '=', 'kiosk')]"/>

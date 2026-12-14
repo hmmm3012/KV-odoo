@@ -358,6 +358,11 @@ msgid "Face too small"
 msgstr "Khuôn mặt quá nhỏ"
 
 #. module: hr_attendance_portal
+#: model:ir.model.fields.selection,name:hr_attendance_portal.selection__hr_attendance_event__failure_reason_code__face_too_close
+msgid "Face too close"
+msgstr "Khuôn mặt quá gần camera"
+
+#. module: hr_attendance_portal
 #: model:ir.model.fields.selection,name:hr_attendance_portal.selection__hr_attendance_event__failure_reason_code__face_tilted
 msgid "Face tilted"
 msgstr "Khuôn mặt bị nghiêng"

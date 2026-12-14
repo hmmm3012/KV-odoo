@@ -2,7 +2,8 @@
 .o_punch_photo img {
     cursor: zoom-in;
     border-radius: 0.5rem;
-    object-fit: cover;
+    object-fit: contain;
+    object-position: center;
     background: #0f172a;
     max-width: 100%;
 }

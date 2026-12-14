@@ -299,7 +299,7 @@ class TestAttendancePortalAPI(AttendancePortalMixin, TransactionCase):
 
     def test_quality_recapture_reasons_do_not_punch(self):
         _, token = self._issue_token()
-        for reason in ("face_too_small", "face_tilted", "face_turned", "multiple_faces"):
+        for reason in ("face_too_small", "face_too_close", "face_tilted", "face_turned", "multiple_faces"):
             self.punch_face_result = {
                 "unavailable": False,
                 "face_count": 2 if reason == "multiple_faces" else 1,
@@ -569,7 +569,8 @@ class TestAttendancePortalHttp(AttendancePortalMixin, HttpCase):
         response = self.url_open("/attendance")
         self.assertEqual(response.status_code, 200)
         self.assertIn("Chấm công", response.text)
-        self.assertIn("attendance_portal.js?v=20261210a", response.text)
+        self.assertIn("attendance_portal.js?v=20261215a", response.text)
+        self.assertIn("Đặt khuôn mặt trong khung. Ảnh chấm công ghi toàn khung để lưu bối cảnh.", response.text)
         self.assertIn("(đang lấy vị trí qua wifi)", response.text)
         self.assertIn("Bảng công", response.text)
 

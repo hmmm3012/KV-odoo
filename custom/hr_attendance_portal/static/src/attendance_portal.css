@@ -198,13 +198,30 @@ input {
     background: #0b1220;
     transform: scaleX(-1);
 }
+.kv-camera-wrap::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 58%;
+    height: 68%;
+    transform: translate(-50%, -50%);
+    border: 2px solid rgba(248, 250, 252, 0.85);
+    border-radius: 50% / 46%;
+    box-shadow: 0 0 0 999px rgba(15, 23, 42, 0.18);
+    pointer-events: none;
+    z-index: 2;
+}
 .kv-camera-wrap.is-closed {
     cursor: pointer;
+}
+.kv-camera-wrap.is-closed::after {
+    display: none;
 }
 .kv-camera-tap {
     position: absolute;
     inset: 0;
-    z-index: 2;
+    z-index: 3;
     display: flex;
     align-items: center;
     justify-content: center;

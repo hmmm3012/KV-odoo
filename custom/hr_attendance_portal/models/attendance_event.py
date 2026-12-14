@@ -123,6 +123,7 @@ class HrAttendanceEvent(models.Model):
             ("no_face", "No face in photo"),
             ("multiple_faces", "Multiple faces in photo"),
             ("face_too_small", "Face too small"),
+            ("face_too_close", "Face too close"),
             ("face_tilted", "Face tilted"),
             ("face_turned", "Face turned"),
             ("face_too_dark", "Face too dark"),
