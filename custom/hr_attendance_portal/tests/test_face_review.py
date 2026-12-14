@@ -190,6 +190,11 @@ class TestFaceReviewBatch(TransactionCase):
     def setUp(self):
         super().setUp()
         self.today = fields.Date.context_today(self.env.user)
+        # The template DB is cloned from staging and may contain a real active
+        # review batch; isolate tests from it inside this rolled-back transaction.
+        self.env["hr.attendance.face.review.batch"].sudo().search([
+            ("state", "in", ("queued", "running")),
+        ]).write({"state": "cancelled"})
 
     def _create_event(self, *, face_image=TINY_JPEG_B64, result="success", source="personal_web",
                       server_time=None, employee=None, department=None):

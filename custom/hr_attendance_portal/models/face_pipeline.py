@@ -195,7 +195,7 @@ def evaluate_framing(
     face,
     max_face_width_ratio=MAX_FACE_WIDTH_RATIO,
     max_face_height_ratio=MAX_FACE_HEIGHT_RATIO,
-    min_edge_margin=MIN_FACE_EDGE_MARGIN,
+    min_face_edge_margin=MIN_FACE_EDGE_MARGIN,
 ):
     """Return 'face_too_close' when the face fills or touches the frame edges."""
     height, width = image.shape[:2]
@@ -209,7 +209,7 @@ def evaluate_framing(
         return "face_too_close"
     if max_face_height_ratio is not None and height and (box_h / height) > float(max_face_height_ratio):
         return "face_too_close"
-    if min_edge_margin is not None:
+    if min_face_edge_margin is not None:
         small_side = min(width, height)
         margin = min(
             x,
@@ -217,7 +217,7 @@ def evaluate_framing(
             width - (x + box_w),
             height - (y + box_h),
         ) / float(small_side)
-        if margin < float(min_edge_margin):
+        if margin < float(min_face_edge_margin):
             return "face_too_close"
     return False
 
@@ -257,7 +257,7 @@ def evaluate_quality(
                 if max_face_height_ratio is None
                 else max_face_height_ratio
             ),
-            min_edge_margin=(
+            min_face_edge_margin=(
                 MIN_FACE_EDGE_MARGIN
                 if min_face_edge_margin is None
                 else min_face_edge_margin
