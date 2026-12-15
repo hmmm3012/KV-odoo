@@ -834,7 +834,7 @@ class HrAttendance(models.Model):
     def _captain_edit_first_day(self):
         """First shift day a captain may still edit: today plus the configured
         number of previous days (company setting, default 3)."""
-        company = self.company_id or self.env.company
+        company = self.employee_id.company_id or self.env.company
         days = max(0, company.attendance_captain_edit_days or 0)
         return self._local_day(fields.Datetime.now()) - timedelta(days=days)
 

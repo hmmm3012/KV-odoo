@@ -219,6 +219,10 @@ class TestFaceReviewBatch(TransactionCase):
             "date_to": self.today + timedelta(days=1),
             "source_filter": "all",
             "result_filter": "all",
+            # The template DB is cloned from staging and may contain real
+            # events. Scope every batch to the test employee so counts are
+            # deterministic inside this rolled-back transaction.
+            "employee_ids": [(6, 0, [self.employee.id])],
         }
         values.update(overrides)
         return self.env["hr.attendance.face.review.batch"].with_user(self.admin).create(values)
