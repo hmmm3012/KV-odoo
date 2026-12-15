@@ -2688,3 +2688,31 @@ msgstr "Lượt chấm công không còn tồn tại."
 #. module: hr_attendance_portal
 msgid "Attendance Event"
 msgstr "Lượt chấm công"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_res_company__attendance_captain_edit_days
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_res_config_settings__attendance_captain_edit_days
+msgid "Captain edit window (days)"
+msgstr "Cửa sổ sửa giờ của đội trưởng (ngày)"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,help:hr_attendance_portal.field_res_company__attendance_captain_edit_days
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.res_config_settings_view_form_attendance_portal
+msgid "Captains can approve or adjust shifts starting today and this many previous days. Older shifts are read-only for captains; HR attendance officers are not limited."
+msgstr "Đội trưởng có thể duyệt hoặc điều chỉnh ca bắt đầu từ hôm nay và lùi về trước số ngày này. Ca cũ hơn chỉ còn xem với đội trưởng; nhân sự chấm công không bị giới hạn."
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.res_config_settings_view_form_attendance_portal
+msgid "Captain edit window"
+msgstr "Cửa sổ sửa giờ của đội trưởng"
+
+#. module: hr_attendance_portal
+#: model_terms:ir.ui.view,arch_db:hr_attendance_portal.res_config_settings_view_form_attendance_portal
+msgid " days back"
+msgstr " ngày trước"
+
+#. module: hr_attendance_portal
+#: code:addons/hr_attendance_portal/models/res_company.py:0
+msgid "Captain edit window must be between 0 and 365 days."
+msgstr "Cửa sổ sửa giờ của đội trưởng phải từ 0 đến 365 ngày."
+

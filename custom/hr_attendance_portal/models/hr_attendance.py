@@ -832,12 +832,15 @@ class HrAttendance(models.Model):
 
     @api.model
     def _captain_edit_first_day(self):
-        """First shift day a captain may still edit: today and three days back."""
-        return self._local_day(fields.Datetime.now()) - timedelta(days=3)
+        """First shift day a captain may still edit: today plus the configured
+        number of previous days (company setting, default 3)."""
+        company = self.company_id or self.env.company
+        days = max(0, company.attendance_captain_edit_days or 0)
+        return self._local_day(fields.Datetime.now()) - timedelta(days=days)
 
     def _captain_edit_window_open(self):
-        """True while this shift is inside the captain's four-day edit window
-        (today plus the three previous days)."""
+        """True while this shift is inside the captain's configured edit window
+        (today plus the company's previous-day allowance)."""
         self.ensure_one()
         start = self.effective_check_in or self.check_in
         if not start:

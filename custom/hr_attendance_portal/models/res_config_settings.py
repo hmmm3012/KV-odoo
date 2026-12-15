@@ -74,6 +74,10 @@ class ResConfigSettings(models.TransientModel):
         related="company_id.attendance_missing_checkout_hours",
         readonly=False,
     )
+    attendance_captain_edit_days = fields.Integer(
+        related="company_id.attendance_captain_edit_days",
+        readonly=False,
+    )
     attendance_portal_face_not_enrolled_policy = fields.Selection(
         related="company_id.attendance_portal_face_not_enrolled_policy",
         readonly=False,

@@ -6,7 +6,7 @@ import pytz
 from lxml import etree
 
 from odoo import fields
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.tests.common import TransactionCase, new_test_user, tagged
 from odoo.tools.safe_eval import safe_eval
 
@@ -1008,3 +1008,26 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         self.assertFalse(captain.can_undo_deny)
         with self.assertRaisesRegex(UserError, "Only HR"):
             captain.action_undo_deny_session(6, "too old")
+
+    def test_captain_edit_window_follows_company_setting(self):
+        self.company.attendance_captain_edit_days = 1
+        inside = self._session_days_ago(1, 6)
+        outside = self._session_days_ago(2, 6)
+        self.assertTrue(inside.with_user(self.captain).can_decide_session)
+        self.assertFalse(outside.with_user(self.captain).can_decide_session)
+        with self.assertRaisesRegex(UserError, "Only HR"):
+            outside.with_user(self.captain).action_reduce_regular(4, "too old")
+
+    def test_captain_edit_first_day_reads_company_setting(self):
+        attendance_model = self.env["hr.attendance"]
+        today = attendance_model._local_day(fields.Datetime.now())
+        for days in (0, 1, 7):
+            self.company.attendance_captain_edit_days = days
+            self.assertEqual(
+                attendance_model._captain_edit_first_day(),
+                today - timedelta(days=days),
+            )
+
+    def test_captain_edit_window_rejects_negative_days(self):
+        with self.assertRaises(ValidationError):
+            self.company.attendance_captain_edit_days = -1
