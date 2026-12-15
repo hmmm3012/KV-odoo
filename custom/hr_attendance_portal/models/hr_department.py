@@ -157,6 +157,17 @@ class HrDepartment(models.Model):
         for department in self:
             department.off_count = counts.get(department.id, 0)
 
+    def _attendance_captain_blocks_department_form(self, access_uid=None):
+        user = self.env.user
+        if access_uid:
+            user = self.env["res.users"].browse(access_uid).sudo()
+        return user._is_attendance_captain_only()
+
+    def get_formview_action(self, access_uid=None):
+        if self._attendance_captain_blocks_department_form(access_uid):
+            raise AccessError(self.env._("You cannot open department records."))
+        return super().get_formview_action(access_uid=access_uid)
+
     def _user_can_edit_hr_policy(self):
         return self.env.su or (
             self.env.user.has_group("hr.group_hr_user")

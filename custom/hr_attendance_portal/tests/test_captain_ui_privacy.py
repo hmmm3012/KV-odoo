@@ -151,6 +151,10 @@ class TestCaptainUiPrivacy(AttendancePortalMixin, TransactionCase):
             "out_longitude",
             "in_location",
             "out_location",
+            "in_department_id",
+            "out_department_id",
+            "validating_department_id",
+            "validating_department_manual_id",
         ):
             self.assertNotIn(hidden, names, hidden)
         self.assertNotIn("action_in_attendance_maps", root.xpath("//button/@name"))
@@ -183,6 +187,8 @@ class TestCaptainUiPrivacy(AttendancePortalMixin, TransactionCase):
             "write_date",
             "in_department_id",
             "out_department_id",
+            "validating_department_id",
+            "validating_department_manual_id",
             "in_location_id",
             "out_location_id",
         ):
@@ -194,6 +200,7 @@ class TestCaptainUiPrivacy(AttendancePortalMixin, TransactionCase):
         event_root = self._event_view(self.captain, event_form.id)
         event_names = set(event_root.xpath("//field/@name"))
         for hidden in (
+            "department_id",
             "client_channel",
             "suspected_script",
             "client_ua_class",
@@ -258,6 +265,14 @@ class TestCaptainUiPrivacy(AttendancePortalMixin, TransactionCase):
         officer_event_names = set(officer_event_root.xpath("//field/@name"))
         self.assertIn("ip_address", officer_event_names)
         self.assertIn("face_cosine", officer_event_names)
+
+    def test_captain_cannot_open_department_form(self):
+        with self.assertRaises(AccessError):
+            self.department.with_user(self.captain).get_formview_action()
+        officer_action = self.department.with_user(self.officer).get_formview_action()
+        self.assertEqual(officer_action.get("res_model"), "hr.department")
+        admin_action = self.department.with_user(self.admin).get_formview_action()
+        self.assertEqual(admin_action.get("res_model"), "hr.department")
 
     def test_captain_and_hr_photo_read_access(self):
         captain_attendance = self.attendance.with_user(self.captain)

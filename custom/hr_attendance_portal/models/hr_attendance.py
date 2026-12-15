@@ -43,6 +43,10 @@ CAPTAIN_ATTENDANCE_FORM_HIDDEN_FIELDS = (
     "out_city",
     "in_country_name",
     "out_country_name",
+    "in_department_id",
+    "out_department_id",
+    "validating_department_id",
+    "validating_department_manual_id",
 )
 CAPTAIN_ATTENDANCE_FORM_HIDDEN_BUTTONS = (
     "action_in_attendance_maps",
@@ -72,6 +76,8 @@ CAPTAIN_ATTENDANCE_LIST_HIDDEN_FIELDS = (
     "validated_overtime_hours",
     "in_department_id",
     "out_department_id",
+    "validating_department_id",
+    "validating_department_manual_id",
     "in_location_id",
     "out_location_id",
 )

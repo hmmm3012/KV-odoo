@@ -13,6 +13,7 @@ from .attendance_photo_preview import (
 
 # Fields that are noise for a department captain's daily attendance work.
 CAPTAIN_EVENT_FORM_HIDDEN_FIELDS = (
+    "department_id",
     "client_channel",
     "suspected_script",
     "client_ua_class",
