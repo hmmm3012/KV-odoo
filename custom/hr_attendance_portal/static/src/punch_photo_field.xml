@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <templates xml:space="preserve">
     <t t-name="hr_attendance_portal.PunchPhotoField">
-        <div t-attf-class="d-inline-block position-relative o_punch_photo {{ fromTimesheet ? 'o_punch_photo_contain' : '' }}">
+        <div t-attf-class="d-inline-block position-relative o_punch_photo {{ fromTimesheet ? 'o_punch_photo_contain' : '' }} {{ restricted ? 'o_punch_photo_restricted' : '' }}">
             <img
                 loading="lazy"
                 t-att-class="imgClass"
@@ -13,7 +13,8 @@
                 t-att-style="sizeStyle"
                 t-on-error.stop="onLoadFailed"
                 t-on-click.stop="onPunchPhotoClick"
-                role="button"
+                t-att-role="restricted ? undefined : 'button'"
+                t-att-draggable="restricted ? 'false' : undefined"
             />
         </div>
     </t>

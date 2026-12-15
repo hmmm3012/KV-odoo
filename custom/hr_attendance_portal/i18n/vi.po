@@ -59,6 +59,16 @@ msgid "Check-out Photo"
 msgstr "Ảnh lúc ra"
 
 #. module: hr_attendance_portal
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance__in_face_image_preview
+msgid "Check-in Photo Preview"
+msgstr "Ảnh lúc vào (xem nhanh)"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance__out_face_image_preview
+msgid "Check-out Photo Preview"
+msgstr "Ảnh lúc ra (xem nhanh)"
+
+#. module: hr_attendance_portal
 #: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance__in_face_detected
 msgid "Check-in Face Detected"
 msgstr "Có khuôn mặt lúc vào"
@@ -265,9 +275,15 @@ msgstr "Lý do"
 
 #. module: hr_attendance_portal
 #: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_event__face_image
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_event__face_image
 #: model_terms:ir.ui.view,arch_db:hr_attendance_portal.view_hr_attendance_event_form
 msgid "Punch Photo"
 msgstr "Ảnh chấm công"
+
+#. module: hr_attendance_portal
+#: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_event__face_image_preview
+msgid "Punch Photo Preview"
+msgstr "Ảnh chấm công (xem nhanh)"
 
 #. module: hr_attendance_portal
 #: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_event__face_count

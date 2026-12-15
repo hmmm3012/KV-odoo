@@ -14,3 +14,9 @@
     background: #f2f4f7;
     cursor: default;
 }
+
+.o_punch_photo_restricted img {
+    cursor: default;
+    pointer-events: none;
+    user-select: none;
+}

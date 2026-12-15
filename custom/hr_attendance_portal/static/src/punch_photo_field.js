@@ -6,10 +6,18 @@ import { registry } from "@web/core/registry";
 
 export class PunchPhotoField extends ImageField {
     static template = "hr_attendance_portal.PunchPhotoField";
+    static props = {
+        ...ImageField.props,
+        restricted: { type: Boolean, optional: true },
+    };
 
     setup() {
         super.setup();
         this.fileViewer = useFileViewer();
+    }
+
+    get restricted() {
+        return Boolean(this.props.restricted);
     }
 
     get fromTimesheet() {
@@ -47,7 +55,11 @@ export class PunchPhotoField extends ImageField {
     }
 
     onPunchPhotoClick() {
-        if (!this.props.record.data[this.props.name] || !this.state.isValid) {
+        if (
+            this.restricted ||
+            !this.props.record.data[this.props.name] ||
+            !this.state.isValid
+        ) {
             return;
         }
         const url = this.getUrl(this.props.previewImage || this.props.name);
@@ -64,6 +76,10 @@ export class PunchPhotoField extends ImageField {
 export const punchPhotoField = {
     ...imageField,
     component: PunchPhotoField,
+    extractProps: (params) => ({
+        ...imageField.extractProps(params),
+        restricted: Boolean(params.options && params.options.restricted),
+    }),
 };
 
 registry.category("fields").add("punch_photo", punchPhotoField);
