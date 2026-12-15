@@ -30,7 +30,7 @@
         no_face: "Không thấy khuôn mặt trong ảnh. Hãy nhìn thẳng vào camera và chấm công lại.",
         multiple_faces: "Có nhiều khuôn mặt trong ảnh. Hãy để một mình trong khung hình và chụp lại.",
         face_too_small: "Khuôn mặt quá nhỏ. Hãy lại gần camera và chụp lại.",
-        face_too_close: "Khuôn mặt quá gần camera, che mất bối cảnh. Hãy lùi lại một chút và chụp lại.",
+        face_too_close: "Khuôn mặt quá gần. Hãy lùi lại một chút và chụp lại.",
         face_tilted: "Khuôn mặt bị nghiêng. Hãy giữ đầu thẳng và chụp lại.",
         face_turned: "Hãy nhìn thẳng vào camera và chụp lại.",
         face_too_dark: "Ảnh quá tối. Hãy đến nơi sáng hơn và chấm công lại.",
