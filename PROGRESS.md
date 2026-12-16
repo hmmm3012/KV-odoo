@@ -10,6 +10,17 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 ## Nhật ký phiên
 
+### 2026-12-16 — Port `hr_attendance_chatbot` sang Odoo 19 (local branch, chưa deploy)
+
+- Tạo nhánh `cursor/attendance-chatbot-19` từ `19.0-upgrade`, copy module từ nhánh 18.0 `cursor/attendance-litellm-chatbot-684a` (chỉ `custom/hr_attendance_chatbot`).
+- Port Odoo 19: manifest `19.0.1.0.0`; 5 route đổi `type="jsonrpc"`; xác nhận OWL/session_info/rpc tương thích.
+- Đồng bộ semantics portal 19: preview/validate dùng `_check_session_decidable` (chặn bãi khác/ngoài hạn đội trưởng), `_round_worked_hours`, cho phép giờ công nhận > chuẩn/elapsed (tách phần dư thành tăng ca), tự chốt giờ ra khi thiếu checkout, kiểm tra hạn mức tăng ca `_cap_hours` và case `closed`; `review_queue` lọc `closed` + `captain_owns_validating_lot`; ngày làm việc theo `_local_day` (Asia/Ho_Chi_Minh).
+- Sửa lỗi port: lịch sử lấy 40 dòng mới nhất (thay vì cũ nhất); ACL chat models chỉ đọc (chặn client sửa proposal/message), mọi ghi qua method server có kiểm tra chủ sở hữu; claim proposal nguyên tử (`pending -> processing` bằng SQL) chống double-confirm; confirm dùng savepoint để lỗi action không commit dở; validate tool args trả `error` thay vì 500; giới hạn timeout 60s/4 vòng; nhiều proposal trong một lượt đều được gắn vào transcript; cron `_cron_maintenance` hết hạn proposal + xoá lịch sử theo `retention_days` (mặc định 90); ẩn workplace nếu captain không được đọc location.
+- Bổ sung `i18n/vi.po`, `tests/test_chatbot.py` + `tests/test_chatbot_http.py` (eligibility/config, search/detail/queue, reduce/overtime semantics, ACL tamper, expiry/dismiss/confirm-twice/savepoint, history 40, cron, LLM loop/malformed args/multi-proposal/timeout, JSON-RPC routes + session_info).
+- Cập nhật `AGENTS.md`, `docs/ARCHITECTURE.md`, `feature_list.json` (`attendance-chatbot-19` đang `in_progress`), `plans/2026-12-16-attendance-chatbot-port.md`, `plans/README.md`.
+- Kiểm chứng local (chưa deploy): cài `-i hr_attendance_chatbot` + test trên DB tạm từ template, mount local `custom` vào container: **34 test, 0 failed / 0 error**; `./scripts/agent-verify.sh hr_attendance_chatbot --skip-runtime` PASS; `./init.sh` OK (1 in_progress).
+- Chưa làm: deploy staging artifact (cần build release + `-i` thủ công + cấu hình `hr_attendance_chatbot.litellm_*` trỏ tới LiteLLM reachable từ container), refresh template/staging UAT, `./scripts/agent-verify.sh hr_attendance_chatbot` trên artifact đã deploy, promote production.
+
 ### 2026-12-15 — Camera portal zoom preview nhẹ, ảnh chấm công full-frame rộng hơn + chặn `face_too_close` (portal 19.0.1.3.58)
 
 - Preview portal vẽ center-crop ~1.25x của video kèm khung hướng dẫn đặt khuôn mặt; ảnh chụp gửi lên vẫn là **full-frame** từ `<video>` (rộng hơn preview 1.25x mỗi chiều), xin luồng `1280×960` 4:3 ideal, chụp tối đa cạnh dài `768`, encode JPEG thích ứng quality 0.62/0.55/0.48 rồi fallback `512/0.62`, ngân sách ≤ 280 KB (dưới giới hạn server 300 KB). Preview canvas cap 720px; không dùng `track.applyConstraints({zoom})` và không crop ảnh chụp.

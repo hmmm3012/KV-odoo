@@ -49,6 +49,14 @@ Thêm `res.users.hr_authorized_department_ids` (chỉ Settings / `base.group_sys
 - `kv_locale` — định dạng ngày kiểu Việt (`dd/MM/yyyy`) cho web client.
 - `web_responsive` — giao diện web responsive (OCA), phụ thuộc `web`, `web_tour`, `mail`.
 
+### `hr_attendance_chatbot` (đang port lên Odoo 19)
+
+Trợ lý chấm công nổi (OWL FAB) trong backend cho **nhân sự chấm công** (`hr_attendance.group_hr_attendance_officer`) và **Đội trưởng bộ phận** (`hr_attendance_portal.group_hr_attendance_site_captain`). Server gọi LiteLLM `/v1/chat/completions` bằng `ir.config_parameter` (`hr_attendance_chatbot.litellm_base_url`, `.litellm_model`, `.litellm_api_key`); trình duyệt không thấy API key. Widget ẩn đến khi có URL + model.
+
+- Model: `hr.attendance.chat.message` (lịch sử hội thoại, giữ tối đa 40 dòng gần nhất; cron `_cron_maintenance` xoá theo `retention_days` mặc định 90) và `hr.attendance.chat.proposal` (đề xuất chờ xác nhận, hạn 30 phút, trạng thái `pending/processing/confirmed/dismissed/expired`). ACL chỉ đọc cho người dùng; mọi ghi/đổi trạng thái qua method server có kiểm tra chủ sở hữu.
+- Công cụ LLM: `search_attendances` (theo tên/mã/ngày giờ VN/hàng chờ duyệt, tôn trọng record rule + lot của đội trưởng), `get_attendance_detail`, `propose_reduce_regular` (`action_reduce_regular`), `propose_captain_overtime` (`action_captain_overtime`). LLM chỉ tạo đề xuất; người dùng bấm **Xác nhận** mới gọi action thật. Preview/validate dùng helper portal 19 (`_check_session_decidable`, `_round_worked_hours`, tự chốt giờ ra khi thiếu checkout, tách phần dư thành tăng ca, giới hạn hạn mức tăng ca).
+- Route JSON-RPC: `/attendance_chatbot/{status,history,message,confirm,dismiss}` (`type="jsonrpc"`, `auth="user"`). Test: `custom/hr_attendance_chatbot/tests/test_chatbot.py`.
+
 ## Nhóm quyền thật (đã đối chiếu XML + DB test)
 
 | Vai trò thường gọi | XMLID / ghi chú | Tên EN | Tên VI trên DB test |

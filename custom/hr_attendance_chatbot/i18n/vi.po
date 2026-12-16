@@ -1,0 +1,237 @@
+# Translation of Odoo Server.
+# This file contains the translation of the following modules:
+# 	* hr_attendance_chatbot
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: Odoo Server 19.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-12-16 07:00+0000\n"
+"PO-Revision-Date: 2026-12-16 07:00+0000\n"
+"Last-Translator: \n"
+"Language-Team: Vietnamese\n"
+"Language: vi\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#. module: hr_attendance_chatbot
+msgid "Body"
+msgstr "Nội dung"
+
+#. module: hr_attendance_chatbot
+msgid "Display Name"
+msgstr "Tên hiển thị"
+
+#. module: hr_attendance_chatbot
+msgid "ID"
+msgstr "ID"
+
+#. module: hr_attendance_chatbot
+msgid "Linked proposal"
+msgstr "Đề xuất liên kết"
+
+#. module: hr_attendance_chatbot
+msgid "Vietnamese summary"
+msgstr "Tóm tắt tiếng Việt"
+
+#. module: hr_attendance_chatbot
+msgid "Pending"
+msgstr "Chờ xử lý"
+
+#. module: hr_attendance_chatbot
+msgid "Processing"
+msgstr "Đang xử lý"
+
+#. module: hr_attendance_chatbot
+msgid "Confirmed"
+msgstr "Đã xác nhận"
+
+#. module: hr_attendance_chatbot
+msgid "Dismissed"
+msgstr "Đã hủy"
+
+#. module: hr_attendance_chatbot
+msgid "Expired"
+msgstr "Hết hạn"
+
+#. module: hr_attendance_chatbot
+msgid "Set recognized hours"
+msgstr "Đặt giờ công nhận"
+
+#. module: hr_attendance_chatbot
+msgid "Captain overtime decision"
+msgstr "Quyết định tăng ca đội trưởng"
+
+#. module: hr_attendance_chatbot
+msgid "You cannot use the attendance assistant."
+msgstr "Bạn không được dùng trợ lý chấm công."
+
+#. module: hr_attendance_chatbot
+msgid "The attendance assistant is not configured on the server."
+msgstr "Trợ lý chấm công chưa được cấu hình trên máy chủ."
+
+#. module: hr_attendance_chatbot
+msgid "LiteLLM base URL and model must be set in system parameters."
+msgstr "Cần cấu hình URL và model LiteLLM trong tham số hệ thống."
+
+#. module: hr_attendance_chatbot
+msgid "Cannot reach LiteLLM on the server. Check URL, model, and API key."
+msgstr "Không kết nối được LiteLLM trên máy chủ. Kiểm tra URL, model và API key."
+
+#. module: hr_attendance_chatbot
+msgid "LiteLLM returned an invalid response."
+msgstr "LiteLLM trả về phản hồi không hợp lệ."
+
+#. module: hr_attendance_chatbot
+msgid "LiteLLM returned an empty response."
+msgstr "LiteLLM trả về phản hồi rỗng."
+
+#. module: hr_attendance_chatbot
+msgid "This proposal is no longer pending."
+msgstr "Đề xuất này không còn ở trạng thái chờ."
+
+#. module: hr_attendance_chatbot
+msgid "This proposal has expired."
+msgstr "Đề xuất này đã hết hạn."
+
+#. module: hr_attendance_chatbot
+msgid "Proposal not found."
+msgstr "Không tìm thấy đề xuất."
+
+#. module: hr_attendance_chatbot
+msgid "Unsupported action."
+msgstr "Thao tác không được hỗ trợ."
+
+#. module: hr_attendance_chatbot
+msgid "Invalid proposal arguments."
+msgstr "Tham số đề xuất không hợp lệ."
+
+#. module: hr_attendance_chatbot
+msgid "A reason is required before proposing a change."
+msgstr "Cần nhập lý do trước khi đề xuất thay đổi."
+
+#. module: hr_attendance_chatbot
+msgid "A reason is required."
+msgstr "Cần nhập lý do."
+
+#. module: hr_attendance_chatbot
+msgid "Attendance not found."
+msgstr "Không tìm thấy ca chấm công."
+
+#. module: hr_attendance_chatbot
+msgid "A check-in time is required."
+msgstr "Thiếu giờ vào ca."
+
+#. module: hr_attendance_chatbot
+msgid "A closed session cannot be changed."
+msgstr "Ca đã chốt không thể thay đổi."
+
+#. module: hr_attendance_chatbot
+msgid "A denied session has no hours to reduce."
+msgstr "Ca bị từ chối không có giờ công nhận để điều chỉnh."
+
+#. module: hr_attendance_chatbot
+msgid "A denied session has no overtime to review."
+msgstr "Ca bị từ chối không có tăng ca để duyệt."
+
+#. module: hr_attendance_chatbot
+msgid "All recognized time counts as regular hours."
+msgstr "Toàn bộ giờ ghi nhận được tính là giờ công chính."
+
+#. module: hr_attendance_chatbot
+msgid "Approved overtime cannot exceed the candidate hours or the policy cap."
+msgstr "Giờ tăng ca duyệt không được vượt quá giờ ứng viên hoặc hạn mức chính sách."
+
+#. module: hr_attendance_chatbot
+msgid "Hours must be a finite number."
+msgstr "Số giờ phải là số hữu hạn."
+
+#. module: hr_attendance_chatbot
+msgid "Hours must be a number."
+msgstr "Số giờ phải là định dạng số."
+
+#. module: hr_attendance_chatbot
+msgid "Invalid hours."
+msgstr "Số giờ không hợp lệ."
+
+#. module: hr_attendance_chatbot
+msgid "Invalid boolean value."
+msgstr "Giá trị đúng/sai không hợp lệ."
+
+#. module: hr_attendance_chatbot
+msgid "Invalid employee query."
+msgstr "Từ khóa nhân viên không hợp lệ."
+
+#. module: hr_attendance_chatbot
+msgid "Invalid limit."
+msgstr "Giới hạn không hợp lệ."
+
+#. module: hr_attendance_chatbot
+msgid "Invalid work date."
+msgstr "Ngày làm việc không hợp lệ."
+
+#. module: hr_attendance_chatbot
+msgid "Invalid tool arguments."
+msgstr "Tham số công cụ không hợp lệ."
+
+#. module: hr_attendance_chatbot
+msgid "Invalid %(label)s."
+msgstr "%(label)s không hợp lệ."
+
+#. module: hr_attendance_chatbot
+msgid "Message cannot be empty."
+msgstr "Tin nhắn không được để trống."
+
+#. module: hr_attendance_chatbot
+msgid "Message is too long."
+msgstr "Tin nhắn quá dài."
+
+#. module: hr_attendance_chatbot
+msgid "Overtime hours cannot be negative."
+msgstr "Giờ tăng ca không được âm."
+
+#. module: hr_attendance_chatbot
+msgid "Recognized hours cannot be negative."
+msgstr "Giờ công nhận không được âm."
+
+#. module: hr_attendance_chatbot
+msgid "Recognized hours must be positive to close a missing checkout."
+msgstr "Cần nhập giờ công nhận lớn hơn 0 để tự chốt giờ ra khi thiếu check-out."
+
+#. module: hr_attendance_chatbot
+msgid "Regular hours stay at the standard day; excess becomes captain-approved overtime."
+msgstr "Giờ công chính giữ ở mức chuẩn ngày; phần dư thành tăng ca đã được đội trưởng duyệt."
+
+#. module: hr_attendance_chatbot
+msgid "Session is closed."
+msgstr "Ca đã chốt."
+
+#. module: hr_attendance_chatbot
+msgid "Session is denied."
+msgstr "Ca đã bị từ chối."
+
+#. module: hr_attendance_chatbot
+msgid "The assistant took too many steps. Try a simpler question."
+msgstr "Trợ lý thực hiện quá nhiều bước. Hãy thử câu hỏi đơn giản hơn."
+
+#. module: hr_attendance_chatbot
+msgid "This session has no overtime to review."
+msgstr "Ca này không có tăng ca để duyệt."
+
+#. module: hr_attendance_chatbot
+msgid "Unknown tool."
+msgstr "Công cụ không xác định."
+
+#. module: hr_attendance_chatbot
+msgid "You cannot decide this session (outside your site or edit window)."
+msgstr "Bạn không thể quyết định ca này (ngoài bãi phụ trách hoặc ngoài thời hạn chỉnh sửa)."
+
+#. module: hr_attendance_chatbot
+msgid "Đã xong. Vui lòng xem đề xuất và xác nhận trong khung chat."
+msgstr "Đã xong. Vui lòng xem đề xuất và xác nhận trong khung chat."
+
+#. module: hr_attendance_chatbot
+msgid "Đã xác nhận và ghi ca chấm công thành công."
+msgstr "Đã xác nhận và ghi ca chấm công thành công."
