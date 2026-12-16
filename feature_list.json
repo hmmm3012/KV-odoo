@@ -548,6 +548,16 @@
             "./init.sh -> OK with warnings; 21 features, 1 in_progress; 9 modules documented"
           ],
           "notes": "Local branch cursor/attendance-chatbot-19 only. Module is not installed on staging/production yet; staging release, ICP LiteLLM config, template refresh and deployed-artifact agent-verify are pending."
+        },
+        {
+          "at": "2026-12-16 15:08 +07 (UTC+7)",
+          "commands": [
+            "./scripts/release-deploy.sh staging 20261216-150209-96605b1928f3 --apply -> deployed; -u hr_attendance_chatbot --i18n-overwrite; SMOKE /web/login + /attendance 200",
+            "./scripts/agent-verify.sh hr_attendance_chatbot -> PASS; 0 failed, 0 error (staging artifact, temp DB odoo_19_agent_20261216_150549_2766380)",
+            "./scripts/e2e-smoke.sh -> PASS; ./init.sh -> OK; check-template-freshness OK (9 modules match odoo_19_test)",
+            "psql odoo_19_test: hr_attendance_chatbot installed 19.0.1.0.1; staging release 20261216-150209-96605b1928f3; production unchanged 20261215-113850-4aa0d6770f49"
+          ],
+          "notes": "Staging only. Staging DB odoo_19_test now has 78 installed modules incl. hr_attendance_chatbot 19.0.1.0.1. LiteLLM ICP params remain blank because staging cannot reach host loopback LiteLLM; widget hidden until ICP config/network route + UAT; not promoted to production."
         }
       ],
       "notes": "Port from cursor/attendance-litellm-chatbot-684a to Odoo 19. Plan: plans/2026-12-16-attendance-chatbot-port.md. Not deployed yet."
