@@ -164,6 +164,54 @@ class AttendanceBridgeController(http.Controller):
         return self._run(work)
 
     @http.route(
+        "/employees",
+        type="http",
+        auth="public",
+        methods=["GET"],
+        csrf=False,
+        save_session=False,
+    )
+    def employees(self, **kwargs):
+        def work():
+            env = self._auth()
+            args = request.httprequest.args
+            return self._json(env["hr.attendance.bridge"].lookup_employees(args))
+
+        return self._run(work)
+
+    @http.route(
+        "/kpi/sheet",
+        type="http",
+        auth="public",
+        methods=["GET"],
+        csrf=False,
+        save_session=False,
+    )
+    def kpi_sheet(self, **kwargs):
+        def work():
+            env = self._auth()
+            args = request.httprequest.args
+            return self._json(env["hr.attendance.bridge"].lookup_kpi_sheet(args))
+
+        return self._run(work)
+
+    @http.route(
+        "/contracts",
+        type="http",
+        auth="public",
+        methods=["GET"],
+        csrf=False,
+        save_session=False,
+    )
+    def contracts(self, **kwargs):
+        def work():
+            env = self._auth()
+            args = request.httprequest.args
+            return self._json(env["hr.attendance.bridge"].lookup_contracts(args))
+
+        return self._run(work)
+
+    @http.route(
         "/attendance/proposals",
         type="http",
         auth="public",

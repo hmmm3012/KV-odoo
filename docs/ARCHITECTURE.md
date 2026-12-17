@@ -61,8 +61,9 @@ Trợ lý chấm công nổi (OWL FAB) trong backend cho **nhân sự chấm cô
 
 HTTP JSON bridge cho tiến trình ngoài `odoo-agent` (không phải chatbot, không gọi LiteLLM). Route nhận Bearer HS256 JWT, kiểm hạn/`aud`/`sub`/`odoo_uid`, rồi chạy `with_user(odoo_uid)`; không dùng session cookie làm quyền. Secret lấy từ `ODOO_AGENT_TOKEN_SECRET` hoặc `ir.config_parameter` `hr_attendance_bridge.jwt_secret`.
 
-- Route: `GET /whoami`; `GET /attendance/{shifts,shift-detail,timesheet,offsystem-closes,allowances}`; `POST /attendance/proposals`, `POST /attendance/proposals/{id}/{claim,execute,dismiss}`.
+- Route: `GET /whoami`; `GET /attendance/{shifts,shift-detail,timesheet,offsystem-closes,allowances}`; `GET /employees`, `GET /kpi/sheet`, `GET /contracts`; `POST /attendance/proposals`, `POST /attendance/proposals/{id}/{claim,execute,dismiss}`.
 - Đọc chấm công theo tên hoặc `emp_code`, ngày Việt Nam, bãi; bảng công lấy sáu mục thật của `hr.attendance.timesheet.wizard`; chốt công ngoài từ `hr.attendance.offsystem.close`; phụ cấp ngày từ `hr.attendance.daily.allowance`.
+- Phase 6: `GET /employees` trả tên/mã/bãi/chức vụ trong record rule; `GET /kpi/sheet` trả bảng `hr.kpi.monthly.sheet` cùng dòng ngày (không xuất Excel); `GET /contracts` trả số HĐ/ngày/loại từ `hr.version` (không PDF). Ghi KPI qua `hr.kpi.daily.entry`/`hr.kpi.monthly.sheet.action_hr_lock`, ghi hợp đồng qua `action_kv_assign_contract_number`/`action_kv_remove_contract`.
 - Ghi qua mười `action_type`: `attendance.reduce_regular`, `attendance.captain_overtime`, `attendance.hr_overtime`, `attendance.deny`, `attendance.undo_deny`, `attendance.restore`, `attendance.confirm_checkout`, `attendance.correct_boundary`, `attendance.offsystem_close`, `attendance.allowance_set`; method thật là `action_reduce_regular`, `action_captain_overtime`, `action_hr_overtime`, `action_deny_session`, `action_undo_deny_session`, `action_restore_session`, `action_confirm_checkout`, `hr.attendance.correction.submit_for`, tạo `hr.attendance.offsystem.close`, và tạo/cập nhật `hr.attendance.daily.allowance`.
 
 ## Nhóm quyền thật (đã đối chiếu XML + DB test)

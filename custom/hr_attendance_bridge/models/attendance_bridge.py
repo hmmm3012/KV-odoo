@@ -31,6 +31,10 @@ ACTION_METHODS = {
     "attendance.correct_boundary": "hr.attendance.correction.submit_for",
     "attendance.offsystem_close": "hr.attendance.offsystem.close.create",
     "attendance.allowance_set": "hr.attendance.daily.allowance.set",
+    "kpi.score_set": "action_save",
+    "kpi.lock": "action_hr_lock",
+    "contract.assign_number": "action_kv_assign_contract_number",
+    "contract.remove": "action_kv_remove_contract",
 }
 
 SESSION_ACTIONS = {
@@ -141,6 +145,23 @@ class HrAttendanceBridge(models.AbstractModel):
             raise BridgeHttpError(
                 400, "invalid_input", f"{label} must be YYYY-MM-DD."
             ) from None
+
+    @api.model
+    def _parse_month(self, value, label="month"):
+        if not isinstance(value, str) or not value.strip():
+            raise BridgeHttpError(400, "invalid_input", f"{label} must be YYYY-MM.")
+        text = value.strip()
+        if re.match(r"^\d{4}-\d{2}$", text):
+            text = text + "-01"
+        if not re.match(r"^\d{4}-\d{2}-\d{2}$", text):
+            raise BridgeHttpError(400, "invalid_input", f"{label} must be YYYY-MM.")
+        try:
+            day = datetime.strptime(text, "%Y-%m-%d").date()
+        except ValueError:
+            raise BridgeHttpError(
+                400, "invalid_input", f"{label} must be YYYY-MM."
+            ) from None
+        return day.replace(day=1)
 
     @api.model
     def _local_day_bounds(self, day):
@@ -362,6 +383,154 @@ class HrAttendanceBridge(models.AbstractModel):
 
     # -- read endpoints -------------------------------------------------
     @api.model
+    def lookup_employees(self, args):
+        emp_code = (args.get("emp_code") or "").strip()
+        name = (args.get("name") or "").strip()
+        if not emp_code and not name:
+            raise BridgeHttpError(
+                400, "invalid_input", "emp_code or name is required."
+            )
+        employees = self._employees(self.env, args)
+        rows = []
+        for employee in employees[:50]:
+            department = employee.sudo().department_id
+            job = employee.sudo().job_id
+            rows.append(
+                {
+                    "name": employee.name or "",
+                    "emp_code": employee.emp_code or "",
+                    "department": department.name if department else "",
+                    "job": job.name if job else "",
+                }
+            )
+        return {"employees": rows}
+
+    @api.model
+    def lookup_kpi_sheet(self, args):
+        yard = self._text_of(args, "yard", "yard")
+        month = self._parse_month(args.get("month"), "month")
+        department = self._department(self.env, yard)
+        sheet = self.env["hr.kpi.monthly.sheet"].search(
+            [
+                ("department_id", "=", department.id),
+                ("month_date", "=", month),
+            ],
+            limit=1,
+        )
+        if not sheet:
+            raise BridgeHttpError(
+                404, "not_found", "Không tìm thấy bảng KPI tháng."
+            )
+        employees = []
+        for line in sheet.employee_ids:
+            employee = line.employee_id
+            employees.append(
+                {
+                    "monthly_employee_id": str(line.id),
+                    "name": employee.name or "",
+                    "emp_code": employee.emp_code or "",
+                    "total_deduction_percent": line.total_deduction_percent or 0.0,
+                    "kpi_remaining_percent": line.kpi_remaining_percent or 0.0,
+                    "has_deduction": bool(line.has_deduction),
+                }
+            )
+        daily_lines = []
+        for line in self.env["hr.kpi.daily.line"].search(
+            [("sheet_id", "=", sheet.id)], order="date, id", limit=5000
+        ):
+            employee = line.employee_id
+            criterion = line.criterion_id
+            daily_lines.append(
+                {
+                    "monthly_employee_id": str(line.monthly_employee_id.id),
+                    "name": employee.name or "",
+                    "emp_code": employee.emp_code or "",
+                    "date": fields.Date.to_string(line.date) if line.date else "",
+                    "criterion": criterion.name if criterion else "",
+                    "criterion_code": criterion.code if criterion else "",
+                    "group_code": line.group_code or "",
+                    "is_fail": bool(line.is_fail),
+                    "deduction_percent": line.deduction_percent or 0.0,
+                    "note": line.note or "",
+                }
+            )
+        return {
+            "sheet": {
+                "id": str(sheet.id),
+                "state": sheet.state or "",
+                "month": fields.Date.to_string(sheet.month_date),
+                "department": department.name or "",
+                "lock_deadline": fields.Date.to_string(sheet.lock_deadline)
+                if sheet.lock_deadline
+                else "",
+            },
+            "employees": employees,
+            "daily_lines": daily_lines,
+        }
+
+    @api.model
+    def _serialize_contract(self, version):
+        employee = version.employee_id
+        contract_type = version.contract_type_id
+        department = employee.sudo().department_id
+        return {
+            "version_id": str(version.id),
+            "employee_id": employee.id,
+            "name": employee.name or "",
+            "emp_code": employee.emp_code or "",
+            "department": department.name if department else "",
+            "contract_number": version.name or "",
+            "start": fields.Date.to_string(version.contract_date_start)
+            if version.contract_date_start
+            else "",
+            "end": fields.Date.to_string(version.contract_date_end)
+            if version.contract_date_end
+            else "",
+            "type": (contract_type.name or contract_type.display_name)
+            if contract_type
+            else "",
+        }
+
+    @api.model
+    def lookup_contracts(self, args):
+        emp_code = (args.get("emp_code") or "").strip()
+        name = (args.get("name") or "").strip()
+        if not emp_code and not name:
+            raise BridgeHttpError(
+                400, "invalid_input", "emp_code or name is required."
+            )
+        employees = self._employees(self.env, args)
+        if not employees:
+            return {"contracts": []}
+        yard = (args.get("yard") or "").strip()
+        if yard:
+            department = self._department(self.env, yard)
+            dept_ids = (
+                self.env["hr.department"]
+                .sudo()
+                .search([("id", "child_of", department.id)])
+                .ids
+            )
+            employees = employees.filtered(
+                lambda employee: employee.sudo().department_id.id in dept_ids
+            )
+            if not employees:
+                return {"contracts": []}
+        versions = self.env["hr.version"].search(
+            [("employee_id", "in", employees.ids)],
+            order="contract_date_start desc, id desc",
+            limit=200,
+        )
+        contracts = []
+        for version in versions:
+            if not version.contract_date_start and not (version.name or "").startswith(
+                "HD."
+            ):
+                continue
+            contracts.append(self._serialize_contract(version))
+        return {"contracts": contracts}
+
+    @api.model
     def lookup_shifts(self, args):
         emp_code = (args.get("emp_code") or "").strip()
         name = (args.get("name") or "").strip()
@@ -556,6 +725,68 @@ class HrAttendanceBridge(models.AbstractModel):
         return {"allowances": allowances}
 
     # -- proposal helpers -----------------------------------------------
+    @api.model
+    def _coerce_number(self, value, label="number"):
+        if (
+            isinstance(value, bool)
+            or value is None
+            or not isinstance(value, (int, float))
+            or not math.isfinite(float(value))
+        ):
+            raise BridgeHttpError(
+                400, "invalid_input", f"{label} must be a finite number."
+            )
+        return float(value)
+
+    @api.model
+    def _resolve_kpi_criterion(self, env, value):
+        if isinstance(value, bool) or value is None:
+            raise BridgeHttpError(400, "invalid_input", "criterion is required.")
+        text = str(value).strip()
+        if not text:
+            raise BridgeHttpError(400, "invalid_input", "criterion is required.")
+        Criterion = env["hr.kpi.criterion"]
+        base = Criterion._daily_criteria_domain()
+        criterion = Criterion.search(base + [("code", "=ilike", text)], limit=1)
+        if not criterion:
+            criterion = Criterion.search(base + [("name", "ilike", text)], limit=1)
+        if not criterion and text.isdigit():
+            criterion = Criterion.search(base + [("id", "=", int(text))], limit=1)
+        if not criterion:
+            raise BridgeHttpError(
+                400, "invalid_input", "Không tìm thấy tiêu chí KPI."
+            )
+        return criterion
+
+    @api.model
+    def _resolve_contract_version(self, env, args, employee):
+        version_id = args.get("version_id")
+        if version_id not in (None, "", False):
+            if isinstance(version_id, bool):
+                raise BridgeHttpError(400, "invalid_input", "Invalid version_id.")
+            try:
+                vid = int(version_id)
+            except (TypeError, ValueError):
+                raise BridgeHttpError(
+                    400, "invalid_input", "Invalid version_id."
+                ) from None
+            if vid <= 0:
+                raise BridgeHttpError(400, "invalid_input", "Invalid version_id.")
+            version = env["hr.version"].browse(vid).exists()
+            if not version or version.employee_id.id != employee.id:
+                raise BridgeHttpError(
+                    400,
+                    "invalid_input",
+                    "Không tìm thấy phiên bản hợp đồng của nhân viên.",
+                )
+            return version
+        version = employee.version_id
+        if not version:
+            raise BridgeHttpError(
+                400, "invalid_input", "Nhân viên chưa có phiên bản hợp đồng."
+            )
+        return version
+
     @api.model
     def _coerce_hours(self, value):
         if isinstance(value, bool) or value is None:
@@ -806,7 +1037,10 @@ class HrAttendanceBridge(models.AbstractModel):
                         "reason": reason,
                     }
                     proposal_reason = reason
-            else:
+            elif action_type in {
+                "attendance.offsystem_close",
+                "attendance.allowance_set",
+            }:
                 employee = self._resolve_employee(self.env, args)
                 yard = self._text_of(args, "yard", "yard")
                 department = self._department(self.env, yard)
@@ -848,6 +1082,111 @@ class HrAttendanceBridge(models.AbstractModel):
                         "allowance_type": allowance_type,
                     }
                     proposal_reason = summary
+            elif action_type == "kpi.score_set":
+                employee = self._resolve_employee(self.env, args)
+                day = self._parse_date(args.get("date"))
+                yard = (args.get("yard") or "").strip()
+                if yard:
+                    department = self._department(self.env, yard)
+                else:
+                    department = employee.sudo().department_id
+                    if not department:
+                        raise UserError(self.env._("Nhân viên chưa có bãi xe."))
+                    department.sudo().with_user(self.env.user).check_access("read")
+                month = day.replace(day=1)
+                sheet = self.env["hr.kpi.monthly.sheet"].search(
+                    [
+                        ("department_id", "=", department.id),
+                        ("month_date", "=", month),
+                    ],
+                    limit=1,
+                )
+                if not sheet:
+                    raise UserError(
+                        self.env._("Chưa có bảng KPI tháng cho bãi này.")
+                    )
+                if sheet.state != "draft":
+                    raise UserError(self.env._("Bảng KPI tháng đã chốt."))
+                criterion = self._resolve_kpi_criterion(
+                    self.env, args.get("criterion")
+                )
+                note = args.get("note")
+                if note is not None and not isinstance(note, str):
+                    raise UserError(self.env._("note must be a string."))
+                note = (note or "").strip()
+                deduction_percent = 0.0
+                if args.get("deduction_percent") is not None:
+                    deduction_percent = self._coerce_number(
+                        args.get("deduction_percent"), "deduction_percent"
+                    )
+                if criterion.group_code in ("A", "B"):
+                    if deduction_percent <= 0:
+                        raise UserError(
+                            self.env._(
+                                "Nhóm A/B: nhập % bị trừ (lớn hơn 0) trước khi lưu."
+                            )
+                        )
+                    if (
+                        criterion.cap_percent
+                        and deduction_percent > criterion.cap_percent
+                    ):
+                        raise UserError(
+                            self.env._("Bị trừ vượt trần cho tiêu chí này.")
+                        )
+                stored_args = {
+                    "sheet_id": sheet.id,
+                    "employee_id": employee.id,
+                    "date": fields.Date.to_string(day),
+                    "criterion_id": criterion.id,
+                    "note": note,
+                    "deduction_percent": deduction_percent,
+                }
+                proposal_reason = note or summary
+            elif action_type == "kpi.lock":
+                yard = self._text_of(args, "yard", "yard")
+                department = self._department(self.env, yard)
+                month = self._parse_month(args.get("month"), "month")
+                sheet = self.env["hr.kpi.monthly.sheet"].search(
+                    [
+                        ("department_id", "=", department.id),
+                        ("month_date", "=", month),
+                    ],
+                    limit=1,
+                )
+                if not sheet:
+                    raise UserError(
+                        self.env._("Chưa có bảng KPI tháng cho bãi này.")
+                    )
+                if sheet.state != "draft":
+                    raise UserError(self.env._("Bảng KPI tháng đã chốt."))
+                stored_args = {"sheet_id": sheet.id}
+                proposal_reason = summary
+            elif action_type in {
+                "contract.assign_number",
+                "contract.remove",
+            }:
+                employee = self._resolve_employee(self.env, args)
+                yard = (args.get("yard") or "").strip()
+                if yard:
+                    department = self._department(self.env, yard)
+                    dept_ids = (
+                        self.env["hr.department"]
+                        .sudo()
+                        .search([("id", "child_of", department.id)])
+                        .ids
+                    )
+                    if employee.sudo().department_id.id not in dept_ids:
+                        raise UserError(
+                            self.env._("Nhân viên không thuộc bãi xe đã chọn.")
+                        )
+                version = self._resolve_contract_version(
+                    self.env, args, employee
+                )
+                stored_args = {
+                    "employee_id": employee.id,
+                    "version_id": version.id,
+                }
+                proposal_reason = summary
         except AccessError as exc:
             raise BridgeHttpError(403, "forbidden", str(exc)) from exc
         except (UserError, ValidationError, ValueError, TypeError) as exc:
@@ -1089,6 +1428,64 @@ class HrAttendanceBridge(models.AbstractModel):
                                 "allowance_type": allowance_type,
                             }
                         )
+                elif action_type == "kpi.score_set":
+                    sheet = self.env["hr.kpi.monthly.sheet"].browse(
+                        int(args.get("sheet_id") or 0)
+                    ).exists()
+                    employee = self.env["hr.employee"].browse(
+                        int(args.get("employee_id") or 0)
+                    ).exists()
+                    criterion = self.env["hr.kpi.criterion"].browse(
+                        int(args.get("criterion_id") or 0)
+                    ).exists()
+                    if not sheet or not employee or not criterion:
+                        raise UserError(self.env._("Invalid KPI target."))
+                    if sheet.state != "draft":
+                        raise UserError(self.env._("Bảng KPI tháng đã chốt."))
+                    day = self._parse_date(args.get("date"))
+                    entry = self.env["hr.kpi.daily.entry"].create(
+                        {
+                            "sheet_id": sheet.id,
+                            "employee_id": employee.id,
+                            "date": day,
+                            "criterion_id": criterion.id,
+                            "note": args.get("note") or "",
+                            "deduction_percent": self._coerce_number(
+                                args.get("deduction_percent", 0.0),
+                                "deduction_percent",
+                            ),
+                        }
+                    )
+                    entry.action_save()
+                elif action_type == "kpi.lock":
+                    sheet = self.env["hr.kpi.monthly.sheet"].browse(
+                        int(args.get("sheet_id") or 0)
+                    ).exists()
+                    if not sheet:
+                        raise UserError(self.env._("Invalid KPI target."))
+                    if sheet.state != "draft":
+                        raise UserError(self.env._("Bảng KPI tháng đã chốt."))
+                    sheet.action_hr_lock()
+                elif action_type in {
+                    "contract.assign_number",
+                    "contract.remove",
+                }:
+                    employee = self.env["hr.employee"].browse(
+                        int(args.get("employee_id") or 0)
+                    ).exists()
+                    version = self.env["hr.version"].browse(
+                        int(args.get("version_id") or 0)
+                    ).exists()
+                    if not version or (
+                        employee and version.employee_id.id != employee.id
+                    ):
+                        raise UserError(
+                            self.env._("Invalid contract version target.")
+                        )
+                    if action_type == "contract.assign_number":
+                        version.action_kv_assign_contract_number()
+                    else:
+                        version.action_kv_remove_contract()
                 else:
                     raise UserError(self.env._("Unsupported action."))
         except AccessError as exc:

@@ -37,6 +37,10 @@ class HrAttendanceBridgeProposal(models.Model):
             ("attendance.correct_boundary", "Correct boundary"),
             ("attendance.offsystem_close", "Create off-system close"),
             ("attendance.allowance_set", "Set daily allowance"),
+            ("kpi.score_set", "Set daily KPI score"),
+            ("kpi.lock", "Lock monthly KPI sheet"),
+            ("contract.assign_number", "Assign contract number"),
+            ("contract.remove", "Remove contract"),
         ],
         required=True,
     )
@@ -52,6 +56,10 @@ class HrAttendanceBridgeProposal(models.Model):
             ("hr.attendance.correction.submit_for", "Submit time correction"),
             ("hr.attendance.offsystem.close.create", "Create off-system close"),
             ("hr.attendance.daily.allowance.set", "Set daily allowance"),
+            ("action_save", "Save daily KPI score"),
+            ("action_hr_lock", "Lock monthly KPI sheet"),
+            ("action_kv_assign_contract_number", "Assign contract number"),
+            ("action_kv_remove_contract", "Remove contract"),
         ],
         required=True,
     )
