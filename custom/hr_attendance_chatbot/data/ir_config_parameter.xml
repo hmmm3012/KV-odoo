@@ -1,16 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo noupdate="1">
     <!-- Per-environment values are set on the Odoo host (Settings or SQL); secrets never in git. -->
-    <record id="icp_litellm_base_url" model="ir.config_parameter">
-        <field name="key">hr_attendance_chatbot.litellm_base_url</field>
+    <record id="icp_platform_base_url" model="ir.config_parameter">
+        <field name="key">hr_attendance_chatbot.platform_base_url</field>
         <field name="value"></field>
     </record>
-    <record id="icp_litellm_model" model="ir.config_parameter">
-        <field name="key">hr_attendance_chatbot.litellm_model</field>
-        <field name="value"></field>
-    </record>
-    <record id="icp_litellm_api_key" model="ir.config_parameter">
-        <field name="key">hr_attendance_chatbot.litellm_api_key</field>
+    <record id="icp_platform_channel_secret" model="ir.config_parameter">
+        <field name="key">hr_attendance_chatbot.platform_channel_secret</field>
         <field name="value"></field>
     </record>
     <record id="icp_retention_days" model="ir.config_parameter">

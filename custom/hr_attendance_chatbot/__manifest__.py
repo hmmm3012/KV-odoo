@@ -1,21 +1,23 @@
 # -*- coding: utf-8 -*-
 {
-    "name": "HR Attendance Chatbot (LiteLLM)",
-    "version": "19.0.1.0.1",
+    "name": "HR Attendance Chatbot (Platform)",
+    "version": "19.0.1.1.0",
     "category": "Human Resources/Attendances",
-    "summary": "Floating attendance assistant for captains and HR (LiteLLM, server-side)",
+    "summary": "Floating attendance assistant for captains and HR (Platform channel, server-side)",
     "description": """
 Captain and HR attendance officers get a floating chat in the Odoo backend.
-The server calls LiteLLM on the server/network; the browser never sees the API key.
+The Odoo server calls the Platform channel route on the server/network; the browser
+never sees the channel secret or the platform URL.
 
 Configure per environment (Settings -> Technical -> System Parameters, or SQL):
 
-- hr_attendance_chatbot.litellm_base_url — URL reachable from the Odoo container
-- hr_attendance_chatbot.litellm_model — model name passed to LiteLLM (tool-calling capable)
-- hr_attendance_chatbot.litellm_api_key — optional Bearer token (server only)
+- hr_attendance_chatbot.platform_base_url — Platform route base URL reachable from the Odoo container
+- hr_attendance_chatbot.platform_channel_secret — shared channel secret (server only)
 - hr_attendance_chatbot.retention_days — days to keep chat history (default 90)
 
-Until litellm_model and litellm_base_url are set, the widget stays hidden for everyone.
+The same values can come from ODOO_PLATFORM_BASE_URL and ODOO_WEB_CHANNEL_SECRET in the
+Odoo process environment. Until the platform URL and channel secret are set, the widget
+stays hidden for everyone.
 """,
     "author": "Kien Viet",
     "license": "LGPL-3",

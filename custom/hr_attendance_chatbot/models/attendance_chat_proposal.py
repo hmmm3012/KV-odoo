@@ -1,7 +1,5 @@
 # -*- coding: utf-8 -*-
 
-import json
-
 from odoo import fields, models
 
 
@@ -17,21 +15,15 @@ class HrAttendanceChatProposal(models.Model):
         ondelete="cascade",
         default=lambda self: self.env.uid,
     )
-    attendance_id = fields.Many2one("hr.attendance", required=True, index=True, ondelete="cascade")
-    method = fields.Selection(
-        [
-            ("action_reduce_regular", "Set recognized hours"),
-            ("action_captain_overtime", "Captain overtime decision"),
-        ],
-        required=True,
-    )
-    argument_json = fields.Text(required=True)
-    reason = fields.Text(required=True)
+    task_id = fields.Char(index=True)
+    platform_proposal_id = fields.Char(index=True)
+    action_type = fields.Char()
     summary_vi = fields.Text(
         string="Vietnamese summary",
         required=True,
         help="What the user sees before confirming.",
     )
+    request_text = fields.Text()
     state = fields.Selection(
         [
             ("pending", "Pending"),
@@ -47,7 +39,3 @@ class HrAttendanceChatProposal(models.Model):
     expires_at = fields.Datetime(required=True, index=True)
     confirmed_at = fields.Datetime(readonly=True)
     error_message = fields.Text(readonly=True)
-
-    def get_arguments(self):
-        self.ensure_one()
-        return json.loads(self.argument_json or "{}")
