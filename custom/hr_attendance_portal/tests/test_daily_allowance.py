@@ -504,3 +504,79 @@ class TestDailyAllowance(AttendancePortalMixin, TransactionCase):
         hits = wizard.search_allowance_employees(self.department.id, "Visitor")
         self.assertEqual(len(hits), 1)
         self.assertEqual(hits[0]["id"], support.id)
+
+    def test_monthly_allowance_save_update_and_clear(self):
+        wizard = self.env["hr.attendance.timesheet.wizard"].with_user(self.captain)
+        result = wizard.save_monthly_allowance(
+            self.department.id, "2026-09-18", self.employee.id, "co"
+        )
+        self.assertEqual(result["allowance_type"], "co")
+        self.assertEqual(result["label"], "PC CO")
+        self.assertEqual(result["month"], "2026-09-01")
+        stored = self.env["hr.attendance.monthly.allowance"].search([
+            ("employee_id", "=", self.employee.id),
+            ("department_id", "=", self.department.id),
+            ("month", "=", "2026-09-01"),
+        ])
+        self.assertEqual(len(stored), 1)
+        self.assertEqual(stored.allowance_type, "co")
+
+        wizard.save_monthly_allowance(
+            self.department.id, "2026-09-01", self.employee.id, "gate_out"
+        )
+        stored = self.env["hr.attendance.monthly.allowance"].search([
+            ("employee_id", "=", self.employee.id),
+            ("month", "=", "2026-09-01"),
+        ])
+        self.assertEqual(len(stored), 1)
+        self.assertEqual(stored.allowance_type, "gate_out")
+
+        cleared = wizard.save_monthly_allowance(
+            self.department.id, "2026-09-01", self.employee.id, False
+        )
+        self.assertFalse(cleared["allowance_type"])
+        self.assertFalse(self.env["hr.attendance.monthly.allowance"].search([
+            ("employee_id", "=", self.employee.id),
+            ("month", "=", "2026-09-01"),
+        ]))
+
+    def test_monthly_allowance_site_rules_and_permissions(self):
+        day = datetime(2026, 9, 1, 1, 0, 0)
+        self._shift(self.employee, day, 8, self.srcs)
+        self._shift(self.employee, day + timedelta(days=1), 8, self.sgp)
+        wizard = self.env["hr.attendance.timesheet.wizard"].with_user(self.captain)
+        with self.assertRaises(UserError):
+            wizard.save_monthly_allowance(
+                self.srcs.id, "2026-09-01", self.employee.id, "sidewalk"
+            )
+        wizard.save_monthly_allowance(
+            self.srcs.id, "2026-09-01", self.employee.id, "gate_both"
+        )
+        with self.assertRaises(UserError):
+            wizard.save_monthly_allowance(
+                self.sgp.id, "2026-09-01", self.employee.id, "gate_both"
+            )
+        with self.assertRaises(AccessError):
+            wizard.with_user(self.other_captain).save_monthly_allowance(
+                self.department.id, "2026-09-01", self.idle.id, "co"
+            )
+        with self.assertRaises(UserError):
+            self.env["hr.attendance.timesheet.wizard"].save_monthly_allowance(
+                self.other.id, "2026-09-01", self.idle.id, "co"
+            )
+
+    def test_monthly_allowance_summary_tab_sync(self):
+        wizard = self.env["hr.attendance.timesheet.wizard"].with_user(self.captain)
+        wizard.save_monthly_allowance(
+            self.department.id, "2026-09-01", self.employee.id, "co"
+        )
+        record = self._wizard(self.department)
+        summary = str(record._render_allowance_summary_html())
+        self.assertIn("Phụ cấp tháng 09/2026", summary)
+        self.assertIn("kv-allowance-monthly-table", summary)
+        self.assertIn("PC CO", summary)
+        rendered = wizard.render_allowance_summary(
+            self.department.id, "2026-09-01", "2026-09-30"
+        )
+        self.assertIn("Mai Official", rendered)
+        self.assertIn("Phụ cấp tháng 09/2026", rendered)

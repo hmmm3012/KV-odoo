@@ -784,6 +784,96 @@ function enableAllowanceEditor(root, {
     };
 }
 
+function enableMonthlyAllowanceEditor(root, { onSave, onRenderSummary }) {
+    const table = root.querySelector(".kv-timesheet");
+    if (!table) {
+        return () => {};
+    }
+    let statusTimer = null;
+    const setStatus = (message, isError = false) => {
+        const statusEl = root.querySelector(".kv-timesheet-allowance-status");
+        if (!statusEl) {
+            return;
+        }
+        statusEl.textContent = message || "";
+        statusEl.classList.toggle("is-error", Boolean(isError));
+        window.clearTimeout(statusTimer);
+        if (message && !isError) {
+            statusTimer = window.setTimeout(() => {
+                if (statusEl.textContent === message) {
+                    statusEl.textContent = "";
+                }
+            }, 2500);
+        }
+    };
+    const onChange = async (event) => {
+        const select = event.target.closest(".kv-timesheet-monthly-allowance");
+        if (!select || !table.contains(select)) {
+            return;
+        }
+        if (select.dataset.saving === "1") {
+            select.value = select.dataset.current || "";
+            return;
+        }
+        const departmentId = Number(
+            root.querySelector(".kv-timesheet-wrap")?.dataset.departmentId || 0
+        );
+        const employeeId = Number(select.dataset.employeeId || 0);
+        const month = select.dataset.month || "";
+        const previous = select.dataset.current || "";
+        const next = select.value || "";
+        if (!departmentId || !employeeId || !month) {
+            select.value = previous;
+            return;
+        }
+        select.dataset.saving = "1";
+        select.disabled = true;
+        setStatus("Đang lưu…");
+        try {
+            const result = await onSave(departmentId, month, employeeId, next || false);
+            const saved = (result && result.allowance_type) || "";
+            select.dataset.current = saved;
+            select.value = saved;
+            select.closest("td")?.classList.toggle("has-allowance", Boolean(saved));
+            setStatus("Đã lưu");
+            const form = root.closest(".o_form_view");
+            const summaryEl = form?.querySelector(".kv-allowance-summary");
+            if (onRenderSummary && summaryEl) {
+                const dateFrom = summaryEl.dataset.dateFrom;
+                const dateTo = summaryEl.dataset.dateTo;
+                if (dateFrom && dateTo) {
+                    try {
+                        const html = await onRenderSummary(
+                            departmentId,
+                            dateFrom,
+                            dateTo
+                        );
+                        if (html && summaryEl.isConnected) {
+                            replaceAllowanceSummary(form, html);
+                        }
+                    } catch (_error) {
+                        /* Summary refresh is best-effort after a saved cell. */
+                    }
+                }
+            }
+        } catch (error) {
+            select.value = previous;
+            setStatus(
+                error?.data?.message || error?.message || "Không lưu được phụ cấp.",
+                true
+            );
+        } finally {
+            delete select.dataset.saving;
+            select.disabled = false;
+        }
+    };
+    table.addEventListener("change", onChange);
+    return () => {
+        table.removeEventListener("change", onChange);
+        window.clearTimeout(statusTimer);
+    };
+}
+
 function enableRowReorder(root, { onReorder, onReset }) {
     const wrap = root.querySelector(".kv-timesheet-wrap");
     const tbody = root.querySelector(".kv-timesheet tbody");
@@ -1294,6 +1384,22 @@ export class TimesheetPreviewField extends Component {
                 if (matrixScroll) {
                     cleanups.push(enableDragScroll(matrixScroll));
                 }
+                cleanups.push(
+                    enableMonthlyAllowanceEditor(root, {
+                        onSave: (departmentId, month, employeeId, allowanceType) =>
+                            this.orm.call(
+                                "hr.attendance.timesheet.wizard",
+                                "save_monthly_allowance",
+                                [departmentId, month, employeeId, allowanceType]
+                            ),
+                        onRenderSummary: (departmentId, dateFrom, dateTo) =>
+                            this.orm.call(
+                                "hr.attendance.timesheet.wizard",
+                                "render_allowance_summary",
+                                [departmentId, dateFrom, dateTo]
+                            ),
+                    })
+                );
                 cleanups.push(
                     enableAllowanceEditor(root, {
                         getWorkDate: () => this.props.record.data.allowance_date,
