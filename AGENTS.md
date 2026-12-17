@@ -34,6 +34,7 @@ Không sửa core `odoo/` hay `addons/`.
 - `custom/hr_attendance_kpi` — KPI chấm công theo bãi: nhập liệu ngày, tổng hợp tháng, HR khoá
 - `custom/hr_attendance_offsystem` — chốt công ngoài hệ thống, xuất BM02
 - `custom/hr_attendance_chatbot` — trợ lý chấm công LiteLLM (đang port lên Odoo 19): đề xuất điều chỉnh giờ công/tăng ca có xác nhận
+- `custom/hr_attendance_bridge` — HTTP JSON bridge cho odoo-agent (Bearer JWT, with_user, đề xuất ghi trên Odoo, không gọi LiteLLM)
 - `custom/kv_locale` — định dạng ngày kiểu Việt (`dd/MM/yyyy`) cho web
 - `custom/web_responsive` — giao diện web responsive (OCA)
 - Stack test: project Docker `kv-odoo-19-test`, image `kv-odoo:19`, cổng `127.0.0.1:8269`, DB tay `odoo_19_test`, 77 module chỉ HR

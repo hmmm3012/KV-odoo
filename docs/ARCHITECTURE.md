@@ -57,6 +57,14 @@ Trợ lý chấm công nổi (OWL FAB) trong backend cho **nhân sự chấm cô
 - Công cụ LLM: `search_attendances` (theo tên/mã/ngày giờ VN/hàng chờ duyệt, tôn trọng record rule + lot của đội trưởng), `get_attendance_detail`, `propose_reduce_regular` (`action_reduce_regular`), `propose_captain_overtime` (`action_captain_overtime`). LLM chỉ tạo đề xuất; người dùng bấm **Xác nhận** mới gọi action thật. Preview/validate dùng helper portal 19 (`_check_session_decidable`, `_round_worked_hours`, tự chốt giờ ra khi thiếu checkout, tách phần dư thành tăng ca, giới hạn hạn mức tăng ca).
 - Route JSON-RPC: `/attendance_chatbot/{status,history,message,confirm,dismiss}` (`type="jsonrpc"`, `auth="user"`). Test: `custom/hr_attendance_chatbot/tests/test_chatbot.py`.
 
+### `hr_attendance_bridge`
+
+HTTP JSON bridge cho tiến trình ngoài `odoo-agent` (không phải chatbot, không gọi LiteLLM). Route nhận Bearer HS256 JWT, kiểm hạn/`aud`/`sub`/`odoo_uid`, rồi chạy `with_user(odoo_uid)`; không dùng session cookie làm quyền. Secret lấy từ `ODOO_AGENT_TOKEN_SECRET` hoặc `ir.config_parameter` `hr_attendance_bridge.jwt_secret`.
+
+- Route: `GET /whoami`; `GET /attendance/{shifts,shift-detail,timesheet,offsystem-closes,allowances}`; `POST /attendance/proposals`, `POST /attendance/proposals/{id}/{claim,execute,dismiss}`.
+- Đọc chấm công theo tên hoặc `emp_code`, ngày Việt Nam, bãi; bảng công lấy sáu mục thật của `hr.attendance.timesheet.wizard`; chốt công ngoài từ `hr.attendance.offsystem.close`; phụ cấp ngày từ `hr.attendance.daily.allowance`.
+- Ghi chỉ hai method `action_reduce_regular` và `action_captain_overtime` (có cờ `rejected`), qua model `hr.attendance.bridge.proposal` lưu trên Odoo (chủ `user_id`, hạn 30 phút, trạng thái `pending/processing/confirmed/dismissed/expired`; user chỉ đọc đề xuất của mình).
+
 ## Nhóm quyền thật (đã đối chiếu XML + DB test)
 
 | Vai trò thường gọi | XMLID / ghi chú | Tên EN | Tên VI trên DB test |
