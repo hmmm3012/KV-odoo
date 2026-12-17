@@ -13,6 +13,9 @@ SFACE_MODEL = "face_recognition_sface_2021dec.onnx"
 ALIGN_SIZE = 112
 MIN_FACE_PX = 80
 MIN_FACE_RATIO = 0.20
+MAX_FACE_WIDTH_RATIO = 0.55
+MAX_FACE_HEIGHT_RATIO = 0.70
+MIN_FACE_EDGE_MARGIN = 0.03
 MAX_ROLL_DEG = 15.0
 MAX_YAW_RATIO = 0.35
 COSINE_ACCEPT = 0.45
@@ -36,6 +39,7 @@ QUALITY_RECAPTURE = frozenset({
     "face_low_match",
     "face_too_dark",
     "face_masked",
+    "face_too_close",
 })
 
 _sface_lock = threading.Lock()
@@ -77,7 +81,15 @@ def detect_face_count(image_bytes):
     return presence.detect_face_count(image_bytes)
 
 
-def process_face(image_bytes, min_luma=None, mask_threshold=None, **_gate_options):
+def process_face(
+    image_bytes,
+    min_luma=None,
+    mask_threshold=None,
+    max_face_width_ratio=None,
+    max_face_height_ratio=None,
+    min_face_edge_margin=None,
+    **_gate_options,
+):
     """Detect, score quality, check light/mask, align, and embed.
 
     min_luma and mask_threshold come from the company settings. Passing None
@@ -124,7 +136,13 @@ def process_face(image_bytes, min_luma=None, mask_threshold=None, **_gate_option
         )
 
     face = scored[0]
-    quality = evaluate_quality(image, face)
+    quality = evaluate_quality(
+        image,
+        face,
+        max_face_width_ratio=max_face_width_ratio,
+        max_face_height_ratio=max_face_height_ratio,
+        min_face_edge_margin=min_face_edge_margin,
+    )
     if quality:
         return _base_result(face_count=1, quality_reason=quality)
 
@@ -172,7 +190,45 @@ def process_face(image_bytes, min_luma=None, mask_threshold=None, **_gate_option
     )
 
 
-def evaluate_quality(image, face):
+def evaluate_framing(
+    image,
+    face,
+    max_face_width_ratio=MAX_FACE_WIDTH_RATIO,
+    max_face_height_ratio=MAX_FACE_HEIGHT_RATIO,
+    min_face_edge_margin=MIN_FACE_EDGE_MARGIN,
+):
+    """Return 'face_too_close' when the face fills or touches the frame edges."""
+    height, width = image.shape[:2]
+    if width <= 0 or height <= 0:
+        return False
+    x = float(face[0])
+    y = float(face[1])
+    box_w = float(face[2])
+    box_h = float(face[3])
+    if max_face_width_ratio is not None and width and (box_w / width) > float(max_face_width_ratio):
+        return "face_too_close"
+    if max_face_height_ratio is not None and height and (box_h / height) > float(max_face_height_ratio):
+        return "face_too_close"
+    if min_face_edge_margin is not None:
+        small_side = min(width, height)
+        margin = min(
+            x,
+            y,
+            width - (x + box_w),
+            height - (y + box_h),
+        ) / float(small_side)
+        if margin < float(min_face_edge_margin):
+            return "face_too_close"
+    return False
+
+
+def evaluate_quality(
+    image,
+    face,
+    max_face_width_ratio=None,
+    max_face_height_ratio=None,
+    min_face_edge_margin=None,
+):
     """Return a recapture reason or False if the face is usable."""
     import numpy as np
 
@@ -182,6 +238,33 @@ def evaluate_quality(image, face):
     min_side = min(height, width)
     if box_w < MIN_FACE_PX or box_w < (min_side * MIN_FACE_RATIO) or box_h < MIN_FACE_PX:
         return "face_too_small"
+
+    if (
+        max_face_width_ratio is not None
+        or max_face_height_ratio is not None
+        or min_face_edge_margin is not None
+    ):
+        framing = evaluate_framing(
+            image,
+            face,
+            max_face_width_ratio=(
+                MAX_FACE_WIDTH_RATIO
+                if max_face_width_ratio is None
+                else max_face_width_ratio
+            ),
+            max_face_height_ratio=(
+                MAX_FACE_HEIGHT_RATIO
+                if max_face_height_ratio is None
+                else max_face_height_ratio
+            ),
+            min_face_edge_margin=(
+                MIN_FACE_EDGE_MARGIN
+                if min_face_edge_margin is None
+                else min_face_edge_margin
+            ),
+        )
+        if framing:
+            return framing
 
     right_eye = np.array([float(face[4]), float(face[5])])
     left_eye = np.array([float(face[6]), float(face[7])])

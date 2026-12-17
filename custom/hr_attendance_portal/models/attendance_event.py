@@ -1,7 +1,65 @@
 # -*- coding: utf-8 -*-
 
 from odoo import SUPERUSER_ID, api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import AccessError, UserError
+
+from .attendance_photo_preview import (
+    EVENT_PHOTO_PREVIEW_FIELDS,
+    FULL_PHOTO_GROUPS_SPEC,
+    PREVIEW_PHOTO_GROUPS_SPEC,
+    captain_photo_preview,
+)
+
+
+# Fields that are noise for a department captain's daily attendance work.
+CAPTAIN_EVENT_FORM_HIDDEN_FIELDS = (
+    "department_id",
+    "client_channel",
+    "suspected_script",
+    "client_ua_class",
+    "client_signals",
+    "user_agent",
+    "ip_address",
+    "request_id",
+    "device_id",
+    "latitude",
+    "longitude",
+    "gps_accuracy",
+    "distance_meters",
+    "face_count",
+    "face_cosine",
+    "face_luma",
+    "face_mask_score",
+    "face_mask_checked",
+    "face_check_skipped",
+    "face_enrollment_id",
+    "reviewed_by",
+    "reviewed_at",
+    "review_note",
+)
+CAPTAIN_EVENT_LIST_HIDDEN_FIELDS = (
+    "source",
+    "client_channel",
+    "department_id",
+    "suspected_script",
+    "client_ua_class",
+    "face_count",
+    "face_cosine",
+    "face_luma",
+    "face_mask_score",
+    "face_mask_checked",
+    "face_check_skipped",
+    "face_enrollment_id",
+    "gps_accuracy",
+    "distance_meters",
+    "ip_address",
+)
+CAPTAIN_EVENT_SEARCH_HIDDEN = (
+    "filter_suspected_script",
+    "filter_web_client",
+    "filter_unknown_client",
+    "group_client_channel",
+)
 
 CLIENT_CHANNEL_SELECTION = [
     ("browser", "Browser"),
@@ -16,6 +74,53 @@ class HrAttendanceEvent(models.Model):
     _name = "hr.attendance.event"
     _description = "Attendance Audit Event"
     _order = "server_time desc, id desc"
+
+    def read(self, fields=None, load="_classic_read"):
+        if self.env["hr.employee"]._attendance_punch_photo_mode() == "hidden":
+            if fields is not None and EVENT_PHOTO_PREVIEW_FIELDS.intersection(fields):
+                raise AccessError(
+                    self.env._("You are not allowed to view attendance photos.")
+                )
+            records = super().read(fields=fields, load=load)
+            if fields is None:
+                for values in records:
+                    for field_name in EVENT_PHOTO_PREVIEW_FIELDS:
+                        values.pop(field_name, None)
+            return records
+        return super().read(fields=fields, load=load)
+
+    @api.model
+    def _get_view_cache_key(self, view_id=None, view_type="form", **options):
+        key = super()._get_view_cache_key(view_id, view_type, **options)
+        return key + (
+            self.env["hr.employee"]._attendance_punch_photo_mode(),
+            self.env.user._is_attendance_captain_only(),
+        )
+
+    @api.model
+    def _get_view(self, view_id=None, view_type="form", **options):
+        arch, view = super()._get_view(view_id, view_type, **options)
+        employee_model = self.env["hr.employee"]
+        if view_type in ("form", "list"):
+            arch = employee_model._attendance_restrict_punch_photos(
+                arch,
+                {"face_image": "face_image_preview"},
+            )
+            if view_type == "form":
+                arch = employee_model._attendance_hide_captain_fields(
+                    arch,
+                    hidden_fields=CAPTAIN_EVENT_FORM_HIDDEN_FIELDS,
+                )
+            else:
+                arch = employee_model._attendance_hide_captain_fields(
+                    arch,
+                    hidden_fields=CAPTAIN_EVENT_LIST_HIDDEN_FIELDS,
+                )
+        elif view_type == "search":
+            arch = employee_model._attendance_hide_captain_search(
+                arch, CAPTAIN_EVENT_SEARCH_HIDDEN
+            )
+        return arch, view
 
     def get_view(self, view_id=None, view_type="form", **options):
         result = super().get_view(view_id=view_id, view_type=view_type, **options)
@@ -64,6 +169,15 @@ class HrAttendanceEvent(models.Model):
         string="Punch Photo",
         attachment=True,
         readonly=True,
+        groups=FULL_PHOTO_GROUPS_SPEC,
+    )
+    face_image_preview = fields.Binary(
+        string="Punch Photo Preview",
+        compute="_compute_face_image_preview",
+        compute_sudo=True,
+        attachment=False,
+        readonly=True,
+        groups=PREVIEW_PHOTO_GROUPS_SPEC,
     )
     face_count = fields.Integer(string="Faces Detected", readonly=True)
     face_cosine = fields.Float(string="Face Cosine", digits=(16, 6), readonly=True)
@@ -123,6 +237,7 @@ class HrAttendanceEvent(models.Model):
             ("no_face", "No face in photo"),
             ("multiple_faces", "Multiple faces in photo"),
             ("face_too_small", "Face too small"),
+            ("face_too_close", "Face too close"),
             ("face_tilted", "Face tilted"),
             ("face_turned", "Face turned"),
             ("face_too_dark", "Face too dark"),
@@ -170,6 +285,13 @@ class HrAttendanceEvent(models.Model):
         "unique(request_id)",
         "Duplicate attendance request.",
     )
+
+    @api.depends("face_image")
+    def _compute_face_image_preview(self):
+        for event in self:
+            event.face_image_preview = captain_photo_preview(
+                event.sudo().face_image
+            )
 
     @api.depends("client_channel")
     def _compute_suspected_script(self):

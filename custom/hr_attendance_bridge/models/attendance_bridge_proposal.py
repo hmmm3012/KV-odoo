@@ -1,0 +1,95 @@
+# -*- coding: utf-8 -*-
+
+import json
+
+from odoo import fields, models
+
+
+class HrAttendanceBridgeProposal(models.Model):
+    _name = "hr.attendance.bridge.proposal"
+    _description = "Attendance write proposed by the Odoo agent"
+    _order = "id desc"
+
+    user_id = fields.Many2one(
+        "res.users",
+        string="Owner",
+        required=True,
+        index=True,
+        ondelete="cascade",
+        default=lambda self: self.env.uid,
+        help="Odoo user id from the delegation token (odoo_uid).",
+    )
+    attendance_id = fields.Many2one(
+        "hr.attendance",
+        index=True,
+        ondelete="cascade",
+        help="Target shift for session actions; empty for off-system close and daily allowance.",
+    )
+    action_type = fields.Selection(
+        [
+            ("attendance.reduce_regular", "Reduce regular hours"),
+            ("attendance.captain_overtime", "Captain overtime decision"),
+            ("attendance.hr_overtime", "HR overtime review"),
+            ("attendance.deny", "Deny session"),
+            ("attendance.undo_deny", "Undo deny session"),
+            ("attendance.restore", "Restore session"),
+            ("attendance.confirm_checkout", "Confirm checkout"),
+            ("attendance.correct_boundary", "Correct boundary"),
+            ("attendance.offsystem_close", "Create off-system close"),
+            ("attendance.allowance_set", "Set daily allowance"),
+            ("kpi.score_set", "Set daily KPI score"),
+            ("kpi.lock", "Lock monthly KPI sheet"),
+            ("contract.assign_number", "Assign contract number"),
+            ("contract.remove", "Remove contract"),
+        ],
+        required=True,
+    )
+    method = fields.Selection(
+        [
+            ("action_reduce_regular", "Set recognized hours"),
+            ("action_captain_overtime", "Captain overtime decision"),
+            ("action_hr_overtime", "HR overtime review"),
+            ("action_deny_session", "Deny session"),
+            ("action_undo_deny_session", "Undo deny session"),
+            ("action_restore_session", "Restore session"),
+            ("action_confirm_checkout", "Confirm checkout"),
+            ("hr.attendance.correction.submit_for", "Submit time correction"),
+            ("hr.attendance.offsystem.close.create", "Create off-system close"),
+            ("hr.attendance.daily.allowance.set", "Set daily allowance"),
+            ("action_save", "Save daily KPI score"),
+            ("action_hr_lock", "Lock monthly KPI sheet"),
+            ("action_kv_assign_contract_number", "Assign contract number"),
+            ("action_kv_remove_contract", "Remove contract"),
+        ],
+        required=True,
+    )
+    arguments_json = fields.Text(required=True)
+    reason = fields.Text(required=True)
+    summary_vi = fields.Text(
+        string="Vietnamese summary",
+        required=True,
+        help="What the user sees before confirming.",
+    )
+    state = fields.Selection(
+        [
+            ("pending", "Pending"),
+            ("processing", "Processing"),
+            ("confirmed", "Confirmed"),
+            ("dismissed", "Dismissed"),
+            ("expired", "Expired"),
+        ],
+        default="pending",
+        required=True,
+        index=True,
+    )
+    expires_at = fields.Datetime(required=True, index=True)
+    confirmed_at = fields.Datetime(readonly=True)
+    claim_key = fields.Char(readonly=True)
+    execute_key = fields.Char(readonly=True)
+    error_message = fields.Text(readonly=True)
+    task_id = fields.Char(index=True)
+    request_id = fields.Char(index=True)
+
+    def get_arguments(self):
+        self.ensure_one()
+        return json.loads(self.arguments_json or "{}")

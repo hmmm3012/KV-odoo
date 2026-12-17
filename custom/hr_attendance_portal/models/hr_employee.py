@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 
+import ast
 import base64
 import hmac
 import logging
+import re
 from datetime import timedelta
 
 from odoo import api, fields, models
@@ -10,6 +12,74 @@ from odoo.exceptions import AccessError, ValidationError
 from passlib.context import CryptContext
 
 _logger = logging.getLogger(__name__)
+
+
+def _attendance_view_tree(arch):
+    from lxml import etree
+    if hasattr(arch, "xpath"):
+        return arch, True
+    return etree.fromstring(arch.encode() if isinstance(arch, str) else arch), False
+
+
+def _attendance_view_result(tree, is_element):
+    from lxml import etree
+    if is_element:
+        return tree
+    return etree.tostring(tree, encoding="unicode")
+
+
+def _attendance_remove_node(node):
+    parent = node.getparent()
+    if parent is not None:
+        parent.remove(node)
+
+
+def _attendance_prune_empty(tree):
+    punctuation = {"", ",", ".", ":", "-"}
+    changed = True
+    while changed:
+        changed = False
+        for node in list(tree.iter()):
+            if not isinstance(node.tag, str) or node.tag not in ("span", "div", "group"):
+                continue
+            if len(node):
+                continue
+            text = "".join(node.itertext()).strip()
+            if node.tag == "div" and text not in punctuation:
+                continue
+            if node.tag == "span" and text:
+                continue
+            if node.tag == "group" and text:
+                continue
+            _attendance_remove_node(node)
+            changed = True
+
+
+def _attendance_remove_field(tree, name):
+    for node in list(tree.xpath("//field[@name='%s']" % name)):
+        parent = node.getparent()
+        if parent is not None and parent.tag == "span" and len(parent) == 1:
+            _attendance_remove_node(parent)
+        else:
+            _attendance_remove_node(node)
+    for label in list(tree.xpath("//label[@for='%s']" % name)):
+        _attendance_remove_node(label)
+
+
+def _attendance_strip_modifiers(tree, hidden_fields):
+    if not hidden_fields:
+        return
+    pattern = re.compile(
+        r"\b(?:%s)\b"
+        % "|".join(re.escape(name) for name in sorted(hidden_fields, key=len, reverse=True))
+    )
+    for node in tree.iter():
+        if not isinstance(node.tag, str):
+            continue
+        for attr in ("invisible", "column_invisible", "readonly", "required"):
+            value = node.get(attr)
+            if value and pattern.search(value):
+                node.attrib.pop(attr, None)
 
 PIN_CRYPT_CONTEXT = CryptContext(
     schemes=["pbkdf2_sha512"],
@@ -49,6 +119,93 @@ class HrEmployee(models.Model):
         for node in tree.xpath("//field[@name='employee_id']"):
             node.set("options", "{'no_open': True}")
         return etree.tostring(tree, encoding="unicode")
+
+    @api.model
+    def _attendance_punch_photo_mode(self):
+        """Return full (Settings), preview (captain-only) or hidden (HR/officer)."""
+        if self.env.su:
+            return "full"
+        user = self.env.user
+        if user.has_group("base.group_system"):
+            return "full"
+        if user._is_attendance_captain_only():
+            return "preview"
+        return "hidden"
+
+    @api.model
+    def _attendance_can_view_full_punch_photos(self):
+        return self._attendance_punch_photo_mode() == "full"
+
+    @api.model
+    def _attendance_restrict_punch_photos(self, arch, field_map):
+        """Swap or remove punch photos in views according to the user scope.
+
+        Settings administrators keep the full photos; department captains see
+        only the cropped, non-clickable preview; HR/officer accounts see no
+        photo field at all. Field-level groups on the model fields enforce the
+        same rule for RPC reads and /web/image requests.
+        """
+        mode = self._attendance_punch_photo_mode()
+        if not arch or mode == "full":
+            return arch
+        tree, is_element = _attendance_view_tree(arch)
+        if mode == "preview":
+            for source, target in field_map.items():
+                for node in tree.xpath("//field[@name='%s']" % source):
+                    options = {}
+                    raw_options = node.get("options")
+                    if raw_options:
+                        try:
+                            parsed = ast.literal_eval(raw_options)
+                        except (SyntaxError, ValueError):
+                            parsed = {}
+                        if isinstance(parsed, dict):
+                            options = parsed
+                    options["restricted"] = True
+                    node.set("name", target)
+                    node.set("options", repr(options))
+        else:
+            for source in field_map:
+                _attendance_remove_field(tree, source)
+            _attendance_prune_empty(tree)
+        return _attendance_view_result(tree, is_element)
+
+    @api.model
+    def _attendance_hide_captain_fields(
+        self,
+        arch,
+        hidden_fields=(),
+        hidden_buttons=(),
+        remove_chatter=False,
+    ):
+        """Remove technical/back-office fields from captain-only views."""
+        if not arch or self._attendance_punch_photo_mode() != "preview":
+            return arch
+        tree, is_element = _attendance_view_tree(arch)
+        hidden_fields = tuple(hidden_fields)
+        for name in hidden_fields:
+            _attendance_remove_field(tree, name)
+        for name in hidden_buttons:
+            for node in list(tree.xpath("//button[@name='%s']" % name)):
+                _attendance_remove_node(node)
+        if remove_chatter:
+            for node in list(tree.xpath("//chatter")):
+                _attendance_remove_node(node)
+        _attendance_strip_modifiers(tree, hidden_fields)
+        _attendance_prune_empty(tree)
+        return _attendance_view_result(tree, is_element)
+
+    @api.model
+    def _attendance_hide_captain_search(self, arch, hidden_filter_names):
+        """Remove technical filters/group-bys from captain-only search views."""
+        if not arch or self._attendance_punch_photo_mode() != "preview":
+            return arch
+        tree, is_element = _attendance_view_tree(arch)
+        for name in hidden_filter_names:
+            for node in list(tree.xpath("//filter[@name='%s']" % name)):
+                _attendance_remove_node(node)
+        _attendance_prune_empty(tree)
+        return _attendance_view_result(tree, is_element)
 
     def get_formview_id(self, access_uid=None):
         if self._attendance_captain_keeps_private_profile(access_uid):

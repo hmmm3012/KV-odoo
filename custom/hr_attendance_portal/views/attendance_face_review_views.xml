@@ -1,0 +1,256 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_hr_attendance_face_review_batch_list" model="ir.ui.view">
+        <field name="name">hr.attendance.face.review.batch.list</field>
+        <field name="model">hr.attendance.face.review.batch</field>
+        <field name="arch" type="xml">
+            <list decoration-info="state == 'running'" decoration-success="state == 'done'" decoration-danger="state == 'failed'" decoration-muted="state == 'cancelled'">
+                <field name="name"/>
+                <field name="company_id" groups="base.group_multi_company"/>
+                <field name="date_from"/>
+                <field name="date_to"/>
+                <field name="state" widget="badge"/>
+                <field name="progress_percent" widget="progressbar"/>
+                <field name="processed_count"/>
+                <field name="total_count"/>
+                <field name="count_screen_replay" optional="show"/>
+                <field name="count_live" optional="hide"/>
+                <field name="count_uncertain" optional="hide"/>
+                <field name="requested_by" optional="hide"/>
+                <field name="started_at" optional="hide"/>
+                <field name="finished_at" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_hr_attendance_face_review_batch_form" model="ir.ui.view">
+        <field name="name">hr.attendance.face.review.batch.form</field>
+        <field name="model">hr.attendance.face.review.batch</field>
+        <field name="arch" type="xml">
+            <form>
+                <header>
+                    <button name="action_preview_count" type="object" string="Count Photos" class="btn-secondary" invisible="state != 'draft'"/>
+                    <button name="action_start" type="object" string="Start Review" class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_cancel" type="object" string="Cancel" class="btn-secondary" invisible="state not in ('queued', 'running')" confirm="Cancel this review?"/>
+                    <button name="action_retry" type="object" string="Retry" class="btn-primary" invisible="state not in ('failed', 'cancelled')"/>
+                    <button name="action_open_lines" type="object" string="Open Results" class="btn-secondary" invisible="processed_count == 0"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,queued,running,done"/>
+                </header>
+                <sheet>
+                    <div class="alert alert-warning" role="alert">
+                        Only administrators can run this review. Results are probabilistic anti-spoofing signals, not proof of fraud. Always inspect the photo before drawing conclusions.
+                    </div>
+                    <group>
+                        <group string="Scope">
+                            <field name="name" readonly="1"/>
+                            <field name="company_id" groups="base.group_multi_company" readonly="state != 'draft'"/>
+                            <field name="date_from" readonly="state != 'draft'"/>
+                            <field name="date_to" readonly="state != 'draft'"/>
+                            <field name="source_filter" readonly="state != 'draft'"/>
+                            <field name="result_filter" readonly="state != 'draft'"/>
+                            <field name="employee_ids" widget="many2many_tags" readonly="state != 'draft'"/>
+                            <field name="department_ids" widget="many2many_tags" readonly="state != 'draft'"/>
+                        </group>
+                        <group string="Progress">
+                            <field name="progress_percent" widget="progressbar"/>
+                            <field name="processed_count" readonly="1"/>
+                            <field name="total_count" readonly="1"/>
+                            <field name="requested_by" readonly="1"/>
+                            <field name="started_at" readonly="1"/>
+                            <field name="finished_at" readonly="1"/>
+                            <field name="last_error" readonly="1" invisible="not last_error"/>
+                        </group>
+                    </group>
+                    <group string="Model Snapshot" invisible="state == 'draft'">
+                        <group>
+                            <field name="detector_name" readonly="1"/>
+                            <field name="detector_sha256" readonly="1"/>
+                            <field name="detector_score_threshold" readonly="1"/>
+                            <field name="detect_max_side" readonly="1"/>
+                        </group>
+                        <group>
+                            <field name="pad_model_name" readonly="1"/>
+                            <field name="pad_model_sha256" readonly="1"/>
+                            <field name="live_threshold" readonly="1"/>
+                            <field name="screen_threshold" readonly="1"/>
+                            <field name="print_threshold" readonly="1"/>
+                        </group>
+                    </group>
+                    <notebook>
+                        <page string="Summary" name="summary">
+                            <group>
+                                <group string="Liveness Results">
+                                    <field name="count_live" readonly="1"/>
+                                    <field name="count_screen_replay" readonly="1"/>
+                                    <field name="count_print" readonly="1"/>
+                                    <field name="count_uncertain" readonly="1"/>
+                                    <field name="count_error" readonly="1"/>
+                                </group>
+                                <group string="Face Results">
+                                    <field name="count_no_face" readonly="1"/>
+                                    <field name="count_multiple_faces" readonly="1"/>
+                                    <field name="count_unreadable" readonly="1"/>
+                                    <field name="count_no_photo" readonly="1"/>
+                                </group>
+                            </group>
+                        </page>
+                        <page string="Results" name="lines">
+                            <div class="text-muted">
+                                Results are opened from the <strong>Open Results</strong> button. The full result list is not embedded here because a review can contain tens of thousands of photos.
+                            </div>
+                        </page>
+                    </notebook>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_hr_attendance_face_review_batch_search" model="ir.ui.view">
+        <field name="name">hr.attendance.face.review.batch.search</field>
+        <field name="model">hr.attendance.face.review.batch</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="name"/>
+                <filter name="filter_draft" string="Draft" domain="[('state', '=', 'draft')]"/>
+                <filter name="filter_active" string="Active" domain="[('state', 'in', ['queued', 'running'])]"/>
+                <filter name="filter_done" string="Done" domain="[('state', '=', 'done')]"/>
+                <filter name="filter_failed" string="Failed or Cancelled" domain="[('state', 'in', ['failed', 'cancelled'])]"/>
+                <group>
+                    <filter name="group_state" string="Status" context="{'group_by': 'state'}"/>
+                    <filter name="group_company" string="Company" context="{'group_by': 'company_id'}"/>
+                    <filter name="group_requested_by" string="Requested By" context="{'group_by': 'requested_by'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_hr_attendance_face_review_batch" model="ir.actions.act_window">
+        <field name="name">Face Review</field>
+        <field name="res_model">hr.attendance.face.review.batch</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'search_default_filter_draft': 0}</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">No face reviews yet</p>
+            <p>Create a review to scan stored punch photos for screen replay signals.</p>
+        </field>
+    </record>
+
+    <record id="view_hr_attendance_face_review_line_list" model="ir.ui.view">
+        <field name="name">hr.attendance.face.review.line.list</field>
+        <field name="model">hr.attendance.face.review.line</field>
+        <field name="arch" type="xml">
+            <list create="0" edit="0" delete="0" decoration-danger="liveness_outcome == 'screen_replay_suspected'" decoration-warning="liveness_outcome == 'uncertain'" decoration-info="liveness_outcome == 'live'">
+                <field name="server_time"/>
+                <field name="employee_name"/>
+                <field name="employee_code" optional="show"/>
+                <field name="department_name" optional="show"/>
+                <field name="event_type"/>
+                <field name="event_result" optional="hide"/>
+                <field name="source" optional="hide"/>
+                <field name="face_outcome" optional="hide"/>
+                <field name="liveness_outcome" widget="badge"/>
+                <field name="screen_score" optional="show"/>
+                <field name="live_score" optional="show"/>
+                <field name="paper_score" optional="hide"/>
+                <field name="face_count" optional="hide"/>
+                <field name="live_face_count" optional="hide"/>
+                <field name="checked"/>
+                <field name="admin_note" optional="hide"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_hr_attendance_face_review_line_form" model="ir.ui.view">
+        <field name="name">hr.attendance.face.review.line.form</field>
+        <field name="model">hr.attendance.face.review.line</field>
+        <field name="arch" type="xml">
+            <form create="0" delete="0">
+                <header>
+                    <button name="action_mark_checked" type="object" string="Mark Checked" class="btn-primary" invisible="checked"/>
+                    <button name="action_open_event" type="object" string="Open Attendance Event" class="btn-secondary" invisible="not event_id"/>
+                </header>
+                <sheet>
+                    <group>
+                        <group string="Punch">
+                            <field name="batch_id" readonly="1"/>
+                            <field name="employee_name" readonly="1"/>
+                            <field name="employee_code" readonly="1"/>
+                            <field name="department_name" readonly="1"/>
+                            <field name="server_time" readonly="1"/>
+                            <field name="event_type" readonly="1"/>
+                            <field name="source" readonly="1"/>
+                            <field name="event_result" readonly="1"/>
+                            <field name="live_face_count" readonly="1"/>
+                        </group>
+                        <group string="Review Result">
+                            <field name="face_outcome" readonly="1"/>
+                            <field name="liveness_outcome" readonly="1"/>
+                            <field name="face_count" readonly="1"/>
+                            <field name="max_score" readonly="1"/>
+                            <field name="live_score" readonly="1"/>
+                            <field name="screen_score" readonly="1"/>
+                            <field name="paper_score" readonly="1"/>
+                            <field name="image_width" readonly="1"/>
+                            <field name="image_height" readonly="1"/>
+                            <field name="duration_ms" readonly="1"/>
+                            <field name="error_message" readonly="1" invisible="not error_message"/>
+                        </group>
+                    </group>
+                    <group string="Punch Photo" col="1">
+                        <field name="photo" widget="punch_photo" options="{'size': [640, 480], 'img_class': 'o_punch_photo'}" nolabel="1" readonly="1"/>
+                    </group>
+                    <group string="Admin Review">
+                        <field name="checked" readonly="1"/>
+                        <field name="checked_by" readonly="1"/>
+                        <field name="checked_at" readonly="1"/>
+                        <field name="admin_note"/>
+                    </group>
+                    <div class="text-muted">
+                        Liveness scores are probabilistic. A screen replay flag is a reason to inspect the photo, not proof of fraud.
+                    </div>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="view_hr_attendance_face_review_line_search" model="ir.ui.view">
+        <field name="name">hr.attendance.face.review.line.search</field>
+        <field name="model">hr.attendance.face.review.line</field>
+        <field name="arch" type="xml">
+            <search>
+                <field name="employee_name"/>
+                <field name="employee_code"/>
+                <field name="batch_id"/>
+                <filter name="filter_screen_replay" string="Screen Replay Suspected" domain="[('liveness_outcome', '=', 'screen_replay_suspected')]"/>
+                <filter name="filter_spoof" string="Suspected Spoof" domain="[('liveness_outcome', 'in', ['screen_replay_suspected', 'print_suspected', 'uncertain', 'error'])]"/>
+                <filter name="filter_face_anomaly" string="Face Anomaly" domain="[('face_outcome', '!=', 'single_face')]"/>
+                <filter name="filter_unchecked" string="Unchecked" domain="[('checked', '=', False)]"/>
+                <group>
+                    <filter name="group_liveness" string="Liveness Result" context="{'group_by': 'liveness_outcome'}"/>
+                    <filter name="group_face" string="Face Result" context="{'group_by': 'face_outcome'}"/>
+                    <filter name="group_batch" string="Review" context="{'group_by': 'batch_id'}"/>
+                    <filter name="group_employee" string="Employee" context="{'group_by': 'employee_id'}"/>
+                </group>
+            </search>
+        </field>
+    </record>
+
+    <record id="action_hr_attendance_face_review_line" model="ir.actions.act_window">
+        <field name="name">Face Review Results</field>
+        <field name="res_model">hr.attendance.face.review.line</field>
+        <field name="view_mode">list,form</field>
+        <field name="context">{'create': False, 'delete': False}</field>
+    </record>
+
+    <record id="hr_attendance.menu_hr_attendance_root" model="ir.ui.menu">
+        <field name="group_ids" eval="[(4, ref('base.group_system'))]"/>
+    </record>
+
+    <menuitem
+        id="menu_hr_attendance_face_review"
+        name="Face Review"
+        parent="hr_attendance.menu_hr_attendance_root"
+        action="action_hr_attendance_face_review_batch"
+        sequence="90"
+        groups="base.group_system"/>
+</odoo>

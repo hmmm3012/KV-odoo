@@ -10,12 +10,137 @@ from odoo.tools import float_compare
 
 from odoo.addons.kv_locale.models.tools import format_user_date
 
+from .attendance_photo_preview import (
+    ATTENDANCE_PHOTO_PREVIEW_FIELDS,
+    FULL_PHOTO_GROUPS_SPEC,
+    PREVIEW_PHOTO_GROUPS_SPEC,
+    captain_photo_preview,
+)
+
 # Same zone as the attendance portal sheet. Split shifts share one local day.
 PORTAL_TZ = pytz.timezone("Asia/Ho_Chi_Minh")
+
+# Fields that are noise for a department captain's daily attendance work.
+CAPTAIN_ATTENDANCE_FORM_HIDDEN_FIELDS = (
+    "in_ip_address",
+    "in_browser",
+    "in_mode",
+    "out_ip_address",
+    "out_browser",
+    "out_mode",
+    "in_face_detected",
+    "out_face_detected",
+    "portal_suspected_script",
+    "in_gps_accuracy",
+    "out_gps_accuracy",
+    "in_latitude",
+    "in_longitude",
+    "out_latitude",
+    "out_longitude",
+    "in_location",
+    "out_location",
+    "in_city",
+    "out_city",
+    "in_country_name",
+    "out_country_name",
+    "in_department_id",
+    "out_department_id",
+    "validating_department_id",
+    "validating_department_manual_id",
+)
+CAPTAIN_ATTENDANCE_FORM_HIDDEN_BUTTONS = (
+    "action_in_attendance_maps",
+    "action_out_attendance_maps",
+)
+CAPTAIN_ATTENDANCE_LIST_HIDDEN_FIELDS = (
+    "raw_elapsed_hours",
+    "portal_review_status",
+    "portal_suspected_script",
+    "captain_visibility_role",
+    "in_mode",
+    "out_mode",
+    "in_latitude",
+    "in_longitude",
+    "out_latitude",
+    "out_longitude",
+    "in_location",
+    "out_location",
+    "in_city",
+    "out_city",
+    "in_country_name",
+    "out_country_name",
+    "create_uid",
+    "write_uid",
+    "write_date",
+    "overtime_hours",
+    "validated_overtime_hours",
+    "in_department_id",
+    "out_department_id",
+    "validating_department_id",
+    "validating_department_manual_id",
+    "in_location_id",
+    "out_location_id",
+)
+CAPTAIN_ATTENDANCE_SEARCH_HIDDEN = (
+    "suspected_script",
+    "group_suspected_script",
+)
 
 
 class HrAttendance(models.Model):
     _inherit = "hr.attendance"
+
+    def read(self, fields=None, load="_classic_read"):
+        if self.env["hr.employee"]._attendance_punch_photo_mode() == "hidden":
+            if fields is not None and ATTENDANCE_PHOTO_PREVIEW_FIELDS.intersection(fields):
+                raise AccessError(
+                    self.env._("You are not allowed to view attendance photos.")
+                )
+            records = super().read(fields=fields, load=load)
+            if fields is None:
+                for values in records:
+                    for field_name in ATTENDANCE_PHOTO_PREVIEW_FIELDS:
+                        values.pop(field_name, None)
+            return records
+        return super().read(fields=fields, load=load)
+
+    @api.model
+    def _get_view_cache_key(self, view_id=None, view_type="form", **options):
+        key = super()._get_view_cache_key(view_id, view_type, **options)
+        return key + (
+            self.env["hr.employee"]._attendance_punch_photo_mode(),
+            self.env.user._is_attendance_captain_only(),
+        )
+
+    @api.model
+    def _get_view(self, view_id=None, view_type="form", **options):
+        arch, view = super()._get_view(view_id, view_type, **options)
+        employee_model = self.env["hr.employee"]
+        if view_type in ("form", "list"):
+            arch = employee_model._attendance_restrict_punch_photos(
+                arch,
+                {
+                    "in_face_image": "in_face_image_preview",
+                    "out_face_image": "out_face_image_preview",
+                },
+            )
+            if view_type == "form":
+                arch = employee_model._attendance_hide_captain_fields(
+                    arch,
+                    hidden_fields=CAPTAIN_ATTENDANCE_FORM_HIDDEN_FIELDS,
+                    hidden_buttons=CAPTAIN_ATTENDANCE_FORM_HIDDEN_BUTTONS,
+                    remove_chatter=True,
+                )
+            else:
+                arch = employee_model._attendance_hide_captain_fields(
+                    arch,
+                    hidden_fields=CAPTAIN_ATTENDANCE_LIST_HIDDEN_FIELDS,
+                )
+        elif view_type == "search":
+            arch = employee_model._attendance_hide_captain_search(
+                arch, CAPTAIN_ATTENDANCE_SEARCH_HIDDEN
+            )
+        return arch, view
 
     def get_view(self, view_id=None, view_type="form", **options):
         result = super().get_view(view_id=view_id, view_type=view_type, **options)
@@ -96,12 +221,30 @@ class HrAttendance(models.Model):
         string="Check-in Photo",
         attachment=True,
         readonly=True,
+        groups=FULL_PHOTO_GROUPS_SPEC,
+    )
+    in_face_image_preview = fields.Binary(
+        string="Check-in Photo Preview",
+        compute="_compute_face_image_previews",
+        compute_sudo=True,
+        attachment=False,
+        readonly=True,
+        groups=PREVIEW_PHOTO_GROUPS_SPEC,
     )
     in_face_detected = fields.Boolean(string="Check-in Face Detected", readonly=True)
     out_face_image = fields.Binary(
         string="Check-out Photo",
         attachment=True,
         readonly=True,
+        groups=FULL_PHOTO_GROUPS_SPEC,
+    )
+    out_face_image_preview = fields.Binary(
+        string="Check-out Photo Preview",
+        compute="_compute_face_image_previews",
+        compute_sudo=True,
+        attachment=False,
+        readonly=True,
+        groups=PREVIEW_PHOTO_GROUPS_SPEC,
     )
     out_face_detected = fields.Boolean(string="Check-out Face Detected", readonly=True)
     portal_review_status = fields.Selection(
@@ -147,6 +290,16 @@ class HrAttendance(models.Model):
             counts = {attendance.id: count for attendance, count in grouped}
         for attendance in self:
             attendance.portal_event_count = counts.get(attendance.id, 0)
+
+    @api.depends("in_face_image", "out_face_image")
+    def _compute_face_image_previews(self):
+        for attendance in self:
+            attendance.in_face_image_preview = captain_photo_preview(
+                attendance.sudo().in_face_image
+            )
+            attendance.out_face_image_preview = captain_photo_preview(
+                attendance.sudo().out_face_image
+            )
 
     session_state = fields.Selection(
         [
@@ -685,12 +838,15 @@ class HrAttendance(models.Model):
 
     @api.model
     def _captain_edit_first_day(self):
-        """First shift day a captain may still edit: today and three days back."""
-        return self._local_day(fields.Datetime.now()) - timedelta(days=3)
+        """First shift day a captain may still edit: today plus the configured
+        number of previous days (company setting, default 3)."""
+        company = self.employee_id.company_id or self.env.company
+        days = max(0, company.attendance_captain_edit_days or 0)
+        return self._local_day(fields.Datetime.now()) - timedelta(days=days)
 
     def _captain_edit_window_open(self):
-        """True while this shift is inside the captain's four-day edit window
-        (today plus the three previous days)."""
+        """True while this shift is inside the captain's configured edit window
+        (today plus the company's previous-day allowance)."""
         self.ensure_one()
         start = self.effective_check_in or self.check_in
         if not start:

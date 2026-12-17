@@ -192,6 +192,44 @@
     background: #92d050;
 }
 
+.kv-timesheet .kv-allowance-col,
+.kv-timesheet td.kv-allowance-cell {
+    min-width: 9.5rem;
+    width: 9.5rem;
+}
+
+.kv-timesheet td.kv-allowance-cell {
+    text-align: left;
+}
+
+.kv-timesheet thead .kv-allowance-col {
+    background: #92d050;
+}
+
+.kv-timesheet .kv-allowance-cell .form-select {
+    width: 100%;
+    min-width: 8rem;
+    height: auto;
+    padding: 0.15rem 1.5rem 0.15rem 0.35rem;
+    font-size: 0.75rem;
+    line-height: 1.2;
+}
+
+.kv-timesheet td.kv-allowance-cell.has-allowance,
+.kv-timesheet tbody tr:nth-child(even):not(.kv-section):not(.kv-empty):not(.kv-site-total) td.kv-allowance-cell.has-allowance,
+.kv-timesheet tbody tr:hover:not(.kv-section):not(.kv-empty):not(.kv-site-total) td.kv-allowance-cell.has-allowance {
+    background: #ecfdf3;
+}
+
+.kv-timesheet-allowance-status {
+    color: #067647;
+    font-size: 0.8125rem;
+}
+
+.kv-timesheet-allowance-status.is-error {
+    color: #b42318;
+}
+
 /* Freeze STT + Name (+ MSNV) while scrolling horizontally. */
 .kv-timesheet .kv-sticky {
     position: sticky !important;

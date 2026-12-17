@@ -1,4 +1,12 @@
 (function () {
+    const PREVIEW_ZOOM = 1.25;
+    const PREVIEW_MAX_SIDE = 720;
+    const CAPTURE_MAX_SIDE = 768;
+    const CAPTURE_JPEG_QUALITY = 0.62;
+    const CAPTURE_JPEG_FALLBACK_QUALITIES = [0.55, 0.48];
+    const CAPTURE_MAX_BYTES = 280 * 1024;
+    const CAMERA_HINT_READY = "Đặt khuôn mặt trong khung. Ảnh chấm công ghi toàn khung để lưu bối cảnh.";
+
     const MESSAGES = {
         invalid_credentials: "Mã nhân viên hoặc PIN không đúng.",
         too_many_attempts: "Quá nhiều lần thử. Vui lòng thử lại sau.",
@@ -22,6 +30,7 @@
         no_face: "Không thấy khuôn mặt trong ảnh. Hãy nhìn thẳng vào camera và chấm công lại.",
         multiple_faces: "Có nhiều khuôn mặt trong ảnh. Hãy để một mình trong khung hình và chụp lại.",
         face_too_small: "Khuôn mặt quá nhỏ. Hãy lại gần camera và chụp lại.",
+        face_too_close: "Khuôn mặt quá gần. Hãy lùi lại một chút và chụp lại.",
         face_tilted: "Khuôn mặt bị nghiêng. Hãy giữ đầu thẳng và chụp lại.",
         face_turned: "Hãy nhìn thẳng vào camera và chụp lại.",
         face_too_dark: "Ảnh quá tối. Hãy đến nơi sáng hơn và chấm công lại.",
@@ -153,7 +162,7 @@
             cameraHintEl = document.createElement("p");
             cameraHintEl.id = "kv-camera-hint";
             cameraHintEl.className = "kv-location-hint";
-            cameraHintEl.textContent = "Hãy nhìn vào camera và nhấn chấm công.";
+            cameraHintEl.textContent = CAMERA_HINT_READY;
             (canvasEl || wrap).insertAdjacentElement("afterend", cameraHintEl);
         }
     }
@@ -896,11 +905,16 @@
         if (!previewEl || !videoEl || !videoEl.videoWidth || !videoEl.videoHeight) {
             return;
         }
-        if (previewEl.width !== videoEl.videoWidth || previewEl.height !== videoEl.videoHeight) {
-            previewEl.width = videoEl.videoWidth;
-            previewEl.height = videoEl.videoHeight;
+        const videoWidth = videoEl.videoWidth;
+        const videoHeight = videoEl.videoHeight;
+        const previewScale = Math.min(1, PREVIEW_MAX_SIDE / Math.max(videoWidth, videoHeight));
+        const previewWidth = Math.max(1, Math.round(videoWidth * previewScale));
+        const previewHeight = Math.max(1, Math.round(videoHeight * previewScale));
+        if (previewEl.width !== previewWidth || previewEl.height !== previewHeight) {
+            previewEl.width = previewWidth;
+            previewEl.height = previewHeight;
             if (cameraWrapEl) {
-                const ratio = Math.min(1.34, Math.max(0.56, videoEl.videoWidth / videoEl.videoHeight));
+                const ratio = Math.min(1.34, Math.max(0.56, videoWidth / videoHeight));
                 cameraWrapEl.style.setProperty("--kv-cam-ratio", ratio.toFixed(3));
             }
         }
@@ -908,7 +922,21 @@
         if (!context) {
             return;
         }
-        context.drawImage(videoEl, 0, 0, previewEl.width, previewEl.height);
+        const sourceWidth = videoWidth / PREVIEW_ZOOM;
+        const sourceHeight = videoHeight / PREVIEW_ZOOM;
+        const sourceX = (videoWidth - sourceWidth) / 2;
+        const sourceY = (videoHeight - sourceHeight) / 2;
+        context.drawImage(
+            videoEl,
+            sourceX,
+            sourceY,
+            sourceWidth,
+            sourceHeight,
+            0,
+            0,
+            previewWidth,
+            previewHeight
+        );
         if (!videoEl.paused) {
             syncCameraTap();
         }
@@ -989,8 +1017,9 @@
                 audio: false,
                 video: {
                     facingMode: "user",
-                    width: { ideal: 640 },
-                    height: { ideal: 480 },
+                    width: { ideal: 1280 },
+                    height: { ideal: 960 },
+                    aspectRatio: { ideal: 4 / 3 },
                 },
             });
             if (requestId !== cameraRequestId) {
@@ -1050,7 +1079,7 @@
         await waitForVideoFrame();
         syncCameraTap();
         if (previewHasFrame()) {
-            setCameraHint("Hãy nhìn vào camera và nhấn chấm công.", "ok");
+            setCameraHint(CAMERA_HINT_READY, "ok");
         } else {
             setCameraHint("Nhấn vào khung hình để mở camera.", "warn");
         }
@@ -1063,17 +1092,40 @@
         return cameraStream;
     }
 
-    function captureFaceImage() {
-        if (!videoEl || !canvasEl || !videoEl.videoWidth) {
-            throw new Error("missing_photo");
-        }
-        const maxWidth = 512;
-        const scale = Math.min(1, maxWidth / videoEl.videoWidth);
-        canvasEl.width = Math.max(1, Math.round(videoEl.videoWidth * scale));
-        canvasEl.height = Math.max(1, Math.round(videoEl.videoHeight * scale));
+    function captureByteLength(dataUrl) {
+        const comma = dataUrl.indexOf(",");
+        const payload = comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
+        return Math.floor((payload.length * 3) / 4);
+    }
+
+    function drawFullFrame(maxSide) {
+        const videoWidth = videoEl.videoWidth;
+        const videoHeight = videoEl.videoHeight;
+        const scale = Math.min(1, maxSide / Math.max(videoWidth, videoHeight));
+        canvasEl.width = Math.max(1, Math.round(videoWidth * scale));
+        canvasEl.height = Math.max(1, Math.round(videoHeight * scale));
         const context = canvasEl.getContext("2d");
         context.drawImage(videoEl, 0, 0, canvasEl.width, canvasEl.height);
-        return canvasEl.toDataURL("image/jpeg", 0.62);
+    }
+
+    function captureFaceImage() {
+        if (!videoEl || !canvasEl || !videoEl.videoWidth || !videoEl.videoHeight) {
+            throw new Error("missing_photo");
+        }
+        // Always capture the full camera frame; only the preview is zoomed.
+        drawFullFrame(CAPTURE_MAX_SIDE);
+        let dataUrl = canvasEl.toDataURL("image/jpeg", CAPTURE_JPEG_QUALITY);
+        if (captureByteLength(dataUrl) <= CAPTURE_MAX_BYTES) {
+            return dataUrl;
+        }
+        for (const quality of CAPTURE_JPEG_FALLBACK_QUALITIES) {
+            dataUrl = canvasEl.toDataURL("image/jpeg", quality);
+            if (captureByteLength(dataUrl) <= CAPTURE_MAX_BYTES) {
+                return dataUrl;
+            }
+        }
+        drawFullFrame(512);
+        return canvasEl.toDataURL("image/jpeg", CAPTURE_JPEG_QUALITY);
     }
 
     async function requestClientPhoto() {

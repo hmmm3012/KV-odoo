@@ -561,14 +561,34 @@ class HrAttendancePortal(models.AbstractModel):
         from .face_detection import detect_face_count
         return detect_face_count(photo_bytes)
 
-    def _analyze_face_image(self, photo_bytes, min_luma=None, mask_threshold=None, **_gate_options):
+    def _analyze_face_image(
+        self,
+        photo_bytes,
+        min_luma=None,
+        mask_threshold=None,
+        enforce_framing=False,
+        **_gate_options,
+    ):
         # Extra gate_config keys (e.g. cosine thresholds) are consumed by
         # _process_punch_face/compare_embeddings, not by process_face.
-        from .face_pipeline import process_face
+        from .face_pipeline import (
+            MAX_FACE_HEIGHT_RATIO,
+            MAX_FACE_WIDTH_RATIO,
+            MIN_FACE_EDGE_MARGIN,
+            process_face,
+        )
+        framing_options = {}
+        if enforce_framing:
+            framing_options = {
+                "max_face_width_ratio": MAX_FACE_WIDTH_RATIO,
+                "max_face_height_ratio": MAX_FACE_HEIGHT_RATIO,
+                "min_face_edge_margin": MIN_FACE_EDGE_MARGIN,
+            }
         return process_face(
             photo_bytes,
             min_luma=min_luma,
             mask_threshold=mask_threshold,
+            **framing_options,
         )
 
     def _process_punch_face(self, photo_bytes, employee):
@@ -576,7 +596,7 @@ class HrAttendancePortal(models.AbstractModel):
         from .face_pipeline import QUALITY_RECAPTURE, compare_embeddings, unpack_embedding
 
         gate = employee.company_id._attendance_face_gate_config()
-        analyzed = self._analyze_face_image(photo_bytes, **gate)
+        analyzed = self._analyze_face_image(photo_bytes, enforce_framing=True, **gate)
         result = {
             "unavailable": bool(analyzed.get("unavailable")),
             "face_count": analyzed.get("face_count") or 0,
@@ -631,7 +651,7 @@ class HrAttendancePortal(models.AbstractModel):
         from .face_pipeline import QUALITY_RECAPTURE
 
         gate = session.employee_id.company_id._attendance_face_gate_config()
-        analyzed = self._analyze_face_image(data, **gate)
+        analyzed = self._analyze_face_image(data, enforce_framing=True, **gate)
         reason = False
         if not analyzed.get("unavailable"):
             reason = analyzed.get("quality_reason") or False

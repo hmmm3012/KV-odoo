@@ -40,6 +40,10 @@
                     <setting string="Missing checkout threshold" help="Flag an open session after this many hours. The system does not invent a checkout.">
                         <field name="attendance_missing_checkout_hours" widget="float_time" class="text-center" style="width: 6ch;"/>
                     </setting>
+                    <setting string="Captain edit window" help="Captains can approve or adjust shifts starting today and this many previous days. Older shifts are read-only for captains; HR attendance officers are not limited.">
+                        <field name="attendance_captain_edit_days" class="text-center" style="width: 6ch;"/>
+                        <span> days back</span>
+                    </setting>
                     <setting string="Missing GPS" help="Personal devices require GPS. Reject blocks the punch; Needs Review records it for HR.">
                         <field name="attendance_portal_missing_gps_policy"/>
                     </setting>

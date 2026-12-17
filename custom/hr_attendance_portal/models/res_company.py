@@ -92,6 +92,20 @@ class ResCompany(models.Model):
         default=12.0,
         help="Flag a session that is still open after this many hours. No checkout is invented.",
     )
+    attendance_captain_edit_days = fields.Integer(
+        string="Captain edit window (days)",
+        default=3,
+        help="Captains can approve or adjust shifts starting today and this many previous days. "
+        "Older shifts are read-only for captains; HR attendance officers are not limited.",
+    )
+
+    @api.constrains("attendance_captain_edit_days")
+    def _check_attendance_captain_edit_days(self):
+        for company in self:
+            if not 0 <= company.attendance_captain_edit_days <= 365:
+                raise ValidationError(
+                    self.env._("Captain edit window must be between 0 and 365 days.")
+                )
     attendance_google_maps_api_key = fields.Char(
         string="Google Maps API key",
         help="Maps JavaScript API key used to draw a workplace fence. Restrict the key to this Odoo site.",

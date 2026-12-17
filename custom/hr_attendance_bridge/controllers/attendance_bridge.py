@@ -1,0 +1,282 @@
+# -*- coding: utf-8 -*-
+
+import json
+import re
+
+from odoo import http
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.http import request
+
+from odoo.addons.hr_attendance_bridge.models.attendance_bridge import BridgeHttpError
+
+
+class AttendanceBridgeController(http.Controller):
+    def _json(self, payload, status=200):
+        return request.make_json_response(payload, status=status)
+
+    def _run(self, handler):
+        try:
+            return handler()
+        except BridgeHttpError as exc:
+            return self._json(
+                {"error": exc.code, "message": exc.message}, status=exc.status
+            )
+        except AccessError as exc:
+            return self._json(
+                {"error": "forbidden", "message": str(exc)}, status=403
+            )
+        except (UserError, ValidationError, ValueError, TypeError) as exc:
+            return self._json(
+                {"error": "invalid_input", "message": str(exc)}, status=400
+            )
+
+    def _auth(self):
+        header = request.httprequest.headers.get("Authorization") or ""
+        match = re.match(r"^Bearer\s+(\S+)$", header.strip(), re.I)
+        if not match:
+            raise BridgeHttpError(
+                401, "unauthenticated", "Delegation token is missing or invalid."
+            )
+        env = request.env
+        claims = env["hr.attendance.bridge"].verify_token(match.group(1))
+        if not claims:
+            raise BridgeHttpError(
+                401, "unauthenticated", "Delegation token is missing or invalid."
+            )
+        user = env["res.users"].sudo().browse(claims["odoo_uid"]).exists()
+        if not user or not user.active:
+            raise BridgeHttpError(
+                401, "unauthenticated", "Delegation token user is invalid."
+            )
+        return env(user=claims["odoo_uid"])
+
+    def _body(self):
+        raw = request.httprequest.get_data(as_text=True)
+        if not raw:
+            return {}
+        try:
+            payload = json.loads(raw)
+        except Exception:
+            raise BridgeHttpError(
+                400, "invalid_input", "Body must be a JSON object."
+            ) from None
+        if not isinstance(payload, dict):
+            raise BridgeHttpError(
+                400, "invalid_input", "Body must be a JSON object."
+            )
+        return payload
+
+    @http.route(
+        "/whoami",
+        type="http",
+        auth="public",
+        methods=["GET"],
+        csrf=False,
+        save_session=False,
+    )
+    def whoami(self, **kwargs):
+        def work():
+            env = self._auth()
+            return self._json({"odoo_uid": env.uid})
+
+        return self._run(work)
+
+    @http.route(
+        "/attendance/shifts",
+        type="http",
+        auth="public",
+        methods=["GET"],
+        csrf=False,
+        save_session=False,
+    )
+    def shifts(self, **kwargs):
+        def work():
+            env = self._auth()
+            args = request.httprequest.args
+            return self._json(env["hr.attendance.bridge"].lookup_shifts(args))
+
+        return self._run(work)
+
+    @http.route(
+        "/attendance/shift-detail",
+        type="http",
+        auth="public",
+        methods=["GET"],
+        csrf=False,
+        save_session=False,
+    )
+    def shift_detail(self, **kwargs):
+        def work():
+            env = self._auth()
+            args = request.httprequest.args
+            return self._json(env["hr.attendance.bridge"].lookup_shift_detail(args))
+
+        return self._run(work)
+
+    @http.route(
+        "/attendance/timesheet",
+        type="http",
+        auth="public",
+        methods=["GET"],
+        csrf=False,
+        save_session=False,
+    )
+    def timesheet(self, **kwargs):
+        def work():
+            env = self._auth()
+            args = request.httprequest.args
+            return self._json(env["hr.attendance.bridge"].lookup_timesheet(args))
+
+        return self._run(work)
+
+    @http.route(
+        "/attendance/offsystem-closes",
+        type="http",
+        auth="public",
+        methods=["GET"],
+        csrf=False,
+        save_session=False,
+    )
+    def offsystem_closes(self, **kwargs):
+        def work():
+            env = self._auth()
+            args = request.httprequest.args
+            return self._json(
+                env["hr.attendance.bridge"].lookup_offsystem_closes(args)
+            )
+
+        return self._run(work)
+
+    @http.route(
+        "/attendance/allowances",
+        type="http",
+        auth="public",
+        methods=["GET"],
+        csrf=False,
+        save_session=False,
+    )
+    def allowances(self, **kwargs):
+        def work():
+            env = self._auth()
+            args = request.httprequest.args
+            return self._json(env["hr.attendance.bridge"].lookup_allowances(args))
+
+        return self._run(work)
+
+    @http.route(
+        "/employees",
+        type="http",
+        auth="public",
+        methods=["GET"],
+        csrf=False,
+        save_session=False,
+    )
+    def employees(self, **kwargs):
+        def work():
+            env = self._auth()
+            args = request.httprequest.args
+            return self._json(env["hr.attendance.bridge"].lookup_employees(args))
+
+        return self._run(work)
+
+    @http.route(
+        "/kpi/sheet",
+        type="http",
+        auth="public",
+        methods=["GET"],
+        csrf=False,
+        save_session=False,
+    )
+    def kpi_sheet(self, **kwargs):
+        def work():
+            env = self._auth()
+            args = request.httprequest.args
+            return self._json(env["hr.attendance.bridge"].lookup_kpi_sheet(args))
+
+        return self._run(work)
+
+    @http.route(
+        "/contracts",
+        type="http",
+        auth="public",
+        methods=["GET"],
+        csrf=False,
+        save_session=False,
+    )
+    def contracts(self, **kwargs):
+        def work():
+            env = self._auth()
+            args = request.httprequest.args
+            return self._json(env["hr.attendance.bridge"].lookup_contracts(args))
+
+        return self._run(work)
+
+    @http.route(
+        "/attendance/proposals",
+        type="http",
+        auth="public",
+        methods=["POST"],
+        csrf=False,
+        save_session=False,
+    )
+    def create_proposal(self, **kwargs):
+        def work():
+            env = self._auth()
+            body = self._body()
+            return self._json(env["hr.attendance.bridge"].create_proposal(body))
+
+        return self._run(work)
+
+    @http.route(
+        "/attendance/proposals/<string:proposal_id>/claim",
+        type="http",
+        auth="public",
+        methods=["POST"],
+        csrf=False,
+        save_session=False,
+    )
+    def claim_proposal(self, proposal_id, **kwargs):
+        def work():
+            env = self._auth()
+            body = self._body()
+            return self._json(
+                env["hr.attendance.bridge"].claim_proposal(proposal_id, body)
+            )
+
+        return self._run(work)
+
+    @http.route(
+        "/attendance/proposals/<string:proposal_id>/execute",
+        type="http",
+        auth="public",
+        methods=["POST"],
+        csrf=False,
+        save_session=False,
+    )
+    def execute_proposal(self, proposal_id, **kwargs):
+        def work():
+            env = self._auth()
+            body = self._body()
+            return self._json(
+                env["hr.attendance.bridge"].execute_proposal(proposal_id, body)
+            )
+
+        return self._run(work)
+
+    @http.route(
+        "/attendance/proposals/<string:proposal_id>/dismiss",
+        type="http",
+        auth="public",
+        methods=["POST"],
+        csrf=False,
+        save_session=False,
+    )
+    def dismiss_proposal(self, proposal_id, **kwargs):
+        def work():
+            env = self._auth()
+            body = self._body()
+            return self._json(
+                env["hr.attendance.bridge"].dismiss_proposal(proposal_id, body)
+            )
+
+        return self._run(work)

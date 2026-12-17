@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     "name": "HR Attendance Portal",
-    "version": "19.0.1.3.55",
+    "version": "19.0.1.3.63",
     "category": "Human Resources/Attendances",
     "summary": "PIN-based attendance portal for employees without Odoo user accounts",
     "description": """
@@ -26,9 +26,11 @@ routed through the same business logic.
         "security/security.xml",
         "security/ir.model.access.csv",
         "data/ir_cron.xml",
+        "data/face_review_sequence.xml",
         "views/attendance_location_views.xml",
         "views/attendance_device_views.xml",
         "views/attendance_event_views.xml",
+        "views/attendance_face_review_views.xml",
         "views/attendance_face_enrollment_views.xml",
         "views/attendance_client_issue_views.xml",
         "views/hr_attendance_views.xml",

@@ -17,6 +17,8 @@ Cập nhật ngày 09/12/2026 trên nhánh `19.0-upgrade`, DB test `odoo_19_test
 Cổng chấm công `/attendance` (mã NV + PIN, không cần tài khoản Odoo), GPS/WiFi (IP công cộng), ảnh chấm công, kiosk dùng chung, workplaces, audit. Ghi `hr.attendance` sau khi kiểm PIN/session.
 
 - Nhóm riêng: `hr_attendance_portal.group_hr_attendance_site_captain` (EN: Department Captain, VI: **Đội trưởng bộ phận**). Chỉ đọc nhân viên/chấm công trong phòng được ủy quyền, không tạo/sửa/xóa.
+- Rà soát screen replay (chỉ `base.group_system`): `hr.attendance.face.review.batch` / `.line` quét ảnh `hr.attendance.event.face_image` bằng YuNet (detect/crop) + MiniFASNetV2 (passive 2D PAD), chạy cron từng khúc, không sửa event/attendance. Không phải xác minh danh tính hay 3D; kết quả chỉ để admin xem lại.
+- Camera portal (personal_web): preview hiển thị center-crop zoom ~1.25x (không vẽ khung hướng dẫn), nhưng ảnh gửi lên luôn là full-frame từ video (rộng hơn preview, JPEG ≤ 280 KB, cạnh dài tối đa 768). Server chặn `face_too_close` nếu box mặt quá rộng/cao hoặc quá sát mép ảnh (recapture, event `rejected` vẫn lưu ảnh); ảnh punch photo trên admin dùng `object-fit: contain` để thấy đủ bối cảnh.
 - Test: 9 file trong `custom/hr_attendance_portal/tests/` (`test_attendance_api`, concurrency, geofence, public IP, security, session, timesheet, department_structure, face_pipeline).
 - README hiện có (`custom/hr_attendance_portal/README.md`) vẫn mở đầu bằng "Odoo 18"; module trên nhánh này đã port lên 19 (`cd8608e4b13` và các commit sau).
 
@@ -46,6 +48,23 @@ Thêm `res.users.hr_authorized_department_ids` (chỉ Settings / `base.group_sys
 - `hr_attendance_offsystem` — chốt công ngoài hệ thống của Đội trưởng bộ phận và xuất BM02.
 - `kv_locale` — định dạng ngày kiểu Việt (`dd/MM/yyyy`) cho web client.
 - `web_responsive` — giao diện web responsive (OCA), phụ thuộc `web`, `web_tour`, `mail`.
+
+### `hr_attendance_chatbot` (đang port lên Odoo 19)
+
+Trợ lý chấm công nổi (OWL FAB) trong backend cho **nhân sự chấm công** (`hr_attendance.group_hr_attendance_officer`) và **Đội trưởng bộ phận** (`hr_attendance_portal.group_hr_attendance_site_captain`). Server gọi LiteLLM `/v1/chat/completions` bằng `ir.config_parameter` (`hr_attendance_chatbot.litellm_base_url`, `.litellm_model`, `.litellm_api_key`); trình duyệt không thấy API key. Widget ẩn đến khi có URL + model.
+
+- Model: `hr.attendance.chat.message` (lịch sử hội thoại, giữ tối đa 40 dòng gần nhất; cron `_cron_maintenance` xoá theo `retention_days` mặc định 90) và `hr.attendance.chat.proposal` (đề xuất chờ xác nhận, hạn 30 phút, trạng thái `pending/processing/confirmed/dismissed/expired`). ACL chỉ đọc cho người dùng; mọi ghi/đổi trạng thái qua method server có kiểm tra chủ sở hữu.
+- Công cụ LLM: `search_attendances` (theo tên/mã/ngày giờ VN/hàng chờ duyệt, tôn trọng record rule + lot của đội trưởng), `get_attendance_detail`, `propose_reduce_regular` (`action_reduce_regular`), `propose_captain_overtime` (`action_captain_overtime`). LLM chỉ tạo đề xuất; người dùng bấm **Xác nhận** mới gọi action thật. Preview/validate dùng helper portal 19 (`_check_session_decidable`, `_round_worked_hours`, tự chốt giờ ra khi thiếu checkout, tách phần dư thành tăng ca, giới hạn hạn mức tăng ca).
+- Route JSON-RPC: `/attendance_chatbot/{status,history,message,confirm,dismiss}` (`type="jsonrpc"`, `auth="user"`). Test: `custom/hr_attendance_chatbot/tests/test_chatbot.py`.
+
+### `hr_attendance_bridge`
+
+HTTP JSON bridge cho tiến trình ngoài `odoo-agent` (không phải chatbot, không gọi LiteLLM). Route nhận Bearer HS256 JWT, kiểm hạn/`aud`/`sub`/`odoo_uid`, rồi chạy `with_user(odoo_uid)`; không dùng session cookie làm quyền. Secret lấy từ `ODOO_AGENT_TOKEN_SECRET` hoặc `ir.config_parameter` `hr_attendance_bridge.jwt_secret`.
+
+- Route: `GET /whoami`; `GET /attendance/{shifts,shift-detail,timesheet,offsystem-closes,allowances}`; `GET /employees`, `GET /kpi/sheet`, `GET /contracts`; `POST /attendance/proposals`, `POST /attendance/proposals/{id}/{claim,execute,dismiss}`.
+- Đọc chấm công theo tên hoặc `emp_code`, ngày Việt Nam, bãi; bảng công lấy sáu mục thật của `hr.attendance.timesheet.wizard`; chốt công ngoài từ `hr.attendance.offsystem.close`; phụ cấp ngày từ `hr.attendance.daily.allowance`.
+- Phase 6: `GET /employees` trả tên/mã/bãi/chức vụ trong record rule; `GET /kpi/sheet` trả bảng `hr.kpi.monthly.sheet` cùng dòng ngày (không xuất Excel); `GET /contracts` trả số HĐ/ngày/loại từ `hr.version` (không PDF). Ghi KPI qua `hr.kpi.daily.entry`/`hr.kpi.monthly.sheet.action_hr_lock`, ghi hợp đồng qua `action_kv_assign_contract_number`/`action_kv_remove_contract`.
+- Ghi qua mười `action_type`: `attendance.reduce_regular`, `attendance.captain_overtime`, `attendance.hr_overtime`, `attendance.deny`, `attendance.undo_deny`, `attendance.restore`, `attendance.confirm_checkout`, `attendance.correct_boundary`, `attendance.offsystem_close`, `attendance.allowance_set`; method thật là `action_reduce_regular`, `action_captain_overtime`, `action_hr_overtime`, `action_deny_session`, `action_undo_deny_session`, `action_restore_session`, `action_confirm_checkout`, `hr.attendance.correction.submit_for`, tạo `hr.attendance.offsystem.close`, và tạo/cập nhật `hr.attendance.daily.allowance`.
 
 ## Nhóm quyền thật (đã đối chiếu XML + DB test)
 

@@ -575,3 +575,56 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
         ):
             self.assertIn('"%s"' % name, source)
 
+    def test_timesheet_monthly_allowance_column_and_excel(self):
+        day = datetime(2026, 9, 1, 1, 0, 0)
+        self._shift(self.employee, day, 8, self.department)
+        wizard = self.env["hr.attendance.timesheet.wizard"].with_user(self.captain).create({
+            "department_id": self.department.id,
+            "date_from": fields.Date.to_date("2026-09-01"),
+            "date_to": fields.Date.to_date("2026-09-30"),
+        })
+        result = wizard.save_monthly_allowance(
+            self.department.id, "2026-09-15", self.employee.id, "co"
+        )
+        self.assertEqual(result["allowance_type"], "co")
+        self.assertEqual(result["month"], "2026-09-01")
+        stored = self.env["hr.attendance.monthly.allowance"].search([
+            ("employee_id", "=", self.employee.id),
+            ("department_id", "=", self.department.id),
+            ("month", "=", "2026-09-01"),
+        ])
+        self.assertEqual(len(stored), 1)
+        self.assertEqual(stored.allowance_type, "co")
+
+        payload = wizard._prepare_timesheet()
+        self.assertEqual(payload["monthly_allowance_month"], fields.Date.to_date("2026-09-01"))
+        official = next(
+            row for row in payload["official_day"] if row["employee"].id == self.employee.id
+        )
+        self.assertEqual(official["monthly_allowance"], "co")
+        self.assertEqual(official["monthly_allowance_label"], "PC CO")
+
+        preview = str(wizard._render_preview_html())
+        self.assertIn(">Phụ cấp</th>", preview)
+        self.assertIn("kv-timesheet-monthly-allowance", preview)
+        self.assertIn('data-month="2026-09-01"', preview)
+        self.assertRegex(preview, r'<option value="co" selected="selected">PC CO</option>')
+        self.assertIn("kv-allowance-cell has-allowance", preview)
+
+        workbook = load_workbook(BytesIO(wizard._render_xlsx()))
+        values = [cell.value for row in workbook.active.iter_rows() for cell in row]
+        self.assertIn("PC CO", values)
+
+    def test_timesheet_monthly_allowance_cross_month_is_readonly(self):
+        wizard = self.env["hr.attendance.timesheet.wizard"].create({
+            "department_id": self.department.id,
+            "date_from": fields.Date.to_date("2026-09-25"),
+            "date_to": fields.Date.to_date("2026-10-05"),
+        })
+        payload = wizard._prepare_timesheet()
+        self.assertFalse(payload["monthly_allowance_month"])
+        preview = str(wizard._render_preview_html())
+        self.assertIn(">Phụ cấp</th>", preview)
+        self.assertNotIn("kv-timesheet-monthly-allowance", preview)
+        self.assertIn("Chọn khoảng ngày trong một tháng", preview)
+

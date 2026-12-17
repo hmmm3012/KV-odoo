@@ -362,7 +362,8 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         Day/night sections follow the employee Property "Ca làm việc"
         (missing value defaults to day). A day cell only sums hours from
         shifts that actually happened at this lot (regular + approved
-        overtime). Daily allowances are edited on the day grid, not here.
+        overtime). Daily allowances remain on the Phụ cấp day grid; the
+        timesheet's single Phụ cấp column edits monthly allowances.
         """
         self.ensure_one()
         self._check_export()
@@ -373,6 +374,18 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             cursor += timedelta(days=1)
 
         department = self.department_id
+        monthly_month = self._monthly_allowance_month()
+        monthly_types = {}
+        if monthly_month:
+            Monthly = self.env["hr.attendance.monthly.allowance"].sudo()
+            for record in Monthly.search([
+                ("department_id", "=", department.id),
+                ("month", "=", monthly_month),
+            ]):
+                monthly_types[record.employee_id.id] = record.allowance_type
+        allowance_labels = dict(
+            self.env["hr.attendance.daily.allowance"]._fields["allowance_type"].selection
+        )
         departments = self._timesheet_departments()
         department_ids = set(departments.ids)
         location_ids = set(departments.mapped("attendance_location_id").ids)
@@ -425,15 +438,21 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
                     continue
                 if require_hours and not has_hours(employee):
                     continue
-                people.append(
-                    self._timesheet_row(
-                        employee,
-                        dates,
-                        buckets.get(employee.id, {}),
-                        kind,
-                        support=support,
-                    )
+                row = self._timesheet_row(
+                    employee,
+                    dates,
+                    buckets.get(employee.id, {}),
+                    kind,
+                    support=support,
                 )
+                allowance_type = monthly_types.get(employee.id) or False
+                row["monthly_allowance"] = allowance_type
+                row["monthly_allowance_label"] = (
+                    allowance_labels.get(allowance_type, allowance_type)
+                    if allowance_type
+                    else ""
+                )
+                people.append(row)
             return people
 
         mobile_employees = official_employees.filtered(self._employee_is_mobile)
@@ -443,6 +462,13 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             "date_from": self.date_from,
             "date_to": self.date_to,
             "dates": dates,
+            "monthly_allowance_month": monthly_month,
+            "monthly_allowance_types": [
+                {"value": key, "label": allowance_labels.get(key, key)}
+                for key in self.env["hr.attendance.daily.allowance"]._allowed_type_keys(
+                    department
+                )
+            ],
             "official_day": rows_for(roster_employees, "day"),
             "official_night": rows_for(roster_employees, "night"),
             "mobile_day": rows_for(mobile_employees, "day"),
@@ -948,6 +974,53 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             % (css, html_escape(date_attr), html_escape(text))
         )
 
+    def _render_monthly_allowance_cell(self, person, month, allowed_types):
+        """Single Phụ cấp column cell: monthly allowance dropdown per employee."""
+        current = person.get("monthly_allowance") or ""
+        css = "kv-summary kv-allowance-cell"
+        if not month:
+            return (
+                '<td class="%s kv-muted" '
+                'title="Chọn khoảng ngày trong một tháng để ghi phụ cấp tháng">—</td>'
+                % css
+            )
+        options = [
+            {"value": item["value"], "label": item["label"]}
+            for item in (allowed_types or [])
+        ]
+        values = {item["value"] for item in options}
+        if current and current not in values:
+            options.append({
+                "value": current,
+                "label": person.get("monthly_allowance_label") or current,
+            })
+        parts = [
+            '<select class="form-select form-select-sm kv-timesheet-monthly-allowance" '
+            'aria-label="Phụ cấp tháng của %s" data-employee-id="%s" data-month="%s" '
+            'data-current="%s">'
+            % (
+                html_escape(person.get("name") or ""),
+                int(person["employee"].id),
+                html_escape(fields.Date.to_string(month)),
+                html_escape(current),
+            ),
+            '<option value="">—</option>',
+        ]
+        for item in options:
+            selected = ' selected="selected"' if item["value"] == current else ""
+            parts.append(
+                '<option value="%s"%s>%s</option>'
+                % (
+                    html_escape(item["value"]),
+                    selected,
+                    html_escape(item["label"]),
+                )
+            )
+        parts.append("</select>")
+        if current:
+            css += " has-allowance"
+        return '<td class="%s">%s</td>' % (css, "".join(parts))
+
     @api.model
     def _timesheet_site_totals(self, payload):
         """Sum regular/overtime/total hours for the whole parking lot."""
@@ -1027,6 +1100,21 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
 
     def _allowance_default_model(self):
         return self.env["hr.attendance.daily.allowance.default"]
+
+    def _monthly_allowance_model(self):
+        return self.env["hr.attendance.monthly.allowance"]
+
+    def _monthly_allowance_month(self):
+        """Calendar month for the single Phụ cấp column, or False when cross-month."""
+        self.ensure_one()
+        if not self.date_from or not self.date_to:
+            return False
+        if (self.date_from.year, self.date_from.month) != (
+            self.date_to.year,
+            self.date_to.month,
+        ):
+            return False
+        return self.date_from.replace(day=1)
 
     @api.model
     def _allowance_site_department_ids(self, department):
@@ -1404,6 +1492,7 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
                 html_escape(fields.Date.to_string(period_from)),
                 html_escape(fields.Date.to_string(period_to)),
             ),
+            self._render_monthly_allowance_summary_html(period_from.replace(day=1)),
             '<div class="kv-allowance-matrix-scroll" tabindex="0">',
             '<table class="kv-allowance-matrix">',
             "<thead><tr>",
@@ -1608,6 +1697,105 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         }
 
     @api.model
+    def save_monthly_allowance(self, department_id, month, employee_id, allowance_type):
+        """Set or clear one employee's monthly allowance for a parking lot."""
+        department = self._ensure_allowance_department(
+            self.env["hr.department"].browse(int(department_id or 0))
+        )
+        month_date = fields.Date.to_date(month) if month else False
+        if not month_date:
+            raise UserError(self.env._("Chọn tháng phụ cấp."))
+        month_date = month_date.replace(day=1)
+        employee = self.env["hr.employee"].browse(int(employee_id or 0)).exists()
+        if not employee:
+            raise UserError(self.env._("Chọn nhân viên thuộc bãi này."))
+        Monthly = self._monthly_allowance_model().sudo()
+        existing = Monthly.search([
+            ("department_id", "=", department.id),
+            ("month", "=", month_date),
+            ("employee_id", "=", employee.id),
+        ], limit=1)
+        if not allowance_type:
+            if existing:
+                existing.unlink()
+            return {
+                "employee_id": employee.id,
+                "month": fields.Date.to_string(month_date),
+                "allowance_type": False,
+                "label": "",
+            }
+        Allowance = self._allowance_model()
+        Allowance._check_type_for_department(allowance_type, department)
+        if not existing:
+            eligible = set(self._allowance_eligible_employees(department).ids)
+            if employee.id not in eligible:
+                raise UserError(self.env._("Chọn nhân viên thuộc bãi này."))
+        if existing:
+            if existing.allowance_type != allowance_type:
+                existing.allowance_type = allowance_type
+        else:
+            Monthly.create({
+                "employee_id": employee.id,
+                "department_id": department.id,
+                "month": month_date,
+                "allowance_type": allowance_type,
+            })
+        labels = dict(Allowance._fields["allowance_type"].selection)
+        return {
+            "employee_id": employee.id,
+            "month": fields.Date.to_string(month_date),
+            "allowance_type": allowance_type,
+            "label": labels.get(allowance_type, allowance_type),
+        }
+
+    def _render_monthly_allowance_summary_html(self, month):
+        self.ensure_one()
+        Monthly = self._monthly_allowance_model().sudo()
+        labels = dict(self._allowance_model()._fields["allowance_type"].selection)
+        records = Monthly.search([
+            ("department_id", "=", self.department_id.id),
+            ("month", "=", month),
+        ], order="employee_id")
+        records = records.sorted(
+            lambda record: ((record.employee_id.sudo().name or "").casefold(), record.id)
+        )
+        parts = [
+            '<div class="kv-allowance-monthly-summary">',
+            '<h3 class="kv-allowance-rollup-title">Phụ cấp tháng %s</h3>'
+            % html_escape(month.strftime("%m/%Y")),
+        ]
+        if not records:
+            parts.append('<p class="kv-allowance-empty">Chưa ghi phụ cấp tháng.</p>')
+        else:
+            parts.extend([
+                '<div class="kv-allowance-rollup-scroll">',
+                '<table class="kv-allowance-rollup-table kv-allowance-monthly-table">',
+                "<thead><tr>",
+                '<th class="kv-allowance-rollup-col-name">Nhân viên</th>',
+                '<th class="kv-allowance-rollup-col-detail">Phụ cấp</th>',
+                "</tr></thead><tbody>",
+            ])
+            for index, record in enumerate(records):
+                row_class = (
+                    "kv-allowance-rollup-row-even"
+                    if index % 2
+                    else "kv-allowance-rollup-row-odd"
+                )
+                parts.append('<tr class="%s">' % row_class)
+                parts.append(
+                    '<td class="kv-allowance-rollup-name">%s</td>'
+                    % html_escape(record.employee_id.sudo().name or "")
+                )
+                parts.append(
+                    '<td class="kv-allowance-rollup-detail">%s</td>'
+                    % html_escape(labels.get(record.allowance_type, record.allowance_type))
+                )
+                parts.append("</tr>")
+            parts.append("</tbody></table></div>")
+        parts.append("</div>")
+        return Markup("".join(parts))
+
+    @api.model
     def render_allowance_summary(self, department_id, date_from, date_to):
         """Read-only Phụ cấp tab for one lot and period. Used when the tab opens."""
         department = self._ensure_allowance_department(
@@ -1660,8 +1848,11 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             "Số ngày LV",
             "Giờ thường",
             "Tăng ca",
+            "Phụ cấp",
         )
         col_count = 3 + len(dates) + len(summary_headers)
+        monthly_month = payload.get("monthly_allowance_month")
+        monthly_types = payload.get("monthly_allowance_types") or []
 
         parts = [
             '<div class="kv-timesheet-wrap" data-department-id="%s">'
@@ -1673,10 +1864,11 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             "<p class=\"kv-timesheet-hint\">"
             "Kéo biểu tượng ⋮⋮ ở cột STT để đổi thứ tự trong từng nhóm; "
             "kéo trong khung bảng để xem ngày. Ô vàng = giờ lẻ (.5). "
-            "Bấm ô giờ để mở ca trong ô đó.</p>",
+            "Bấm ô giờ để mở ca trong ô đó. Chọn cột Phụ cấp để ghi phụ cấp tháng.</p>",
             '<div class="kv-timesheet-toolbar">',
             '<button type="button" class="btn btn-secondary btn-sm kv-timesheet-reset-order">Đặt lại thứ tự A→Z</button>',
             '<span class="kv-timesheet-order-status" aria-live="polite"></span>',
+            '<span class="kv-timesheet-allowance-status" aria-live="polite"></span>',
             "</div>",
             "</div>",
             '<div class="kv-timesheet-scroll" tabindex="0">',
@@ -1692,8 +1884,10 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
                 '<th class="kv-day">%s</th>' % html_escape(WEEKDAYS[day.weekday()])
             )
         for label in summary_headers:
+            extra = " kv-allowance-col" if label == "Phụ cấp" else ""
             parts.append(
-                '<th class="kv-summary" rowspan="2">%s</th>' % html_escape(label)
+                '<th class="kv-summary%s" rowspan="2">%s</th>'
+                % (extra, html_escape(label))
             )
         parts.extend([
             "</tr>",
@@ -1774,6 +1968,9 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
                     '<td class="kv-summary kv-num">%s</td>'
                     % html_escape(self._format_hours(person["overtime"]))
                 )
+                parts.append(
+                    self._render_monthly_allowance_cell(person, monthly_month, monthly_types)
+                )
                 parts.append("</tr>")
 
         parts.append('<tr class="kv-site-total">')
@@ -1800,6 +1997,7 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             '<td class="kv-summary kv-num">%s</td>'
             % html_escape(self._format_hours(site_totals["overtime"]) or "0")
         )
+        parts.append('<td class="kv-summary kv-allowance-cell"></td>')
         parts.append("</tr>")
 
         parts.extend(["</tbody>", "</table>", "</div>", "</div>"])
@@ -1924,6 +2122,7 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         sheet.set_column(2, 2, 14)
         sheet.set_column(day_start, day_end, 6)
         sheet.set_column(columns["total"], last_col, 14)
+        sheet.set_column(columns["note"], columns["note"], 18)
         sheet.freeze_panes(6, 3)
         sheet.set_landscape()
         sheet.fit_to_pages(1, 0)
@@ -1964,7 +2163,12 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
                 sheet.write_number(row, columns["total"], person["total"], hours)
                 sheet.write_blank(row, columns["sign"], None, center)
                 sheet.write(row, columns["role"], person["job"], text)
-                sheet.write_blank(row, columns["note"], None, text)
+                sheet.write(
+                    row,
+                    columns["note"],
+                    person.get("monthly_allowance_label") or "",
+                    text,
+                )
                 sheet.write(row, columns["site"], person["support_site"], text)
                 sheet.write(row, columns["shift"], person["shift"], center)
                 sheet.write_number(row, columns["worked"], person["worked_days"], integer)

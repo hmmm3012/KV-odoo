@@ -1,6 +1,6 @@
 {
   "project": "kv-odoo-19",
-  "last_updated": "2026-12-10",
+  "last_updated": "2026-12-16",
   "rules": {
     "single_active_feature": true,
     "passing_requires_evidence": true,
@@ -498,6 +498,69 @@
           "notes": "YuNet quality gate now also measures median face luminance (default 45/255) and runs a MobileNetV2 ONNX mask classifier (default 0.80). Both are company settings with on/off switches; punch and enrollment recapture on failure. Audit event stores face_luma, face_mask_score, face_mask_checked. Mask model data/face_mask_mobilenetv2.onnx (MIT, SHA256 fcc9e8d5...), NHWC 224x224 RGB input. Missing model fails open."
         }
       ]
+    },
+    {
+      "id": "portal-screen-replay-review",
+      "priority": 16,
+      "area": "hr_attendance_portal",
+      "phase": 5,
+      "title": "Admin screen-replay review of stored punch photos",
+      "user_visible_behavior": "Only Administrator can create a date/company/employee/department-scoped review of stored punch photos, including rejected punches. YuNet crops the face and MiniFASNetV2 labels it live / screen replay suspected / printed photo suspected / uncertain. Results are review-only and never change attendance.",
+      "status": "passing",
+      "passes": true,
+      "verification": [
+        "./scripts/agent-verify.sh hr_attendance_portal",
+        "./scripts/release-deploy.sh prod 20261215-024037-99be5ed30b25 --apply --yes-prod"
+      ],
+      "evidence": [
+        {
+          "at": "2026-12-15 02:48 +07 (UTC+7)",
+          "commands": [
+            "./scripts/agent-verify.sh hr_attendance_portal -> PASS; 0 failed, 0 error(s) of 246 tests (temp DB odoo_19_agent_20261215_024147_2971780)",
+            "./scripts/release-deploy.sh prod 20261215-024037-99be5ed30b25 --apply --yes-prod -> deployed; local /web/login + /attendance 200; public 200",
+            "./init.sh -> exit 0; 20 features, 0 in_progress; template freshness OK"
+          ],
+          "notes": "hr_attendance_portal 19.0.1.3.57 on staging and production. New hr.attendance.face.review.batch/.line models and admin-only menu; default result_filter=all includes rejected; YuNet 2023mar + MiniFASNetV2 ONNX (Apache-2.0, SHA256 0cbe5caec95c31de9d2ef845cb85407d76aecd1b6a2c0e343f7d35306bfbccb8); cron chunks with advisory lock, 15:45-17:15 ICT pause, cursor/max event snapshot and unique constraint; missing filestore files become unreadable lines and do not abort the batch; no event/attendance writes; no active liveness or 3D. Production DB backup odoo_19-pre-20261215-024037-99be5ed30b25-20261215_024851.dump. Calibration thresholds remain provisional."
+        }
+      ]
+    },
+    {
+      "id": "attendance-chatbot-19",
+      "priority": 17,
+      "area": "hr_attendance_chatbot",
+      "phase": 5,
+      "title": "Port hr_attendance_chatbot (LiteLLM) to Odoo 19",
+      "user_visible_behavior": "HR attendance officers and site captains get a floating attendance assistant in the Odoo 19 backend. The server calls LiteLLM, searches visible shifts, and only creates proposals; confirm writes through the existing reduce-regular / captain-overtime actions.",
+      "status": "in_progress",
+      "passes": false,
+      "verification": [
+        "./scripts/agent-verify.sh hr_attendance_chatbot",
+        "./scripts/agent-verify.sh hr_attendance_portal",
+        "./init.sh",
+        "./scripts/release-deploy.sh staging <release-id> --apply (after UAT)"
+      ],
+      "evidence": [
+        {
+          "at": "2026-12-16 14:33 +07 (UTC+7)",
+          "commands": [
+            "docker compose ... run odoo python3 /opt/odoo/odoo-bin ... -d odoo_19_agent_20261216_143142_2707005 -i hr_attendance_chatbot --test-enable --test-tags=/hr_attendance_chatbot (local custom mount) -> 0 failed, 0 error of 30 tests; stats hr_attendance_chatbot 34 tests",
+            "./scripts/agent-verify.sh hr_attendance_chatbot --skip-runtime -> PASS (ruff, py_compile, XML, Odoo 19 invariants, xpath)",
+            "./init.sh -> OK with warnings; 21 features, 1 in_progress; 9 modules documented"
+          ],
+          "notes": "Local branch cursor/attendance-chatbot-19 only. Module is not installed on staging/production yet; staging release, ICP LiteLLM config, template refresh and deployed-artifact agent-verify are pending."
+        },
+        {
+          "at": "2026-12-16 15:08 +07 (UTC+7)",
+          "commands": [
+            "./scripts/release-deploy.sh staging 20261216-150209-96605b1928f3 --apply -> deployed; -u hr_attendance_chatbot --i18n-overwrite; SMOKE /web/login + /attendance 200",
+            "./scripts/agent-verify.sh hr_attendance_chatbot -> PASS; 0 failed, 0 error (staging artifact, temp DB odoo_19_agent_20261216_150549_2766380)",
+            "./scripts/e2e-smoke.sh -> PASS; ./init.sh -> OK; check-template-freshness OK (9 modules match odoo_19_test)",
+            "psql odoo_19_test: hr_attendance_chatbot installed 19.0.1.0.1; staging release 20261216-150209-96605b1928f3; production unchanged 20261215-113850-4aa0d6770f49"
+          ],
+          "notes": "Staging only. Staging DB odoo_19_test now has 78 installed modules incl. hr_attendance_chatbot 19.0.1.0.1. LiteLLM ICP params remain blank because staging cannot reach host loopback LiteLLM; widget hidden until ICP config/network route + UAT; not promoted to production."
+        }
+      ],
+      "notes": "Port from cursor/attendance-litellm-chatbot-684a to Odoo 19. Plan: plans/2026-12-16-attendance-chatbot-port.md. Not deployed yet."
     }
   ]
 }

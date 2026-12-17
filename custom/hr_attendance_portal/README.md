@@ -67,7 +67,20 @@ Punch photos on personal devices are checked server-side with OpenCV:
 
 Cosine similarity bands: `>= 0.45` accepted, `0.30-0.45` Needs Review (punch recorded), `< 0.30` recapture. Dark photos and masked faces always recapture and do not create an `hr.attendance` row. Both gates can be turned off in Settings and their thresholds are configurable; the same gates run when HR enrolls a face, so a dark or masked selfie cannot become the stored template.
 
-Mask classifier: `data/face_mask_mobilenetv2.onnx`, converted from `chandrikadeb7/Face-Mask-Detection` (MIT). See `data/LICENSES/face_mask_mobilenetv2.MIT.txt`. There is still no liveness/anti-spoofing check.
+Mask classifier: `data/face_mask_mobilenetv2.onnx`, converted from `chandrikadeb7/Face-Mask-Detection` (MIT). See `data/LICENSES/face_mask_mobilenetv2.MIT.txt`. Punch-time capture still has no active liveness check; administrators can run the retrospective screen-replay review below.
+
+## Admin screen-replay review (audit only, batch)
+
+Only **Administrator** (`base.group_system`) can open **Attendances → Face Review**. A review scans stored punch photos from `hr.attendance.event.face_image` (rejected punches included by default) in date/company/employee/department/source/result scope:
+
+- **YuNet 2023mar** detects faces and crops the only face for the liveness step.
+- **MiniFASNetV2 2.7_80x80** (`face_antispoof_minifasnetv2.onnx`, Apache-2.0, SHA256 `0cbe5caec95c31de9d2ef845cb85407d76aecd1b6a2c0e343f7d35306bfbccb8`) classifies the crop as paper / live / screen in 2D. It is a passive single-image check, not a 3D/depth check.
+- Outcomes: `live`, `screen_replay_suspected`, `print_suspected`, `uncertain`, plus face outcomes `single_face`, `no_face`, `multiple_faces`, `unreadable`, `no_photo`, `error`.
+- Results are stored in `hr.attendance.face.review.batch` / `.line`; the punch and attendance rows are never changed and no photo copy is stored.
+- A cron processes one small chunk per minute, serialized by an advisory lock, skips 15:45–17:15 ICT, and resumes from `last_event_id`. A second active review is refused.
+- Scores are admin-review signals only, not proof of fraud. No active liveness, video challenge, or 3D depth capture is implemented.
+
+System parameters (technical, optional): `hr_attendance_face_review.chunk_size` (default 200), `hr_attendance_face_review.quiet_start` (default `15:45`), `hr_attendance_face_review.quiet_end` (default `17:15`); set quiet values empty to disable the pause.
 
 ## Shared kiosk
 
