@@ -63,7 +63,7 @@ HTTP JSON bridge cho tiến trình ngoài `odoo-agent` (không phải chatbot, k
 
 - Route: `GET /whoami`; `GET /attendance/{shifts,shift-detail,timesheet,offsystem-closes,allowances}`; `POST /attendance/proposals`, `POST /attendance/proposals/{id}/{claim,execute,dismiss}`.
 - Đọc chấm công theo tên hoặc `emp_code`, ngày Việt Nam, bãi; bảng công lấy sáu mục thật của `hr.attendance.timesheet.wizard`; chốt công ngoài từ `hr.attendance.offsystem.close`; phụ cấp ngày từ `hr.attendance.daily.allowance`.
-- Ghi chỉ hai method `action_reduce_regular` và `action_captain_overtime` (có cờ `rejected`), qua model `hr.attendance.bridge.proposal` lưu trên Odoo (chủ `user_id`, hạn 30 phút, trạng thái `pending/processing/confirmed/dismissed/expired`; user chỉ đọc đề xuất của mình).
+- Ghi qua mười `action_type`: `attendance.reduce_regular`, `attendance.captain_overtime`, `attendance.hr_overtime`, `attendance.deny`, `attendance.undo_deny`, `attendance.restore`, `attendance.confirm_checkout`, `attendance.correct_boundary`, `attendance.offsystem_close`, `attendance.allowance_set`; method thật là `action_reduce_regular`, `action_captain_overtime`, `action_hr_overtime`, `action_deny_session`, `action_undo_deny_session`, `action_restore_session`, `action_confirm_checkout`, `hr.attendance.correction.submit_for`, tạo `hr.attendance.offsystem.close`, và tạo/cập nhật `hr.attendance.daily.allowance`.
 
 ## Nhóm quyền thật (đã đối chiếu XML + DB test)
 

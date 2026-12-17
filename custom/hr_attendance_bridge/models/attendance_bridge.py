@@ -23,6 +23,25 @@ PROPOSAL_TTL_MINUTES = 30
 ACTION_METHODS = {
     "attendance.reduce_regular": "action_reduce_regular",
     "attendance.captain_overtime": "action_captain_overtime",
+    "attendance.hr_overtime": "action_hr_overtime",
+    "attendance.deny": "action_deny_session",
+    "attendance.undo_deny": "action_undo_deny_session",
+    "attendance.restore": "action_restore_session",
+    "attendance.confirm_checkout": "action_confirm_checkout",
+    "attendance.correct_boundary": "hr.attendance.correction.submit_for",
+    "attendance.offsystem_close": "hr.attendance.offsystem.close.create",
+    "attendance.allowance_set": "hr.attendance.daily.allowance.set",
+}
+
+SESSION_ACTIONS = {
+    "attendance.reduce_regular",
+    "attendance.captain_overtime",
+    "attendance.hr_overtime",
+    "attendance.deny",
+    "attendance.undo_deny",
+    "attendance.restore",
+    "attendance.confirm_checkout",
+    "attendance.correct_boundary",
 }
 
 TIMESHEET_SECTIONS = (
@@ -599,6 +618,55 @@ class HrAttendanceBridge(models.AbstractModel):
             raise BridgeHttpError(400, "invalid_input", "Unknown proposal.")
         return proposal
 
+    @api.model
+    def _text_of(self, args, key, label=None, required=True):
+        value = args.get(key)
+        if value is None or (isinstance(value, str) and not value.strip()):
+            if required:
+                raise BridgeHttpError(
+                    400, "invalid_input", f"{label or key} is required."
+                )
+            return ""
+        if not isinstance(value, str):
+            raise BridgeHttpError(
+                400, "invalid_input", f"{label or key} must be a string."
+            )
+        return value.strip()
+
+    @api.model
+    def _parse_datetime(self, value, label="datetime"):
+        if not isinstance(value, str) or not value.strip():
+            raise BridgeHttpError(400, "invalid_input", f"{label} is required.")
+        text = value.strip().replace("Z", "+00:00")
+        if not re.match(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}", text):
+            raise BridgeHttpError(
+                400, "invalid_input", f"{label} must be an ISO datetime."
+            )
+        try:
+            parsed = datetime.fromisoformat(text)
+        except ValueError:
+            raise BridgeHttpError(
+                400, "invalid_input", f"{label} must be an ISO datetime."
+            ) from None
+        if parsed.tzinfo is not None:
+            parsed = parsed.astimezone(pytz.UTC).replace(tzinfo=None)
+        return parsed
+
+    @api.model
+    def _resolve_employee(self, env, args):
+        if not (args.get("emp_code") or "").strip() and not (args.get("name") or "").strip():
+            raise BridgeHttpError(
+                400, "invalid_input", "emp_code or name is required."
+            )
+        employees = self._employees(env, args)
+        if not employees:
+            raise BridgeHttpError(400, "invalid_input", "Không tìm thấy nhân viên.")
+        if len(employees) > 1:
+            raise BridgeHttpError(
+                400, "invalid_input", "Có nhiều nhân viên khớp; cần mã hoặc tên rõ hơn."
+            )
+        return employees
+
     # -- proposal endpoints ---------------------------------------------
     @api.model
     def create_proposal(self, payload):
@@ -617,60 +685,169 @@ class HrAttendanceBridge(models.AbstractModel):
         args = payload.get("arguments")
         if not isinstance(args, dict):
             raise BridgeHttpError(400, "invalid_input", "arguments must be an object.")
-        reason = args.get("reason")
-        if not isinstance(reason, str) or not reason.strip():
-            raise BridgeHttpError(400, "invalid_input", "A reason is required.")
-        reason = reason.strip()
-        hours = self._coerce_hours(args.get("hours"))
-        rejected = False
-        if action_type == "attendance.captain_overtime":
-            rejected = self._coerce_bool(args.get("rejected", False))
 
-        attendance = self._resolve_one_attendance(self.env, args)
+        attendance = False
+        stored_args = {}
+        proposal_reason = ""
         try:
-            attendance._check_session_visible()
-            attendance._check_session_decidable()
-            attendance._ensure_session_open()
-            if attendance.session_state == "denied":
-                raise UserError(self.env._("Ca đã bị từ chối, không thể sửa."))
-            attendance._session_actor_role()
-            attendance._require_reason(reason)
-            if action_type == "attendance.reduce_regular":
-                if float_compare(hours, 0.0, precision_digits=4) < 0:
-                    raise UserError(self.env._("Giờ công nhận không được âm."))
-                rounded = attendance._round_worked_hours(hours)
-                case = attendance.overtime_case_ids[:1]
-                if case and case.state == "closed":
-                    raise UserError(self.env._("Ca đã đóng, không thể sửa."))
-                start, end = attendance._session_bounds()
-                if not start:
-                    raise UserError(self.env._("Ca thiếu giờ vào."))
-                if not end and float_compare(rounded, 0.0, precision_digits=4) <= 0:
-                    raise UserError(
-                        self.env._(
-                            "Giờ công nhận phải lớn hơn 0 để tự chốt giờ ra."
-                        )
-                    )
-                stored_args = {"hours": rounded, "reason": reason}
-            else:
-                case = attendance.overtime_case_ids[:1]
-                if not case:
-                    raise UserError(self.env._("Ca không có tăng ca để duyệt."))
-                if case.state == "closed":
-                    raise UserError(self.env._("Tăng ca đã đóng."))
-                if rejected:
-                    stored_args = {"hours": 0.0, "reason": reason, "rejected": True}
-                else:
+            if action_type in SESSION_ACTIONS:
+                attendance = self._resolve_one_attendance(self.env, args)
+                attendance._check_session_visible()
+                attendance._ensure_session_open()
+                role = attendance._session_actor_role()
+                if action_type == "attendance.reduce_regular":
+                    reason = self._text_of(args, "reason")
+                    attendance._require_reason(reason)
+                    attendance._check_session_decidable()
+                    if attendance.session_state == "denied":
+                        raise UserError(self.env._("Ca đã bị từ chối, không thể sửa."))
+                    hours = self._coerce_hours(args.get("hours"))
                     if float_compare(hours, 0.0, precision_digits=4) < 0:
-                        raise UserError(self.env._("Giờ tăng ca không được âm."))
-                    cap = case._cap_hours()
-                    if float_compare(hours, cap, precision_digits=4) > 0:
+                        raise UserError(self.env._("Giờ công nhận không được âm."))
+                    rounded = attendance._round_worked_hours(hours)
+                    case = attendance.overtime_case_ids[:1]
+                    if case and case.state == "closed":
+                        raise UserError(self.env._("Ca đã đóng, không thể sửa."))
+                    start, end = attendance._session_bounds()
+                    if not start:
+                        raise UserError(self.env._("Ca thiếu giờ vào."))
+                    if not end and float_compare(rounded, 0.0, precision_digits=4) <= 0:
                         raise UserError(
-                            self.env._(
-                                "Giờ duyệt không vượt quá giờ ứng viên hoặc hạn mức."
-                            )
+                            self.env._("Giờ công nhận phải lớn hơn 0 để tự chốt giờ ra.")
                         )
-                    stored_args = {"hours": hours, "reason": reason, "rejected": False}
+                    stored_args = {"hours": rounded, "reason": reason}
+                    proposal_reason = reason
+                elif action_type == "attendance.captain_overtime":
+                    reason = self._text_of(args, "reason")
+                    attendance._require_reason(reason)
+                    attendance._check_session_decidable()
+                    if attendance.session_state == "denied":
+                        raise UserError(self.env._("Ca đã bị từ chối, không thể sửa."))
+                    hours = self._coerce_hours(args.get("hours"))
+                    rejected = self._coerce_bool(args.get("rejected", False))
+                    case = attendance.overtime_case_ids[:1]
+                    if not case:
+                        raise UserError(self.env._("Ca không có tăng ca để duyệt."))
+                    if case.state == "closed":
+                        raise UserError(self.env._("Tăng ca đã đóng."))
+                    if rejected:
+                        stored_args = {"hours": 0.0, "reason": reason, "rejected": True}
+                    else:
+                        if float_compare(hours, 0.0, precision_digits=4) < 0:
+                            raise UserError(self.env._("Giờ tăng ca không được âm."))
+                        cap = case._cap_hours()
+                        if float_compare(hours, cap, precision_digits=4) > 0:
+                            raise UserError(
+                                self.env._("Giờ duyệt không vượt quá giờ ứng viên hoặc hạn mức.")
+                            )
+                        stored_args = {"hours": hours, "reason": reason, "rejected": False}
+                    proposal_reason = reason
+                elif action_type == "attendance.hr_overtime":
+                    if role != "hr":
+                        raise AccessError(self.env._("Only HR can review overtime."))
+                    note = self._text_of(args, "note", "note")
+                    attendance._require_reason(note)
+                    hours = self._coerce_hours(args.get("hours"))
+                    discrepancy = self._coerce_bool(args.get("discrepancy", False))
+                    if not attendance.overtime_case_ids[:1]:
+                        raise UserError(self.env._("Ca không có tăng ca để duyệt."))
+                    stored_args = {
+                        "hours": hours,
+                        "note": note,
+                        "discrepancy": discrepancy,
+                    }
+                    proposal_reason = note
+                elif action_type == "attendance.deny":
+                    reason = self._text_of(args, "reason")
+                    attendance._require_reason(reason)
+                    attendance._check_session_decidable()
+                    stored_args = {"reason": reason}
+                    proposal_reason = reason
+                elif action_type == "attendance.undo_deny":
+                    reason = self._text_of(args, "reason")
+                    attendance._require_reason(reason)
+                    attendance._check_session_decidable()
+                    if attendance.session_state != "denied":
+                        raise UserError(self.env._("Only a denied session can be undone."))
+                    hours = self._coerce_hours(args.get("hours"))
+                    stored_args = {"hours": hours, "reason": reason}
+                    proposal_reason = reason
+                elif action_type == "attendance.restore":
+                    if role != "hr":
+                        raise AccessError(self.env._("Only HR can restore a denied session."))
+                    reason = self._text_of(args, "reason")
+                    attendance._require_reason(reason)
+                    hours = self._coerce_hours(args.get("hours"))
+                    stored_args = {"hours": hours, "reason": reason}
+                    proposal_reason = reason
+                elif action_type == "attendance.confirm_checkout":
+                    reason = self._text_of(args, "reason")
+                    attendance._require_reason(reason)
+                    attendance._check_session_decidable()
+                    check_out = self._parse_datetime(args.get("check_out"), "check_out")
+                    stored_args = {
+                        "check_out": fields.Datetime.to_string(check_out),
+                        "reason": reason,
+                    }
+                    proposal_reason = reason
+                elif action_type == "attendance.correct_boundary":
+                    reason = self._text_of(args, "reason")
+                    attendance._require_reason(reason)
+                    attendance._check_session_decidable()
+                    correction_type = self._text_of(args, "correction_type")
+                    if correction_type not in ("check_in", "check_out"):
+                        raise UserError(
+                            self.env._("Choose a check-in or check-out correction.")
+                        )
+                    proposed = self._parse_datetime(args.get("proposed"), "proposed")
+                    stored_args = {
+                        "correction_type": correction_type,
+                        "proposed": fields.Datetime.to_string(proposed),
+                        "reason": reason,
+                    }
+                    proposal_reason = reason
+            else:
+                employee = self._resolve_employee(self.env, args)
+                yard = self._text_of(args, "yard", "yard")
+                department = self._department(self.env, yard)
+                if not department:
+                    raise UserError(self.env._("yard is required."))
+                if action_type == "attendance.offsystem_close":
+                    reason = self._text_of(args, "reason")
+                    check_in = self._parse_datetime(args.get("check_in"), "check_in")
+                    check_out = self._parse_datetime(args.get("check_out"), "check_out")
+                    now = fields.Datetime.now()
+                    if check_out <= check_in:
+                        raise UserError(self.env._("Giờ ra phải sau giờ vào."))
+                    if check_in > now or check_out > now:
+                        raise UserError(
+                            self.env._("Không được chọn thời gian trong tương lai.")
+                        )
+                    stored_args = {
+                        "employee_id": employee.id,
+                        "department_id": department.id,
+                        "check_in": fields.Datetime.to_string(check_in),
+                        "check_out": fields.Datetime.to_string(check_out),
+                        "reason": reason,
+                    }
+                    proposal_reason = reason
+                else:
+                    day = self._parse_date(args.get("date"))
+                    allowance_type = self._text_of(args, "allowance_type")
+                    allowed = dict(
+                        self.env["hr.attendance.daily.allowance"]
+                        ._fields["allowance_type"]
+                        .selection
+                    )
+                    if allowance_type not in allowed:
+                        raise UserError(self.env._("Chọn một loại phụ cấp."))
+                    stored_args = {
+                        "employee_id": employee.id,
+                        "department_id": department.id,
+                        "date": fields.Date.to_string(day),
+                        "allowance_type": allowance_type,
+                    }
+                    proposal_reason = summary
         except AccessError as exc:
             raise BridgeHttpError(403, "forbidden", str(exc)) from exc
         except (UserError, ValidationError, ValueError, TypeError) as exc:
@@ -680,11 +857,11 @@ class HrAttendanceBridge(models.AbstractModel):
         record = self.env["hr.attendance.bridge.proposal"].create(
             {
                 "user_id": self.env.uid,
-                "attendance_id": attendance.id,
+                "attendance_id": attendance.id if attendance else False,
                 "action_type": action_type,
                 "method": method,
                 "arguments_json": json.dumps(stored_args, ensure_ascii=False),
-                "reason": reason,
+                "reason": proposal_reason,
                 "summary_vi": summary,
                 "expires_at": expires,
                 "task_id": payload.get("task_id") if isinstance(payload.get("task_id"), str) else False,
@@ -814,8 +991,18 @@ class HrAttendanceBridge(models.AbstractModel):
                 if not isinstance(args, dict):
                     raise UserError(self.env._("Invalid proposal arguments."))
                 reason = (args.get("reason") or "").strip()
-                hours = self._coerce_hours(args.get("hours"))
-                attendance = proposal.attendance_id
+                hours = None
+                if action_type in {
+                    "attendance.reduce_regular",
+                    "attendance.captain_overtime",
+                    "attendance.hr_overtime",
+                    "attendance.undo_deny",
+                    "attendance.restore",
+                }:
+                    hours = self._coerce_hours(args.get("hours"))
+                attendance = proposal.attendance_id if action_type in SESSION_ACTIONS else False
+                if action_type in SESSION_ACTIONS and not attendance:
+                    raise UserError(self.env._("Invalid proposal target."))
                 if action_type == "attendance.reduce_regular":
                     attendance.action_reduce_regular(hours, reason)
                 elif action_type == "attendance.captain_overtime":
@@ -825,6 +1012,83 @@ class HrAttendanceBridge(models.AbstractModel):
                     attendance.action_captain_overtime(
                         hours, reason, rejected=rejected
                     )
+                elif action_type == "attendance.hr_overtime":
+                    attendance.action_hr_overtime(
+                        hours,
+                        args.get("note") or "",
+                        discrepancy=self._coerce_bool(
+                            args.get("discrepancy", False), default=False
+                        ),
+                    )
+                elif action_type == "attendance.deny":
+                    attendance.action_deny_session(reason)
+                elif action_type == "attendance.undo_deny":
+                    attendance.action_undo_deny_session(hours, reason)
+                elif action_type == "attendance.restore":
+                    attendance.action_restore_session(hours, reason)
+                elif action_type == "attendance.confirm_checkout":
+                    check_out = self._parse_datetime(args.get("check_out"), "check_out")
+                    attendance.action_confirm_checkout(check_out, reason)
+                elif action_type == "attendance.correct_boundary":
+                    correction_type = args.get("correction_type")
+                    proposed = self._parse_datetime(args.get("proposed"), "proposed")
+                    self.env["hr.attendance.correction"].sudo().submit_for(
+                        attendance, correction_type, proposed, reason
+                    )
+                elif action_type == "attendance.offsystem_close":
+                    employee = self.env["hr.employee"].browse(
+                        int(args.get("employee_id") or 0)
+                    ).exists()
+                    department = self.env["hr.department"].browse(
+                        int(args.get("department_id") or 0)
+                    ).exists()
+                    if not employee or not department:
+                        raise UserError(self.env._("Invalid off-system close target."))
+                    check_in = self._parse_datetime(args.get("check_in"), "check_in")
+                    check_out = self._parse_datetime(args.get("check_out"), "check_out")
+                    self.env["hr.attendance.offsystem.close"].with_context(
+                        tz="Asia/Ho_Chi_Minh"
+                    ).create(
+                        {
+                            "employee_id": employee.id,
+                            "department_id": department.id,
+                            "check_in": check_in,
+                            "check_out": check_out,
+                            "reason": reason,
+                        }
+                    )
+                elif action_type == "attendance.allowance_set":
+                    employee = self.env["hr.employee"].browse(
+                        int(args.get("employee_id") or 0)
+                    ).exists()
+                    department = self.env["hr.department"].browse(
+                        int(args.get("department_id") or 0)
+                    ).exists()
+                    if not employee or not department:
+                        raise UserError(self.env._("Invalid allowance target."))
+                    day = self._parse_date(args.get("date"))
+                    allowance_type = args.get("allowance_type")
+                    Allowance = self.env["hr.attendance.daily.allowance"]
+                    existing = Allowance.search(
+                        [
+                            ("employee_id", "=", employee.id),
+                            ("department_id", "=", department.id),
+                            ("date", "=", day),
+                        ],
+                        limit=1,
+                    )
+                    if existing:
+                        if existing.allowance_type != allowance_type:
+                            existing.write({"allowance_type": allowance_type})
+                    else:
+                        Allowance.create(
+                            {
+                                "employee_id": employee.id,
+                                "department_id": department.id,
+                                "date": day,
+                                "allowance_type": allowance_type,
+                            }
+                        )
                 else:
                     raise UserError(self.env._("Unsupported action."))
         except AccessError as exc:

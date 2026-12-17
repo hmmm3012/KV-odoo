@@ -21,14 +21,22 @@ class HrAttendanceBridgeProposal(models.Model):
     )
     attendance_id = fields.Many2one(
         "hr.attendance",
-        required=True,
         index=True,
         ondelete="cascade",
+        help="Target shift for session actions; empty for off-system close and daily allowance.",
     )
     action_type = fields.Selection(
         [
             ("attendance.reduce_regular", "Reduce regular hours"),
             ("attendance.captain_overtime", "Captain overtime decision"),
+            ("attendance.hr_overtime", "HR overtime review"),
+            ("attendance.deny", "Deny session"),
+            ("attendance.undo_deny", "Undo deny session"),
+            ("attendance.restore", "Restore session"),
+            ("attendance.confirm_checkout", "Confirm checkout"),
+            ("attendance.correct_boundary", "Correct boundary"),
+            ("attendance.offsystem_close", "Create off-system close"),
+            ("attendance.allowance_set", "Set daily allowance"),
         ],
         required=True,
     )
@@ -36,6 +44,14 @@ class HrAttendanceBridgeProposal(models.Model):
         [
             ("action_reduce_regular", "Set recognized hours"),
             ("action_captain_overtime", "Captain overtime decision"),
+            ("action_hr_overtime", "HR overtime review"),
+            ("action_deny_session", "Deny session"),
+            ("action_undo_deny_session", "Undo deny session"),
+            ("action_restore_session", "Restore session"),
+            ("action_confirm_checkout", "Confirm checkout"),
+            ("hr.attendance.correction.submit_for", "Submit time correction"),
+            ("hr.attendance.offsystem.close.create", "Create off-system close"),
+            ("hr.attendance.daily.allowance.set", "Set daily allowance"),
         ],
         required=True,
     )
