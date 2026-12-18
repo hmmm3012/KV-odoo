@@ -319,6 +319,14 @@ class HrAttendanceChatbot(models.AbstractModel):
         }
 
     @api.model
+    def clear_messages(self):
+        self._check_chat_access()
+        self.env["hr.attendance.chat.message"].sudo().search([
+            ("user_id", "=", self.env.uid),
+        ]).unlink()
+        return self.chat_history()
+
+    @api.model
     def _expire_old_proposals(self):
         now = fields.Datetime.now()
         stale = self.env["hr.attendance.chat.proposal"].sudo().search([

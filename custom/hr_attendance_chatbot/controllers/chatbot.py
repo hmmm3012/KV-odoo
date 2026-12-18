@@ -27,6 +27,15 @@ class AttendanceChatbotController(http.Controller):
         return self._chatbot().chat_history()
 
     @http.route(
+        "/attendance_chatbot/clear",
+        type="jsonrpc",
+        auth="user",
+        methods=["POST"],
+    )
+    def clear(self):
+        return self._chatbot().clear_messages()
+
+    @http.route(
         "/attendance_chatbot/message",
         type="jsonrpc",
         auth="user",
