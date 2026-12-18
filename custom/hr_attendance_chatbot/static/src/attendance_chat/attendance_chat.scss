@@ -222,6 +222,10 @@
         }
 
         .o_chat_text.o_chat_markdown {
+            box-sizing: border-box;
+            width: 100%;
+            max-width: 100%;
+            min-width: 0;
             white-space: normal;
             overflow-wrap: anywhere;
 
@@ -292,6 +296,31 @@
                     background: transparent;
                     font-size: inherit;
                     white-space: pre;
+                }
+            }
+
+            table {
+                width: 100%;
+                max-width: 100%;
+                margin: 0 0 0.5em;
+                border-collapse: collapse;
+                table-layout: fixed;
+                font-size: 0.875rem;
+
+                th,
+                td {
+                    padding: 6px 8px;
+                    border: 1px solid var(--o-border-color, var(--bs-border-color, #dee2e6));
+                    text-align: left;
+                    vertical-align: top;
+                    white-space: normal;
+                    overflow-wrap: anywhere;
+                    word-break: break-word;
+                }
+
+                th {
+                    background: rgba(0, 0, 0, 0.06);
+                    font-weight: 600;
                 }
             }
 

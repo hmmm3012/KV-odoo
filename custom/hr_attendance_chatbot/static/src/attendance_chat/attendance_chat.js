@@ -5,7 +5,7 @@ import { rpc } from "@web/core/network/rpc";
 import { _t } from "@web/core/l10n/translation";
 import { session } from "@web/session";
 import { useService } from "@web/core/utils/hooks";
-import { renderMarkdown } from "./markdown";
+import { renderAssistantMarkdown as renderAssistantMarkdownHtml } from "./markdown";
 
 const MAX_COMPOSER_HEIGHT = 192;
 
@@ -38,7 +38,7 @@ export class AttendanceChat extends Component {
     }
 
     renderAssistantMarkdown(body) {
-        return markup(renderMarkdown(body ?? ""));
+        return markup(renderAssistantMarkdownHtml(body ?? ""));
     }
 
     _applyHistory(data) {
