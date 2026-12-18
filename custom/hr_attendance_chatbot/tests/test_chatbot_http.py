@@ -106,6 +106,10 @@ class TestAttendanceChatbotHttp(HttpCase):
         self.assertEqual(history["messages"], [])
         self.assertEqual(history["pending_proposals"], [])
 
+        cleared = self.make_jsonrpc_request("/attendance_chatbot/clear", {})
+        self.assertEqual(cleared["messages"], [])
+        self.assertEqual(cleared["pending_proposals"], [])
+
         with self.assertRaises(Exception) as ctx:
             self.make_jsonrpc_request("/attendance_chatbot/message", {"text": "  "})
         self.assertIn("UserError", str(ctx.exception) + str(getattr(ctx.exception, "message", "")))

@@ -126,6 +126,8 @@ class TestAttendanceChatbot(TransactionCase):
             self._chatbot(self.internal).chat_history()
         with self.assertRaises(AccessError):
             self._chatbot(self.internal).chat_send("hello")
+        with self.assertRaises(AccessError):
+            self._chatbot(self.internal).clear_messages()
 
     # -- chat_send ------------------------------------------------------
     def test_chat_send_posts_to_platform_and_never_calls_litellm_or_attendance(self):
@@ -296,6 +298,33 @@ class TestAttendanceChatbot(TransactionCase):
         proposal.write({"expires_at": fields.Datetime.now() - timedelta(minutes=1)})
         with self.assertRaisesRegex(UserError, "expired"):
             chatbot.confirm_proposal(local_id)
+
+    # -- clear messages -------------------------------------------------
+    def test_clear_messages_removes_only_current_user_and_keeps_pending_proposal(self):
+        chatbot = self._chatbot(self.captain)
+        with patch(MODEL_PATH + ".requests.post",
+                   return_value=_FakeResponse(_requires_approval())):
+            history = chatbot.chat_send("Giảm giờ công thường.")
+        proposal_id = history["pending_proposals"][0]["id"]
+        Message = self.env["hr.attendance.chat.message"].sudo()
+        Message.create({
+            "user_id": self.captain_b.id,
+            "role": "user",
+            "body": "Tin của người khác.",
+        })
+        self.assertTrue(Message.search([("user_id", "=", self.captain.id)]))
+
+        result = chatbot.clear_messages()
+
+        self.assertFalse(Message.search([("user_id", "=", self.captain.id)]))
+        other = Message.search([("user_id", "=", self.captain_b.id)])
+        self.assertEqual(len(other), 1)
+        self.assertEqual(other.body, "Tin của người khác.")
+        self.assertEqual(result["messages"], [])
+        proposal = self.env["hr.attendance.chat.proposal"].sudo().browse(proposal_id)
+        self.assertTrue(proposal.exists())
+        self.assertEqual(proposal.state, "pending")
+        self.assertEqual([p["id"] for p in result["pending_proposals"]], [proposal_id])
 
     # -- history / retention ---------------------------------------------
     def test_history_returns_latest_40_messages(self):
