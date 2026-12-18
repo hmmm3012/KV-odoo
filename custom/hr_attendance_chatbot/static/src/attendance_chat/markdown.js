@@ -28,7 +28,16 @@ export function stripTrailingEnvelope(source) {
     if (cutIndex === -1) {
         return text;
     }
-    return text.slice(0, cutIndex).replace(/\s+$/, "");
+    const lines = text.slice(0, cutIndex).split("\n");
+    while (lines.length) {
+        const lastLine = lines[lines.length - 1];
+        if (!lastLine.trim() || /^\s*```[^\s`]*\s*$/.test(lastLine)) {
+            lines.pop();
+        } else {
+            break;
+        }
+    }
+    return lines.join("\n").replace(/\s+$/, "");
 }
 
 function splitTableRow(line) {
@@ -140,7 +149,10 @@ export function renderMarkdown(source) {
         }
     };
     const flushCodeBlock = () => {
-        html.push(`<pre><code>${codeLines.join("\n")}</code></pre>`);
+        const content = codeLines.join("\n");
+        if (content.trim()) {
+            html.push(`<pre><code>${content}</code></pre>`);
+        }
         codeLines = [];
         inCodeBlock = false;
     };
@@ -252,5 +264,6 @@ export function renderMarkdown(source) {
 }
 
 export function renderAssistantMarkdown(source) {
-    return renderMarkdown(source);
+    const text = stripTrailingEnvelope(source).replace(/\bproposals?\b/gi, "đề xuất");
+    return renderMarkdown(text);
 }

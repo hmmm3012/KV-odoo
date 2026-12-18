@@ -133,4 +133,46 @@ test("removes a trailing agent JSON envelope before rendering", () => {
     assert.equal(stripTrailingEnvelope('Chỉ có văn bản'), "Chỉ có văn bản");
 });
 
+test("drops a trailing fence after the envelope cut and renders no pre", () => {
+    const html = renderMarkdown(
+        'Bảng công hôm nay\n```json\n{"text": "xin chào"}'
+    );
+    assert.equal(html, "<p>Bảng công hôm nay</p>");
+    assert.ok(!html.includes("<pre"));
+    assert.equal(
+        renderMarkdown('Bảng công hôm nay\n```\n{"context_summary": "abc"}'),
+        "<p>Bảng công hôm nay</p>"
+    );
+    assert.equal(
+        stripTrailingEnvelope('Bảng công hôm nay\n```json\n{"text": "abc"}'),
+        "Bảng công hôm nay"
+    );
+});
+
+test("keeps a real code block that has content", () => {
+    assert.equal(
+        renderMarkdown('Xem mã\n```js\nconst x = 1;\n```\n{"text": "xong"}'),
+        "<p>Xem mã</p><pre><code>const x = 1;</code></pre>"
+    );
+    assert.equal(
+        renderMarkdown("```\n```"),
+        ""
+    );
+});
+
+test("replaces standalone proposal words in assistant text with đề xuất", () => {
+    assert.equal(
+        renderAssistantMarkdown("Proposal này có 2 proposals. PROPOSAL xong."),
+        "<p>đề xuất này có 2 đề xuất. đề xuất xong.</p>"
+    );
+    assert.equal(
+        renderAssistantMarkdown("**Proposal** và `proposals`"),
+        "<p><strong>đề xuất</strong> và <code>đề xuất</code></p>"
+    );
+    assert.equal(
+        renderMarkdown("proposal proposals Proposal PROPOSALS"),
+        "<p>proposal proposals Proposal PROPOSALS</p>"
+    );
+});
+
 console.log(`${passed} markdown tests passed`);
