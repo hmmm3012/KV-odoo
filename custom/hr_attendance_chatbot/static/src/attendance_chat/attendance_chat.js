@@ -1,10 +1,11 @@
 /** @odoo-module **/
 
-import { Component, onMounted, useRef, useState } from "@odoo/owl";
+import { Component, markup, onMounted, useRef, useState } from "@odoo/owl";
 import { rpc } from "@web/core/network/rpc";
 import { _t } from "@web/core/l10n/translation";
 import { session } from "@web/session";
 import { useService } from "@web/core/utils/hooks";
+import { renderMarkdown } from "./markdown";
 
 const MAX_COMPOSER_HEIGHT = 192;
 
@@ -34,6 +35,10 @@ export class AttendanceChat extends Component {
                 void this.refreshHistory();
             }
         });
+    }
+
+    renderAssistantMarkdown(body) {
+        return markup(renderMarkdown(body ?? ""));
     }
 
     _applyHistory(data) {
