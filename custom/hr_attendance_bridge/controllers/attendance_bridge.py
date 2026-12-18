@@ -77,7 +77,7 @@ class AttendanceBridgeController(http.Controller):
     def whoami(self, **kwargs):
         def work():
             env = self._auth()
-            return self._json({"odoo_uid": env.uid})
+            return self._json(env["hr.attendance.bridge"].whoami_profile())
 
         return self._run(work)
 
