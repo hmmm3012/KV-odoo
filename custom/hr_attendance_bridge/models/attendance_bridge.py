@@ -383,6 +383,88 @@ class HrAttendanceBridge(models.AbstractModel):
 
     # -- read endpoints -------------------------------------------------
     @api.model
+    def whoami_profile(self):
+        """Trimmed profile of the delegated user.
+
+        Computed on the with_user env from the Bearer token. Officers are not
+        given a yard list. Job title is read with sudo only after the linked
+        employee is resolved, because Odoo 19 stores job_id on hr.version and
+        a site captain cannot read that record directly.
+        """
+        user = self.env.user
+        name, emp_code, job = self._whoami_identity(user)
+        is_officer = user.has_group(
+            "hr_attendance.group_hr_attendance_officer"
+        ) or user.has_group("base.group_system")
+        is_captain = user.has_group(
+            "hr_attendance_portal.group_hr_attendance_site_captain"
+        )
+        roles = []
+        if is_captain:
+            roles.append("site_captain")
+        if is_officer:
+            roles.append("hr_officer")
+        yards = []
+        if is_captain and not is_officer:
+            yards = self._whoami_yard_names(user)
+        return {
+            "odoo_uid": user.id,
+            "name": name,
+            "emp_code": emp_code,
+            "job": job,
+            "roles": roles,
+            "yards": yards,
+            "yards_unrestricted": bool(is_officer),
+        }
+
+    @api.model
+    def _whoami_employee(self, user):
+        employee = self.env["hr.employee"].browse()
+        if "employee_id" in user._fields:
+            try:
+                employee = user.employee_id
+            except AccessError:
+                employee = self.env["hr.employee"].browse()
+        if not employee:
+            employee = self.env["hr.employee"].search(
+                [("user_id", "=", user.id)], limit=1
+            )
+        return employee
+
+    @api.model
+    def _whoami_identity(self, user):
+        employee = self._whoami_employee(user)
+        if not employee:
+            return user.name or "", "", ""
+        try:
+            job = employee.job_id
+            job_name = (job.name or "") if job else ""
+            return employee.name or "", employee.emp_code or "", job_name
+        except AccessError:
+            # Own employee only. job_id lives on hr.version, which a captain
+            # cannot read; do not search any other employee.
+            safe = employee.sudo()
+            job = safe.job_id
+            job_name = (job.name or "") if job else ""
+            return safe.name or "", safe.emp_code or "", job_name
+
+    @api.model
+    def _whoami_yard_names(self, user):
+        department_ids = user._hr_site_captain_department_ids()
+        if not department_ids:
+            return []
+        departments = self.env["hr.department"].browse(department_ids)
+        try:
+            names = []
+            for department in departments:
+                if department.exists():
+                    names.append(department.name or "")
+            return names
+        except AccessError:
+            visible = departments.sudo().exists()
+            return [department.name or "" for department in visible]
+
+    @api.model
     def lookup_employees(self, args):
         emp_code = (args.get("emp_code") or "").strip()
         name = (args.get("name") or "").strip()
