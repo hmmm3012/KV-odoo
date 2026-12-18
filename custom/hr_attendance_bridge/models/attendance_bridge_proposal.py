@@ -27,7 +27,8 @@ class HrAttendanceBridgeProposal(models.Model):
     )
     action_type = fields.Selection(
         [
-            ("attendance.reduce_regular", "Reduce regular hours"),
+            ("attendance.set_recognized_hours", "Set recognized hours"),
+            ("attendance.reduce_regular", "Set recognized hours"),
             ("attendance.captain_overtime", "Captain overtime decision"),
             ("attendance.hr_overtime", "HR overtime review"),
             ("attendance.deny", "Deny session"),
@@ -46,6 +47,7 @@ class HrAttendanceBridgeProposal(models.Model):
     )
     method = fields.Selection(
         [
+            ("action_set_recognized_hours", "Set recognized hours"),
             ("action_reduce_regular", "Set recognized hours"),
             ("action_captain_overtime", "Captain overtime decision"),
             ("action_hr_overtime", "HR overtime review"),

@@ -194,7 +194,7 @@ class TestHrAttendanceOffsystem(TransactionCase):
         action = close.action_adjust_hours()
         self.assertEqual(action["res_model"], "hr.attendance.correction.wizard")
         self.assertEqual(action["context"]["default_attendance_id"], close.attendance_id.id)
-        close.attendance_id.action_reduce_regular(6.0, "Điều chỉnh giờ công")
+        close.attendance_id.action_set_recognized_hours(6.0, "Điều chỉnh giờ công")
         self.assertEqual(close.reason, reason)
         self.assertEqual(close.session_state, close.attendance_id.session_state)
         self.assertNotEqual(close.session_state, "denied")
