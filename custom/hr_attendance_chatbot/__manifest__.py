@@ -35,6 +35,7 @@ stays hidden for everyone.
         "web.assets_backend": [
             "hr_attendance_chatbot/static/src/attendance_chat/attendance_chat.scss",
             "hr_attendance_chatbot/static/src/attendance_chat/attendance_chat.xml",
+            "hr_attendance_chatbot/static/src/attendance_chat/markdown.js",
             "hr_attendance_chatbot/static/src/attendance_chat/attendance_chat.js",
             "hr_attendance_chatbot/static/src/attendance_chat/attendance_chat_service.js",
         ],
