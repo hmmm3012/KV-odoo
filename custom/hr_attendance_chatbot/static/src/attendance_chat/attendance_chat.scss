@@ -14,7 +14,7 @@
         right: 0;
         bottom: 0;
         z-index: 1060;
-        width: min(32rem, 100vw);
+        width: 32rem;
         display: flex;
         flex-direction: column;
         background: var(--o-view-background-color, #fff);
@@ -23,7 +23,7 @@
 
         @media (max-width: 639.98px) {
             top: 0;
-            width: 100vw;
+            width: 100%;
         }
     }
 
