@@ -14,6 +14,43 @@ export function escapeHtml(value) {
         .replace(/[&<>"']/g, (char) => ESCAPE_MAP[char]);
 }
 
+export function stripTrailingEnvelope(source) {
+    const text = String(source ?? "");
+    const marker = /\{"(?:text|context_summary)"/g;
+    let cutIndex = -1;
+    let match;
+    while ((match = marker.exec(text)) !== null) {
+        const previous = match.index > 0 ? text[match.index - 1] : "";
+        if (!previous || /\s/.test(previous)) {
+            cutIndex = match.index;
+        }
+    }
+    if (cutIndex === -1) {
+        return text;
+    }
+    return text.slice(0, cutIndex).replace(/\s+$/, "");
+}
+
+function splitTableRow(line) {
+    let trimmed = line.trim();
+    if (trimmed.startsWith("|")) {
+        trimmed = trimmed.slice(1);
+    }
+    if (trimmed.endsWith("|")) {
+        trimmed = trimmed.slice(0, -1);
+    }
+    return trimmed.split("|").map((cell) => cell.trim());
+}
+
+function isTableSeparator(line) {
+    const trimmed = line.trim();
+    if (!trimmed.includes("|") || !trimmed.includes("-")) {
+        return false;
+    }
+    const cells = splitTableRow(trimmed);
+    return cells.length > 0 && cells.every((cell) => /^:?-+:?$/.test(cell));
+}
+
 function applyEmphasis(escapedText) {
     return escapedText
         .replace(/\*\*([^\n]+?)\*\*/g, "<strong>$1</strong>")
@@ -75,7 +112,7 @@ function renderInline(escapedText) {
 }
 
 export function renderMarkdown(source) {
-    const escaped = escapeHtml(source).replace(/\r\n?/g, "\n");
+    const escaped = escapeHtml(stripTrailingEnvelope(source)).replace(/\r\n?/g, "\n");
     const lines = escaped.split("\n");
     const html = [];
     let paragraph = [];
@@ -107,8 +144,28 @@ export function renderMarkdown(source) {
         codeLines = [];
         inCodeBlock = false;
     };
+    const renderTable = (headerLine, bodyLines) => {
+        const headerCells = splitTableRow(headerLine);
+        const columnCount = headerCells.length;
+        const renderRow = (cells, tag) => {
+            const renderedCells = [];
+            for (let column = 0; column < columnCount; column++) {
+                renderedCells.push(`<${tag}>${renderInline(cells[column] ?? "")}</${tag}>`);
+            }
+            return `<tr>${renderedCells.join("")}</tr>`;
+        };
+        const table = [`<table><thead>${renderRow(headerCells, "th")}</thead>`];
+        if (bodyLines.length) {
+            table.push(
+                `<tbody>${bodyLines.map((cells) => renderRow(cells, "td")).join("")}</tbody>`
+            );
+        }
+        table.push("</table>");
+        return table.join("");
+    };
 
-    for (const line of lines) {
+    for (let index = 0; index < lines.length; index++) {
+        const line = lines[index];
         if (/^\s*```/.test(line)) {
             if (inCodeBlock) {
                 flushCodeBlock();
@@ -127,6 +184,33 @@ export function renderMarkdown(source) {
         if (!line.trim()) {
             flushParagraph();
             closeList();
+            continue;
+        }
+
+        if (
+            line.includes("|") &&
+            index + 1 < lines.length &&
+            isTableSeparator(lines[index + 1]) &&
+            splitTableRow(line).length === splitTableRow(lines[index + 1]).length
+        ) {
+            flushParagraph();
+            closeList();
+            const bodyLines = [];
+            let nextIndex = index + 2;
+            while (nextIndex < lines.length) {
+                const rowLine = lines[nextIndex];
+                if (
+                    !rowLine.trim() ||
+                    !rowLine.includes("|") ||
+                    /^\s*```/.test(rowLine)
+                ) {
+                    break;
+                }
+                bodyLines.push(splitTableRow(rowLine));
+                nextIndex++;
+            }
+            html.push(renderTable(line, bodyLines));
+            index = nextIndex - 1;
             continue;
         }
 
@@ -165,4 +249,8 @@ export function renderMarkdown(source) {
     flushParagraph();
     closeList();
     return html.join("");
+}
+
+export function renderAssistantMarkdown(source) {
+    return renderMarkdown(source);
 }

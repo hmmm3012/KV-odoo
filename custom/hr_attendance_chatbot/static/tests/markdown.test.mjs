@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { renderMarkdown } from "../src/attendance_chat/markdown.js";
+import {
+    renderAssistantMarkdown,
+    renderMarkdown,
+    stripTrailingEnvelope,
+} from "../src/attendance_chat/markdown.js";
 
 let passed = 0;
 function test(name, fn) {
@@ -75,6 +79,58 @@ test("escapes quotes in markdown link URLs", () => {
     const html = renderMarkdown('[x](https://example.com/"onmouseover="alert(1))');
     assert.ok(!html.includes('" onmouseover="'));
     assert.ok(html.includes("&quot;onmouseover=&quot;"));
+});
+
+test("renders a GitHub-style two-column pipe table", () => {
+    assert.equal(
+        renderMarkdown(
+            "| Hạng mục | Giờ |\n| --- | --- |\n| Vào ca | 08:00 |\n| Ra ca | 17:30 |"
+        ),
+        [
+            "<table>",
+            "<thead><tr><th>Hạng mục</th><th>Giờ</th></tr></thead>",
+            "<tbody><tr><td>Vào ca</td><td>08:00</td></tr>",
+            "<tr><td>Ra ca</td><td>17:30</td></tr></tbody>",
+            "</table>",
+        ].join("")
+    );
+});
+
+test("does not treat the table separator row as a body row", () => {
+    const html = renderMarkdown("| A | B |\n| --- | --- |\n| 1 | 2 |");
+    assert.ok(!html.includes("<td>---</td>"));
+    assert.equal((html.match(/<tr>/g) || []).length, 2);
+    assert.equal((html.match(/<td>/g) || []).length, 2);
+});
+
+test("renders inline emphasis and code inside table cells after escaping", () => {
+    const html = renderMarkdown(
+        "| Trạng thái | Ghi chú |\n| --- | --- |\n| **Đúng giờ** | *Không* trễ và `mã` <b>x</b> |"
+    );
+    assert.ok(html.includes("<td><strong>Đúng giờ</strong></td>"));
+    assert.ok(html.includes("<td><em>Không</em> trễ và <code>mã</code> &lt;b&gt;x&lt;/b&gt;</td>"));
+    assert.ok(!html.includes("<b>"));
+});
+
+test("leaves pipe text that is not a table as ordinary text", () => {
+    assert.equal(
+        renderMarkdown("a | b\nc | d"),
+        "<p>a | b<br>c | d</p>"
+    );
+});
+
+test("removes a trailing agent JSON envelope before rendering", () => {
+    assert.equal(
+        renderMarkdown('Bảng công hôm nay\n{"text": "xin chào"}'),
+        "<p>Bảng công hôm nay</p>"
+    );
+    assert.equal(
+        renderAssistantMarkdown(
+            'Tổng kết\n{"context_summary": "abc", "text": "bị cắt'
+        ),
+        "<p>Tổng kết</p>"
+    );
+    assert.equal(stripTrailingEnvelope('Chỉ có văn bản'), "Chỉ có văn bản");
 });
 
 console.log(`${passed} markdown tests passed`);
