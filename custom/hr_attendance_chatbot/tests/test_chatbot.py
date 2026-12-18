@@ -144,7 +144,7 @@ class TestAttendanceChatbot(TransactionCase):
             values["out_location_id"] = in_department.attendance_location_id.id
         return self.env["hr.attendance"].create(values)
 
-    def _make_proposal(self, attendance, method="action_reduce_regular",
+    def _make_proposal(self, attendance, method="action_set_recognized_hours",
                        arguments=None, user=None):
         user = user or self.captain
         return self.env["hr.attendance.chat.proposal"].sudo().create({
@@ -276,7 +276,7 @@ class TestAttendanceChatbot(TransactionCase):
             ("search_attendances", {"employee_query": 123}),
             ("search_attendances", {"review_queue": "maybe"}),
             ("get_attendance_detail", {"attendance_id": "abc"}),
-            ("propose_reduce_regular", {"attendance_id": 1, "hours": "abc", "reason": "x"}),
+            ("propose_set_recognized_hours", {"attendance_id": 1, "hours": "abc", "reason": "x"}),
             ("propose_captain_overtime", {"attendance_id": 1, "hours": 1, "reason": "x",
                                           "rejected": "maybe"}),
             ("unknown_tool", {}),
@@ -293,7 +293,7 @@ class TestAttendanceChatbot(TransactionCase):
     def test_reduce_preview_allows_more_than_elapsed_and_splits_overtime(self):
         shift = self._shift(1, 8)
         chatbot = self._chatbot(self.captain)
-        result = chatbot._run_tool("propose_reduce_regular", {
+        result = chatbot._run_tool("propose_set_recognized_hours", {
             "attendance_id": shift.id,
             "hours": 10,
             "reason": "Làm thêm ngoài ca",
@@ -312,7 +312,7 @@ class TestAttendanceChatbot(TransactionCase):
 
     def test_reduce_rounds_hours_like_portal(self):
         shift = self._shift(1, 8)
-        result = self._chatbot(self.captain)._run_tool("propose_reduce_regular", {
+        result = self._chatbot(self.captain)._run_tool("propose_set_recognized_hours", {
             "attendance_id": shift.id,
             "hours": 7.2,
             "reason": "Về sớm",
@@ -320,6 +320,39 @@ class TestAttendanceChatbot(TransactionCase):
         self.assertTrue(result["awaiting_user_confirm"], result)
         proposal = self.env["hr.attendance.chat.proposal"].sudo().browse(result["proposal_id"])
         self.assertEqual(proposal.get_arguments()["hours"], 7.0)
+
+    def test_legacy_tool_name_and_proposal_method_aliases(self):
+        shift = self._shift(1, 8)
+        chatbot = self._chatbot(self.captain)
+        tool_names = {
+            tool["function"]["name"] for tool in chatbot._tool_definitions()
+        }
+        self.assertIn("propose_set_recognized_hours", tool_names)
+        self.assertNotIn("propose_reduce_regular", tool_names)
+
+        result = chatbot._run_tool("propose_reduce_regular", {
+            "attendance_id": shift.id,
+            "hours": 6,
+            "reason": "Legacy tool alias",
+        })
+        self.assertTrue(result.get("awaiting_user_confirm"), result)
+        proposal = self.env["hr.attendance.chat.proposal"].sudo().browse(
+            result["proposal_id"]
+        )
+        self.assertEqual(proposal.method, "action_set_recognized_hours")
+        chatbot.confirm_proposal(proposal.id)
+        self.assertEqual(proposal.state, "confirmed")
+        self.assertAlmostEqual(shift.payroll_regular_hours, 6.0, places=4)
+
+        legacy_shift = self._shift(2, 8)
+        legacy_proposal = self._make_proposal(
+            legacy_shift,
+            method="action_reduce_regular",
+            arguments={"hours": 7, "reason": "Legacy stored proposal"},
+        )
+        chatbot.confirm_proposal(legacy_proposal.id)
+        self.assertEqual(legacy_proposal.state, "confirmed")
+        self.assertAlmostEqual(legacy_shift.payroll_regular_hours, 7.0, places=4)
 
     def test_reduce_missing_checkout_auto_closes(self):
         start = fields.Datetime.now() - timedelta(hours=3)
@@ -329,7 +362,7 @@ class TestAttendanceChatbot(TransactionCase):
         })
         self.assertFalse(shift.check_out)
         chatbot = self._chatbot(self.captain)
-        result = chatbot._run_tool("propose_reduce_regular", {
+        result = chatbot._run_tool("propose_set_recognized_hours", {
             "attendance_id": shift.id,
             "hours": 2,
             "reason": "Quên chấm ra",
@@ -342,7 +375,7 @@ class TestAttendanceChatbot(TransactionCase):
         self.assertTrue(shift.check_out or shift.effective_check_out)
         self.assertAlmostEqual(shift.payroll_regular_hours, 2.0, places=4)
 
-        zero = chatbot._run_tool("propose_reduce_regular", {
+        zero = chatbot._run_tool("propose_set_recognized_hours", {
             "attendance_id": shift.id,
             "hours": 0,
             "reason": "test",
@@ -356,7 +389,7 @@ class TestAttendanceChatbot(TransactionCase):
             "employee_id": self.employee.id,
             "check_in": start,
         })
-        result = self._chatbot(self.captain)._run_tool("propose_reduce_regular", {
+        result = self._chatbot(self.captain)._run_tool("propose_set_recognized_hours", {
             "attendance_id": shift.id,
             "hours": 0,
             "reason": "Quên chấm ra",
@@ -365,7 +398,7 @@ class TestAttendanceChatbot(TransactionCase):
 
     def test_captain_window_and_foreign_lot_block_proposal(self):
         old = self._shift(10, 8)
-        result = self._chatbot(self.captain)._run_tool("propose_reduce_regular", {
+        result = self._chatbot(self.captain)._run_tool("propose_set_recognized_hours", {
             "attendance_id": old.id,
             "hours": 6,
             "reason": "Cũ",
@@ -374,14 +407,14 @@ class TestAttendanceChatbot(TransactionCase):
         self.assertIn("Captains can only change shifts", result["error"])
 
         foreign = self._shift(1, 8, in_department=self.department_b)
-        result = self._chatbot(self.captain)._run_tool("propose_reduce_regular", {
+        result = self._chatbot(self.captain)._run_tool("propose_set_recognized_hours", {
             "attendance_id": foreign.id,
             "hours": 6,
             "reason": "Bãi khác",
         })
         self.assertIn("error", result)
         # Officer can still propose on the same shift.
-        result = self._chatbot(self.officer)._run_tool("propose_reduce_regular", {
+        result = self._chatbot(self.officer)._run_tool("propose_set_recognized_hours", {
             "attendance_id": foreign.id,
             "hours": 6,
             "reason": "HR điều chỉnh",
@@ -391,7 +424,7 @@ class TestAttendanceChatbot(TransactionCase):
     def test_closed_session_and_closed_overtime_case_block_reduce(self):
         closed = self._shift(1, 8)
         closed.with_user(self.officer).action_close_session()
-        result = self._chatbot(self.captain)._run_tool("propose_reduce_regular", {
+        result = self._chatbot(self.captain)._run_tool("propose_set_recognized_hours", {
             "attendance_id": closed.id,
             "hours": 7,
             "reason": "test",
@@ -402,7 +435,7 @@ class TestAttendanceChatbot(TransactionCase):
         case = shift.overtime_case_ids[:1]
         self.assertTrue(case)
         case.sudo().write({"state": "closed"})
-        result = self._chatbot(self.captain)._run_tool("propose_reduce_regular", {
+        result = self._chatbot(self.captain)._run_tool("propose_set_recognized_hours", {
             "attendance_id": shift.id,
             "hours": 7,
             "reason": "test",
@@ -546,7 +579,7 @@ class TestAttendanceChatbot(TransactionCase):
         shift = self._shift(1, 8)
         proposal = self._make_proposal(
             shift,
-            method="action_reduce_regular",
+            method="action_set_recognized_hours",
             arguments={"hours": "not-a-number", "reason": "x"},
         )
         self._chatbot(self.captain).confirm_proposal(proposal.id)
@@ -555,7 +588,7 @@ class TestAttendanceChatbot(TransactionCase):
 
         proposal2 = self._make_proposal(
             shift,
-            method="action_reduce_regular",
+            method="action_set_recognized_hours",
             arguments={"hours": 6},
         )
         self._chatbot(self.captain).confirm_proposal(proposal2.id)
@@ -655,7 +688,7 @@ class TestAttendanceChatbot(TransactionCase):
                     "id": "call_a",
                     "type": "function",
                     "function": {
-                        "name": "propose_reduce_regular",
+                        "name": "propose_set_recognized_hours",
                         "arguments": json.dumps({
                             "attendance_id": first_shift.id,
                             "hours": 7,
@@ -667,7 +700,7 @@ class TestAttendanceChatbot(TransactionCase):
                     "id": "call_b",
                     "type": "function",
                     "function": {
-                        "name": "propose_reduce_regular",
+                        "name": "propose_set_recognized_hours",
                         "arguments": json.dumps({
                             "attendance_id": second_shift.id,
                             "hours": 6,

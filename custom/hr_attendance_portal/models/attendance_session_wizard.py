@@ -28,7 +28,7 @@ class HrAttendanceHourWizard(models.TransientModel):
         if self.decision_type == "deny_session":
             attendance.action_deny_session(self.reason)
         elif self.decision_type == "reduce_regular":
-            attendance.action_reduce_regular(self.hours, self.reason)
+            attendance.action_set_recognized_hours(self.hours, self.reason)
         elif self.decision_type == "undo_deny":
             attendance.action_undo_deny_session(self.hours, self.reason)
         else:
@@ -153,7 +153,7 @@ class HrAttendanceReduceBulkWizard(models.TransientModel):
         if not self.attendance_ids:
             raise UserError(self.env._("No selected shift can have hours reduced."))
         for attendance in self.attendance_ids:
-            attendance.action_reduce_regular(self.hours, self.reason)
+            attendance.action_set_recognized_hours(self.hours, self.reason)
         return {"type": "ir.actions.act_window_close"}
 
 
@@ -326,7 +326,7 @@ class HrAttendanceCorrectionWizard(models.TransientModel):
                 raise UserError(self.env._(
                     "Recognized hours cannot be changed on this session."
                 ))
-            self.attendance_id.action_reduce_regular(
+            self.attendance_id.action_set_recognized_hours(
                 self.attendance_id._round_worked_hours(self.recognized_hours),
                 self.reason,
             )

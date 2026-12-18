@@ -10,6 +10,14 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 ## Nhật ký phiên
 
+### 2026-12-19 — Đổi tên `action_set_recognized_hours`, giữ alias cũ (local, chưa deploy)
+
+- Portal: thêm method chuẩn `action_set_recognized_hours(hours, reason)` (đặt tổng giờ công nhận của ca); `action_reduce_regular` giữ làm wrapper deprecated gọi method mới. Wizard ca/bulk/chỉnh sửa và test nội bộ gọi method mới; thêm test alias cũ vẫn hoạt động.
+- Bridge: action chuẩn `attendance.set_recognized_hours` → `action_set_recognized_hours`; nhận và chuẩn hóa alias cũ `attendance.reduce_regular` / `action_reduce_regular` ở create/claim/execute (kể cả proposal đã lưu trước đây). Selection giữ key cũ cho dữ liệu lịch sử nhưng nhãn đổi thành "Set recognized hours"; thêm test bridge cho alias và proposal cũ.
+- Chatbot: tool `propose_set_recognized_hours` (alias cũ `propose_reduce_regular` vẫn gọi được qua `_run_tool`); proposal method chuẩn `action_set_recognized_hours`, giữ key cũ cho dữ liệu cũ; confirm chuẩn hóa cả hai. Cập nhật mô tả tool, i18n, docs.
+- Version: portal `19.0.1.3.64`, bridge `19.0.1.2.1`, chatbot `19.0.1.0.2`.
+- Kiểm chứng local trên DB tạm từ template (custom mount): portal+chatbot **0 failed, 0 error(s) of 297 tests**; bridge cài mới (template chưa có) **3 tests, 0 failed / 0 error**; offsystem **14 tests, 0 failed / 0 error**; ruff/compileall/invariants/i18n/xpath OK. Chưa build/deploy.
+
 ### 2026-12-16 — Port `hr_attendance_chatbot` sang Odoo 19 (local branch, chưa deploy)
 
 - Tạo nhánh `cursor/attendance-chatbot-19` từ `19.0-upgrade`, copy module từ nhánh 18.0 `cursor/attendance-litellm-chatbot-684a` (chỉ `custom/hr_attendance_chatbot`).

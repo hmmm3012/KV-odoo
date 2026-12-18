@@ -24,6 +24,13 @@ MAX_LLM_ROUNDS = 4
 MAX_MESSAGE_CHARS = 4000
 LITELLM_TIMEOUT = (10, 60)
 HISTORY_LIMIT = 40
+SET_RECOGNIZED_HOURS_METHOD = "action_set_recognized_hours"
+LEGACY_PROPOSAL_METHOD_ALIASES = {
+    "action_reduce_regular": SET_RECOGNIZED_HOURS_METHOD,
+}
+LEGACY_TOOL_ALIASES = {
+    "propose_reduce_regular": "propose_set_recognized_hours",
+}
 
 
 class HrAttendanceChatbot(models.AbstractModel):
@@ -149,9 +156,9 @@ class HrAttendanceChatbot(models.AbstractModel):
             {
                 "type": "function",
                 "function": {
-                    "name": "propose_reduce_regular",
+                    "name": "propose_set_recognized_hours",
                     "description": (
-                        "Đề xuất đặt tổng giờ công nhận cho ca (action_reduce_regular). "
+                        "Đề xuất đặt tổng giờ công nhận cho ca (action_set_recognized_hours). "
                         "Cần attendance_id, hours, reason. Giờ công nhận vượt giờ chuẩn sẽ tách phần dư "
                         "thành tăng ca đã duyệt; ca thiếu giờ ra sẽ tự chốt giờ ra."
                     ),
@@ -370,7 +377,7 @@ class HrAttendanceChatbot(models.AbstractModel):
             return {"error": str(exc)}
         return {"attendance": self._serialize_attendance(attendance, detailed=True)}
 
-    def _preview_reduce_regular(self, attendance, hours):
+    def _preview_set_recognized_hours(self, attendance, hours):
         hours = attendance._round_worked_hours(hours)
         company = attendance.employee_id.company_id or self.env.company
         standard = attendance.standard_hours or company.attendance_standard_hours or 8.0
@@ -409,7 +416,7 @@ class HrAttendanceChatbot(models.AbstractModel):
             }
         return before, after
 
-    def _build_reduce_summary(self, attendance, hours, reason, before, after):
+    def _build_set_recognized_hours_summary(self, attendance, hours, reason, before, after):
         employee = attendance.employee_id.name
         work_date = self._format_date(self._attendance_work_date(attendance))
         extra = ""
@@ -438,7 +445,7 @@ class HrAttendanceChatbot(models.AbstractModel):
             reason=reason,
         )
 
-    def _validate_reduce_proposal(self, attendance, hours, reason):
+    def _validate_set_recognized_hours_proposal(self, attendance, hours, reason):
         attendance._check_session_visible()
         attendance._check_session_decidable()
         attendance._ensure_session_open()
@@ -503,22 +510,24 @@ class HrAttendanceChatbot(models.AbstractModel):
             "expires_at": expires,
         })
 
-    def _propose_reduce_regular_tool(self, attendance_id, hours, reason):
+    def _propose_set_recognized_hours_tool(self, attendance_id, hours, reason):
         if not isinstance(reason, str) or not reason.strip():
             return {"error": self.env._("A reason is required before proposing a change.")}
         reason = reason.strip()
         try:
             attendance = self._tool_attendance(attendance_id)
-            rounded_hours = self._validate_reduce_proposal(attendance, hours, reason)
-            before, after = self._preview_reduce_regular(attendance, rounded_hours)
-            summary = self._build_reduce_summary(
+            rounded_hours = self._validate_set_recognized_hours_proposal(
+                attendance, hours, reason
+            )
+            before, after = self._preview_set_recognized_hours(attendance, rounded_hours)
+            summary = self._build_set_recognized_hours_summary(
                 attendance, rounded_hours, reason, before, after
             )
         except (UserError, AccessError, ValueError, TypeError) as exc:
             return {"error": str(exc)}
         proposal = self._create_proposal(
             attendance,
-            "action_reduce_regular",
+            SET_RECOGNIZED_HOURS_METHOD,
             {"hours": rounded_hours, "reason": reason},
             reason,
             summary,
@@ -578,6 +587,8 @@ class HrAttendanceChatbot(models.AbstractModel):
 
     def _run_tool(self, name, arguments):
         args = arguments if isinstance(arguments, dict) else {}
+        if isinstance(name, str):
+            name = LEGACY_TOOL_ALIASES.get(name, name)
         try:
             if name == "search_attendances":
                 limit = args.get("limit", 15)
@@ -604,8 +615,8 @@ class HrAttendanceChatbot(models.AbstractModel):
                 )
             if name == "get_attendance_detail":
                 return self._get_attendance_detail_tool(args.get("attendance_id"))
-            if name == "propose_reduce_regular":
-                return self._propose_reduce_regular_tool(
+            if name == "propose_set_recognized_hours":
+                return self._propose_set_recognized_hours_tool(
                     args.get("attendance_id"),
                     args.get("hours"),
                     args.get("reason"),
@@ -869,8 +880,10 @@ class HrAttendanceChatbot(models.AbstractModel):
             if not isinstance(reason, str):
                 raise ValueError(self.env._("A reason is required."))
             reason = reason.strip()
-            method = proposal.method
-            if method == "action_reduce_regular":
+            method = LEGACY_PROPOSAL_METHOD_ALIASES.get(
+                proposal.method, proposal.method
+            )
+            if method == SET_RECOGNIZED_HOURS_METHOD:
                 hours = self._coerce_hours(args.get("hours"))
                 rejected = False
             elif method == "action_captain_overtime":
@@ -879,8 +892,8 @@ class HrAttendanceChatbot(models.AbstractModel):
             else:
                 raise UserError(self.env._("Unsupported action."))
             with self.env.cr.savepoint():
-                if method == "action_reduce_regular":
-                    attendance.action_reduce_regular(hours, reason)
+                if method == SET_RECOGNIZED_HOURS_METHOD:
+                    attendance.action_set_recognized_hours(hours, reason)
                 else:
                     attendance.action_captain_overtime(
                         hours, reason, rejected=rejected

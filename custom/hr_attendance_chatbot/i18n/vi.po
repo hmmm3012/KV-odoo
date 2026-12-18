@@ -398,6 +398,7 @@ msgstr "Ca đã bị từ chối."
 
 #. module: hr_attendance_chatbot
 #: model:ir.model.fields.selection,name:hr_attendance_chatbot.selection__hr_attendance_chat_proposal__method__action_reduce_regular
+#: model:ir.model.fields.selection,name:hr_attendance_chatbot.selection__hr_attendance_chat_proposal__method__action_set_recognized_hours
 msgid "Set recognized hours"
 msgstr "Đặt giờ công nhận"
 

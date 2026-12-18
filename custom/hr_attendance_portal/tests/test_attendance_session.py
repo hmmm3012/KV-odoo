@@ -270,6 +270,15 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         self.assertEqual(attendance.work_status, "finished")
         self.assertEqual(attendance.employee_id.attendance_state, "checked_out")
 
+    def test_reduce_regular_alias_still_sets_recognized_hours(self):
+        attendance = self._session(8)
+        attendance.with_user(self.captain).action_reduce_regular(
+            6.0, "legacy alias"
+        )
+        self.assertAlmostEqual(attendance.payroll_regular_hours, 6.0, places=4)
+        self.assertAlmostEqual(attendance.recognized_regular_hours, 6.0, places=4)
+        self.assertEqual(attendance.session_state, "validated")
+
     def test_reduce_regular_auto_checkout_caps_at_now(self):
         now = fields.Datetime.now()
         check_in = now - timedelta(hours=2)
@@ -277,7 +286,7 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
             "employee_id": self.employee.id,
             "check_in": check_in,
         })
-        attendance.with_user(self.captain).action_reduce_regular(8.0, "still on site")
+        attendance.with_user(self.captain).action_set_recognized_hours(8.0, "still on site")
         self.assertLessEqual(attendance.check_out, fields.Datetime.now())
         self.assertGreater(attendance.check_out, check_in)
         self.assertAlmostEqual(attendance.payroll_regular_hours, 8.0, places=2)
@@ -327,7 +336,7 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
     def test_captain_can_increase_recognized_above_elapsed(self):
         attendance = self._session(11)
         captain_attendance = attendance.with_user(self.captain)
-        captain_attendance.action_reduce_regular(12, "credit full day")
+        captain_attendance.action_set_recognized_hours(12, "credit full day")
         self.assertAlmostEqual(attendance.payroll_regular_hours, 8, places=2)
         self.assertAlmostEqual(attendance.payroll_overtime_hours, 4, places=2)
         self.assertEqual(attendance.overtime_state, "captain_reviewed")
@@ -337,7 +346,7 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         captain_attendance = attendance.with_user(self.captain)
         with self.assertRaises(UserError):
             captain_attendance.action_captain_overtime(5, "above cap")
-        captain_attendance.action_reduce_regular(6, "left early")
+        captain_attendance.action_set_recognized_hours(6, "left early")
         self.assertAlmostEqual(attendance.recognized_regular_hours, 6, places=2)
         self.assertAlmostEqual(attendance.payroll_regular_hours, 6, places=2)
         self.assertEqual(attendance.session_state, "validated")
@@ -351,7 +360,7 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
     def test_reduce_hours_above_standard_keeps_overtime(self):
         attendance = self._session(20)
         captain_attendance = attendance.with_user(self.captain)
-        captain_attendance.action_reduce_regular(14, "forgot checkout then left")
+        captain_attendance.action_set_recognized_hours(14, "forgot checkout then left")
         self.assertEqual(attendance.session_state, "validated")
         self.assertEqual(attendance.exception_code, "none")
         self.assertAlmostEqual(attendance.recognized_regular_hours, 8, places=2)
@@ -367,7 +376,7 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
     def test_reduce_then_time_correction_keeps_payroll(self):
         """Editing bounds after a reduce must not wipe payroll hours."""
         attendance = self._session(20)
-        attendance.with_user(self.captain).action_reduce_regular(10, "real worked time")
+        attendance.with_user(self.captain).action_set_recognized_hours(10, "real worked time")
         self.assertAlmostEqual(attendance.payroll_regular_hours, 8, places=2)
         self.assertAlmostEqual(attendance.payroll_overtime_hours, 2, places=2)
         self.assertEqual(attendance.overtime_state, "captain_reviewed")
@@ -549,7 +558,7 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         self.assertEqual(attendance.overtime_state, "captain_reviewed")
         self.assertAlmostEqual(attendance.payroll_overtime_hours, 1, places=2)
 
-        captain.action_reduce_regular(6, "left early after all")
+        captain.action_set_recognized_hours(6, "left early after all")
         self.assertEqual(attendance.session_state, "validated")
         self.assertEqual(attendance.overtime_state, "not_required")
         self.assertAlmostEqual(attendance.recognized_regular_hours, 6, places=2)
@@ -578,7 +587,7 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         closed.with_user(self.captain).action_captain_overtime(2, "approved")
         closed.with_user(self.officer).action_close_session()
         with self.assertRaises(UserError):
-            closed.with_user(self.captain).action_reduce_regular(6, "too late")
+            closed.with_user(self.captain).action_set_recognized_hours(6, "too late")
         with self.assertRaises(UserError):
             closed.with_user(self.captain).action_deny_session("too late")
         with self.assertRaises(UserError):
@@ -676,7 +685,7 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         attendance = self._session(6)
         attendance.with_user(self.officer).action_close_session()
         with self.assertRaises(UserError):
-            attendance.with_user(self.captain).action_reduce_regular(4, "too late")
+            attendance.with_user(self.captain).action_set_recognized_hours(4, "too late")
 
     def test_hr_reopens_a_closed_session(self):
         attendance = self._session(11)
@@ -835,7 +844,7 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
 
     def test_adjust_work_hours_wizard_sets_recognized_total_up_or_down(self):
         attendance = self._session(11)
-        attendance.with_user(self.captain).action_reduce_regular(6, "left early")
+        attendance.with_user(self.captain).action_set_recognized_hours(6, "left early")
         self.assertAlmostEqual(attendance.payroll_regular_hours, 6, places=2)
         action = attendance.with_user(self.captain).action_open_reduce_wizard()
         self.assertEqual(action["context"]["default_adjustment_mode"], "recognized")
@@ -884,7 +893,7 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         self.assertEqual(attendance.session_state, "validated")
 
         under = self._session(12.5)
-        under.with_user(self.captain).action_reduce_regular(12.0, "cap at standard")
+        under.with_user(self.captain).action_set_recognized_hours(12.0, "cap at standard")
         self.assertEqual(under.overtime_state, "not_required")
         self.assertEqual(under.payroll_overtime_hours, 0)
         self.assertIn(under.session_state, ("validated", "corrected"))
@@ -962,7 +971,7 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
             attendance = self._session_days_ago(days, 6)
             captain = attendance.with_user(self.captain)
             self.assertTrue(captain.can_decide_session, days)
-            captain.action_reduce_regular(4, "inside the four-day window")
+            captain.action_set_recognized_hours(4, "inside the four-day window")
             self.assertAlmostEqual(attendance.recognized_regular_hours, 4, places=2)
 
     def test_captain_cannot_change_shifts_older_than_four_days_but_hr_can(self):
@@ -971,7 +980,7 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         self.assertFalse(captain.can_decide_session)
         self.assertFalse(captain.can_review_overtime)
         for method, args in (
-            ("action_reduce_regular", (6, "too old")),
+            ("action_set_recognized_hours", (6, "too old")),
             ("action_deny_session", ("too old",)),
             ("action_captain_overtime", (1, "too old")),
             ("action_request_correction", (
@@ -985,7 +994,7 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
                 getattr(captain, method)(*args)
         # HR is not limited by the captain's edit window.
         self.assertTrue(attendance.with_user(self.officer).can_decide_session)
-        attendance.with_user(self.officer).action_reduce_regular(6, "HR correction")
+        attendance.with_user(self.officer).action_set_recognized_hours(6, "HR correction")
         self.assertAlmostEqual(attendance.recognized_regular_hours, 6, places=2)
 
     def test_captain_cannot_undo_deny_on_shift_older_than_four_days(self):
@@ -1016,7 +1025,7 @@ class TestAttendanceSession(AttendancePortalMixin, TransactionCase):
         self.assertTrue(inside.with_user(self.captain).can_decide_session)
         self.assertFalse(outside.with_user(self.captain).can_decide_session)
         with self.assertRaisesRegex(UserError, "Only HR"):
-            outside.with_user(self.captain).action_reduce_regular(4, "too old")
+            outside.with_user(self.captain).action_set_recognized_hours(4, "too old")
 
     def test_captain_edit_first_day_reads_company_setting(self):
         attendance_model = self.env["hr.attendance"]

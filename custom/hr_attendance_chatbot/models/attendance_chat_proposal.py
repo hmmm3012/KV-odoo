@@ -20,6 +20,7 @@ class HrAttendanceChatProposal(models.Model):
     attendance_id = fields.Many2one("hr.attendance", required=True, index=True, ondelete="cascade")
     method = fields.Selection(
         [
+            ("action_set_recognized_hours", "Set recognized hours"),
             ("action_reduce_regular", "Set recognized hours"),
             ("action_captain_overtime", "Captain overtime decision"),
         ],

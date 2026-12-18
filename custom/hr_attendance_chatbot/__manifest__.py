@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     "name": "HR Attendance Chatbot (LiteLLM)",
-    "version": "19.0.1.0.1",
+    "version": "19.0.1.0.2",
     "category": "Human Resources/Attendances",
     "summary": "Floating attendance assistant for captains and HR (LiteLLM, server-side)",
     "description": """
