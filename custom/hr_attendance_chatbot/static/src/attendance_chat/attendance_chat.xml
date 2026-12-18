@@ -79,7 +79,10 @@
                             </t>
                             <t t-foreach="state.messages" t-as="msg" t-key="msg.id">
                                 <div t-att-class="'o_chat_turn o_chat_' + msg.role">
-                                    <div class="o_chat_text" t-esc="msg.body"/>
+                                    <div t-if="msg.role === 'assistant'"
+                                         class="o_chat_text o_chat_markdown"
+                                         t-out="renderAssistantMarkdown(msg.body)"/>
+                                    <div t-else="" class="o_chat_text" t-esc="msg.body"/>
                                     <t t-if="msg.proposal and msg.proposal.state === 'pending'">
                                         <div class="o_chat_proposal">
                                             <pre class="o_chat_proposal_summary" t-esc="msg.proposal.summary_vi"/>
