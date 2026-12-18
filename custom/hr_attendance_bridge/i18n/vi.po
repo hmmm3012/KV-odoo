@@ -27,3 +27,11 @@ msgstr "Đề xuất ghi chấm công từ Odoo agent"
 #. module: hr_attendance_bridge
 msgid "Vietnamese summary"
 msgstr "Tóm tắt tiếng Việt"
+
+#. module: hr_attendance_bridge
+#: model:ir.model.fields.selection,name:hr_attendance_bridge.selection__hr_attendance_bridge_proposal__action_type__attendance_set_recognized_hours
+#: model:ir.model.fields.selection,name:hr_attendance_bridge.selection__hr_attendance_bridge_proposal__action_type__attendance_reduce_regular
+#: model:ir.model.fields.selection,name:hr_attendance_bridge.selection__hr_attendance_bridge_proposal__method__action_set_recognized_hours
+#: model:ir.model.fields.selection,name:hr_attendance_bridge.selection__hr_attendance_bridge_proposal__method__action_reduce_regular
+msgid "Set recognized hours"
+msgstr "Đặt giờ công nhận"

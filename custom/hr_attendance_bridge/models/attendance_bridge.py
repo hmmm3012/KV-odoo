@@ -21,7 +21,7 @@ ICP_JWT_SECRET = "hr_attendance_bridge.jwt_secret"
 PROPOSAL_TTL_MINUTES = 30
 
 ACTION_METHODS = {
-    "attendance.reduce_regular": "action_reduce_regular",
+    "attendance.set_recognized_hours": "action_set_recognized_hours",
     "attendance.captain_overtime": "action_captain_overtime",
     "attendance.hr_overtime": "action_hr_overtime",
     "attendance.deny": "action_deny_session",
@@ -37,8 +37,16 @@ ACTION_METHODS = {
     "contract.remove": "action_kv_remove_contract",
 }
 
+# Deprecated names kept for older clients and stored proposals.
+LEGACY_ACTION_ALIASES = {
+    "attendance.reduce_regular": "attendance.set_recognized_hours",
+}
+LEGACY_METHOD_ALIASES = {
+    "action_reduce_regular": "action_set_recognized_hours",
+}
+
 SESSION_ACTIONS = {
-    "attendance.reduce_regular",
+    "attendance.set_recognized_hours",
     "attendance.captain_overtime",
     "attendance.hr_overtime",
     "attendance.deny",
@@ -980,16 +988,30 @@ class HrAttendanceBridge(models.AbstractModel):
             )
         return employees
 
+    @api.model
+    def _canonical_action_type(self, action_type):
+        if not isinstance(action_type, str):
+            return ""
+        return LEGACY_ACTION_ALIASES.get(action_type, action_type)
+
+    @api.model
+    def _canonical_method(self, method):
+        if not isinstance(method, str):
+            return ""
+        return LEGACY_METHOD_ALIASES.get(method, method)
+
     # -- proposal endpoints ---------------------------------------------
     @api.model
     def create_proposal(self, payload):
         if not isinstance(payload, dict):
             raise BridgeHttpError(400, "invalid_input", "Body must be a JSON object.")
-        action_type = payload.get("action_type")
-        if action_type not in ACTION_METHODS:
+        action_type = self._canonical_action_type(payload.get("action_type"))
+        expected_method = ACTION_METHODS.get(action_type)
+        if not expected_method:
             raise BridgeHttpError(400, "invalid_input", "Unsupported action_type.")
-        method = payload.get("method") or ACTION_METHODS[action_type]
-        if method != ACTION_METHODS[action_type]:
+        requested_method = payload.get("method") or expected_method
+        method = self._canonical_method(requested_method)
+        if method != expected_method:
             raise BridgeHttpError(400, "invalid_input", "Method does not match action_type.")
         summary = payload.get("summary")
         if not isinstance(summary, str) or not summary.strip():
@@ -1008,7 +1030,7 @@ class HrAttendanceBridge(models.AbstractModel):
                 attendance._check_session_visible()
                 attendance._ensure_session_open()
                 role = attendance._session_actor_role()
-                if action_type == "attendance.reduce_regular":
+                if action_type == "attendance.set_recognized_hours":
                     reason = self._text_of(args, "reason")
                     attendance._require_reason(reason)
                     attendance._check_session_decidable()
@@ -1316,7 +1338,8 @@ class HrAttendanceBridge(models.AbstractModel):
         if not row:
             raise BridgeHttpError(400, "invalid_input", "Unknown proposal.")
         state, claim_key, expires_at, method_name = row
-        if method and method != method_name:
+        method_name = self._canonical_method(method_name)
+        if method and self._canonical_method(method) != method_name:
             raise BridgeHttpError(400, "invalid_input", "Method does not match proposal.")
         if state == "expired":
             raise BridgeHttpError(409, "expired", "Proposal has expired.")
@@ -1368,7 +1391,9 @@ class HrAttendanceBridge(models.AbstractModel):
             action_type,
             method_name,
         ) = row
-        if method and method != method_name:
+        action_type = self._canonical_action_type(action_type)
+        method_name = self._canonical_method(method_name)
+        if method and self._canonical_method(method) != method_name:
             raise BridgeHttpError(400, "invalid_input", "Method does not match proposal.")
         if state == "confirmed":
             if execute_key == key:
@@ -1414,7 +1439,7 @@ class HrAttendanceBridge(models.AbstractModel):
                 reason = (args.get("reason") or "").strip()
                 hours = None
                 if action_type in {
-                    "attendance.reduce_regular",
+                    "attendance.set_recognized_hours",
                     "attendance.captain_overtime",
                     "attendance.hr_overtime",
                     "attendance.undo_deny",
@@ -1424,8 +1449,8 @@ class HrAttendanceBridge(models.AbstractModel):
                 attendance = proposal.attendance_id if action_type in SESSION_ACTIONS else False
                 if action_type in SESSION_ACTIONS and not attendance:
                     raise UserError(self.env._("Invalid proposal target."))
-                if action_type == "attendance.reduce_regular":
-                    attendance.action_reduce_regular(hours, reason)
+                if action_type == "attendance.set_recognized_hours":
+                    attendance.action_set_recognized_hours(hours, reason)
                 elif action_type == "attendance.captain_overtime":
                     rejected = self._coerce_bool(
                         args.get("rejected", False), default=False

@@ -1647,7 +1647,7 @@ class HrAttendance(models.Model):
             )[:1]
             reason = (decision.reason if decision else "") or self.env._("Time correction")
             # Avoid duplicating the decision row: call the core writer with the
-            # same actor context by reusing action_reduce_regular after removing
+            # same actor context by reusing action_set_recognized_hours after removing
             # the lock briefly is heavy; apply payroll directly here instead.
             company = attendance.employee_id.company_id or self.env.company
             standard = attendance.standard_hours or company.attendance_standard_hours or 8.0
@@ -1700,7 +1700,7 @@ class HrAttendance(models.Model):
             )
         return True
 
-    def action_reduce_regular(self, hours, reason):
+    def action_set_recognized_hours(self, hours, reason):
         """Captain sets total recognized time; the shift leaves the review queue.
 
         Hours may exceed the standard day or elapsed punch time when business
@@ -1796,6 +1796,10 @@ class HrAttendance(models.Model):
         )
         self._classify_session()
         return True
+
+    def action_reduce_regular(self, hours, reason):
+        """Deprecated alias for :meth:`action_set_recognized_hours`."""
+        return self.action_set_recognized_hours(hours, reason)
 
     def action_restore_session(self, hours, reason):
         self.ensure_one()

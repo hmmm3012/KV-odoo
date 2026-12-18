@@ -37,7 +37,7 @@ def _requires_approval(task_id="task-1", proposals=None):
     if proposals is None:
         proposals = [{
             "id": "prop-1",
-            "action_type": "attendance.reduce_regular",
+            "action_type": "attendance.set_recognized_hours",
             "summary": "Giảm giờ công thường của Nguyễn Văn A ngày 17/12.",
         }]
     return {
@@ -135,7 +135,7 @@ class TestAttendanceChatbot(TransactionCase):
         self.assertFalse(hasattr(chatbot, "_call_litellm"))
         envelope = _completed("Ca ngày của Nguyễn Văn A ngày 17/12.")
         with patch(MODEL_PATH + ".requests.post", return_value=_FakeResponse(envelope)) as post, \
-                patch.object(type(self.env["hr.attendance"]), "action_reduce_regular",
+                patch.object(type(self.env["hr.attendance"]), "action_set_recognized_hours",
                              side_effect=AssertionError("must not call attendance method")):
             history = chatbot.chat_send("Xem ca của Nguyễn Văn A ngày 17/12.")
         self.assertEqual(post.call_count, 1)
@@ -160,7 +160,7 @@ class TestAttendanceChatbot(TransactionCase):
         self.assertEqual(len(pending), 1)
         self.assertEqual(pending[0]["summary_vi"],
                          "Giảm giờ công thường của Nguyễn Văn A ngày 17/12.")
-        self.assertEqual(pending[0]["method"], "attendance.reduce_regular")
+        self.assertEqual(pending[0]["method"], "attendance.set_recognized_hours")
         self.assertEqual(pending[0]["state"], "pending")
         assistant = history["messages"][-1]
         self.assertEqual(assistant["role"], "assistant")
@@ -173,7 +173,7 @@ class TestAttendanceChatbot(TransactionCase):
 
     def test_chat_send_maps_multiple_proposals_to_multiple_affordances(self):
         proposals = [
-            {"id": "prop-1", "action_type": "attendance.reduce_regular", "summary": "Đề xuất 1."},
+            {"id": "prop-1", "action_type": "attendance.set_recognized_hours", "summary": "Đề xuất 1."},
             {"id": "prop-2", "action_type": "kpi.score_set", "summary": "Đề xuất 2."},
         ]
         with patch(MODEL_PATH + ".requests.post",
@@ -211,7 +211,7 @@ class TestAttendanceChatbot(TransactionCase):
         confirmed_envelope = _completed("Đã ghi giờ công thường.")
         with patch(MODEL_PATH + ".requests.post",
                    return_value=_FakeResponse(confirmed_envelope)) as post, \
-                patch.object(type(self.env["hr.attendance"]), "action_reduce_regular",
+                patch.object(type(self.env["hr.attendance"]), "action_set_recognized_hours",
                              side_effect=AssertionError("must not call attendance method")):
             result = chatbot.confirm_proposal(local_id)
         self.assertEqual(post.call_count, 1)
@@ -245,7 +245,7 @@ class TestAttendanceChatbot(TransactionCase):
         }
         with patch(MODEL_PATH + ".requests.post",
                    return_value=_FakeResponse(cancelled)) as post, \
-                patch.object(type(self.env["hr.attendance"]), "action_reduce_regular",
+                patch.object(type(self.env["hr.attendance"]), "action_set_recognized_hours",
                              side_effect=AssertionError("must not call attendance method")):
             result = chatbot.dismiss_proposal(local_id)
         self.assertEqual(post.call_count, 1)
@@ -347,7 +347,7 @@ class TestAttendanceChatbot(TransactionCase):
             "user_id": self.captain.id,
             "task_id": "task-old",
             "platform_proposal_id": "prop-old",
-            "action_type": "attendance.reduce_regular",
+            "action_type": "attendance.set_recognized_hours",
             "summary_vi": "old proposal",
             "expires_at": fields.Datetime.now() + timedelta(minutes=30),
         })
@@ -360,7 +360,7 @@ class TestAttendanceChatbot(TransactionCase):
             "user_id": self.captain.id,
             "task_id": "task-stale",
             "platform_proposal_id": "prop-stale",
-            "action_type": "attendance.reduce_regular",
+            "action_type": "attendance.set_recognized_hours",
             "summary_vi": "stale",
             "expires_at": fields.Datetime.now() - timedelta(minutes=1),
         })

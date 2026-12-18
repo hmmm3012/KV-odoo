@@ -263,7 +263,7 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
         """Yellow cells still mark .5 values from a captain/HR reduce or legacy data."""
         day = datetime(2026, 9, 1, 1, 0, 0)
         reduced = self._shift(self.employee, day, 8, self.department)
-        reduced.with_user(self.officer).action_reduce_regular(7.5, "HR rounding display test")
+        reduced.with_user(self.officer).action_set_recognized_hours(7.5, "HR rounding display test")
         self._shift(self.employee, day + timedelta(days=1), 8, self.department)
         wizard = self.env["hr.attendance.timesheet.wizard"].with_user(self.captain).create({
             "department_id": self.department.id,

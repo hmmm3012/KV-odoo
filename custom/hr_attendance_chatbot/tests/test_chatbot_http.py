@@ -29,7 +29,7 @@ def _requires_approval(proposal_id):
             "text": f"Cần xác nhận cho {proposal_id}.",
             "proposals": [{
                 "id": proposal_id,
-                "action_type": "attendance.reduce_regular",
+                "action_type": "attendance.set_recognized_hours",
                 "summary": f"Đề xuất {proposal_id}.",
             }],
         },
@@ -140,7 +140,7 @@ class TestAttendanceChatbotHttp(HttpCase):
         ]
         attendance_cls = type(self.env["hr.attendance"])
         with patch(MODEL_PATH + ".requests.post", side_effect=responses) as post, \
-                patch.object(attendance_cls, "action_reduce_regular",
+                patch.object(attendance_cls, "action_set_recognized_hours",
                              side_effect=AssertionError("must not call attendance method")), \
                 patch.object(attendance_cls, "action_captain_overtime",
                              side_effect=AssertionError("must not call attendance method")):
