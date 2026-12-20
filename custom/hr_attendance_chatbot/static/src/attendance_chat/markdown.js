@@ -120,8 +120,30 @@ function renderInline(escapedText) {
     return restore(text);
 }
 
+function splitRunOnItems(source) {
+    return String(source ?? "")
+        .replace(/\r\n?/g, "\n")
+        .split("\n")
+        .map((line) => {
+            const trimmed = line.trim();
+            if (!trimmed) {
+                return "";
+            }
+            const warningParts = trimmed.split(/(?=⚠)/).map((part) => part.trim()).filter(Boolean);
+            if (warningParts.length > 1) {
+                return warningParts.map((part) => (part.startsWith("- ") ? part : `- ${part}`)).join("\n");
+            }
+            const semi = trimmed.split(/\s*;\s*/).map((part) => part.trim()).filter(Boolean);
+            if (semi.length >= 3 && semi.every((part) => part.length < 180)) {
+                return semi.map((part) => (part.startsWith("- ") ? part : `- ${part}`)).join("\n");
+            }
+            return line;
+        })
+        .join("\n");
+}
+
 export function renderMarkdown(source) {
-    const escaped = escapeHtml(stripTrailingEnvelope(source)).replace(/\r\n?/g, "\n");
+    const escaped = escapeHtml(splitRunOnItems(stripTrailingEnvelope(source))).replace(/\r\n?/g, "\n");
     const lines = escaped.split("\n");
     const html = [];
     let paragraph = [];

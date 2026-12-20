@@ -423,7 +423,38 @@ class HrAttendanceBridge(models.AbstractModel):
             "roles": roles,
             "yards": yards,
             "yards_unrestricted": bool(is_officer),
+            "can_read_contracts": self._can_read_contracts(),
+            "can_read_kpi": self._can_read_kpi(),
         }
+
+    @api.model
+    def _can_read_contracts(self):
+        user = self.env.user
+        checker = getattr(user, "_kv_has_hr_contract_manager_access", None)
+        if checker:
+            return bool(checker())
+        return user.has_group("hr.group_hr_manager")
+
+    @api.model
+    def _can_read_kpi(self):
+        user = self.env.user
+        return (
+            user.has_group("hr_attendance_portal.group_hr_attendance_site_captain")
+            or user.has_group("hr_attendance.group_hr_attendance_officer")
+            or user.has_group("base.group_system")
+        )
+
+    @api.model
+    def _require_contract_access(self):
+        if not self._can_read_contracts():
+            raise BridgeHttpError(
+                403, "forbidden", "Bạn không có quyền xem hợp đồng."
+            )
+
+    @api.model
+    def _require_kpi_access(self):
+        if not self._can_read_kpi():
+            raise BridgeHttpError(403, "forbidden", "Bạn không có quyền xem KPI.")
 
     @api.model
     def _whoami_employee(self, user):
@@ -497,6 +528,7 @@ class HrAttendanceBridge(models.AbstractModel):
 
     @api.model
     def lookup_kpi_sheet(self, args):
+        self._require_kpi_access()
         yard = self._text_of(args, "yard", "yard")
         month = self._parse_month(args.get("month"), "month")
         department = self._department(self.env, yard)
@@ -583,6 +615,7 @@ class HrAttendanceBridge(models.AbstractModel):
 
     @api.model
     def lookup_contracts(self, args):
+        self._require_contract_access()
         emp_code = (args.get("emp_code") or "").strip()
         name = (args.get("name") or "").strip()
         if not emp_code and not name:
@@ -1096,6 +1129,283 @@ class HrAttendanceBridge(models.AbstractModel):
 
     # -- proposal endpoints ---------------------------------------------
     @api.model
+    def _prepare_stored_write(self, action_type, args, summary=""):
+        attendance = False
+        stored_args = {}
+        proposal_reason = ""
+        if action_type in {"contract.assign_number", "contract.remove"}:
+            self._require_contract_access()
+        if action_type in {"kpi.score_set", "kpi.lock"}:
+            self._require_kpi_access()
+        if action_type in SESSION_ACTIONS:
+            attendance = self._resolve_one_attendance(self.env, args)
+            attendance._check_session_visible()
+            attendance._ensure_session_open()
+            role = attendance._session_actor_role()
+            if action_type == "attendance.set_recognized_hours":
+                reason = self._text_of(args, "reason")
+                attendance._require_reason(reason)
+                attendance._check_session_decidable()
+                if attendance.session_state == "denied":
+                    raise UserError(self.env._("Ca đã bị từ chối, không thể sửa."))
+                hours = self._coerce_hours(args.get("hours"))
+                if float_compare(hours, 0.0, precision_digits=4) < 0:
+                    raise UserError(self.env._("Giờ công nhận không được âm."))
+                rounded = attendance._round_worked_hours(hours)
+                case = attendance.overtime_case_ids[:1]
+                if case and case.state == "closed":
+                    raise UserError(self.env._("Ca đã đóng, không thể sửa."))
+                start, end = attendance._session_bounds()
+                if not start:
+                    raise UserError(self.env._("Ca thiếu giờ vào."))
+                if not end and float_compare(rounded, 0.0, precision_digits=4) <= 0:
+                    raise UserError(
+                        self.env._("Giờ công nhận phải lớn hơn 0 để tự chốt giờ ra.")
+                    )
+                stored_args = {"hours": rounded, "reason": reason}
+                proposal_reason = reason
+            elif action_type == "attendance.captain_overtime":
+                reason = self._text_of(args, "reason")
+                attendance._require_reason(reason)
+                attendance._check_session_decidable()
+                if attendance.session_state == "denied":
+                    raise UserError(self.env._("Ca đã bị từ chối, không thể sửa."))
+                hours = self._coerce_hours(args.get("hours"))
+                rejected = self._coerce_bool(args.get("rejected", False))
+                case = attendance.overtime_case_ids[:1]
+                if not case:
+                    raise UserError(self.env._("Ca không có tăng ca để duyệt."))
+                if case.state == "closed":
+                    raise UserError(self.env._("Tăng ca đã đóng."))
+                if rejected:
+                    stored_args = {"hours": 0.0, "reason": reason, "rejected": True}
+                else:
+                    if float_compare(hours, 0.0, precision_digits=4) < 0:
+                        raise UserError(self.env._("Giờ tăng ca không được âm."))
+                    cap = case._cap_hours()
+                    if float_compare(hours, cap, precision_digits=4) > 0:
+                        raise UserError(
+                            self.env._("Giờ duyệt không vượt quá giờ ứng viên hoặc hạn mức.")
+                        )
+                    stored_args = {"hours": hours, "reason": reason, "rejected": False}
+                proposal_reason = reason
+            elif action_type == "attendance.hr_overtime":
+                if role != "hr":
+                    raise AccessError(self.env._("Only HR can review overtime."))
+                note = self._text_of(args, "note", "note")
+                attendance._require_reason(note)
+                hours = self._coerce_hours(args.get("hours"))
+                discrepancy = self._coerce_bool(args.get("discrepancy", False))
+                if not attendance.overtime_case_ids[:1]:
+                    raise UserError(self.env._("Ca không có tăng ca để duyệt."))
+                stored_args = {
+                    "hours": hours,
+                    "note": note,
+                    "discrepancy": discrepancy,
+                }
+                proposal_reason = note
+            elif action_type == "attendance.deny":
+                reason = self._text_of(args, "reason")
+                attendance._require_reason(reason)
+                attendance._check_session_decidable()
+                stored_args = {"reason": reason}
+                proposal_reason = reason
+            elif action_type == "attendance.undo_deny":
+                reason = self._text_of(args, "reason")
+                attendance._require_reason(reason)
+                attendance._check_session_decidable()
+                if attendance.session_state != "denied":
+                    raise UserError(self.env._("Only a denied session can be undone."))
+                hours = self._coerce_hours(args.get("hours"))
+                stored_args = {"hours": hours, "reason": reason}
+                proposal_reason = reason
+            elif action_type == "attendance.restore":
+                if role != "hr":
+                    raise AccessError(self.env._("Only HR can restore a denied session."))
+                reason = self._text_of(args, "reason")
+                attendance._require_reason(reason)
+                hours = self._coerce_hours(args.get("hours"))
+                stored_args = {"hours": hours, "reason": reason}
+                proposal_reason = reason
+            elif action_type == "attendance.confirm_checkout":
+                reason = self._text_of(args, "reason")
+                attendance._require_reason(reason)
+                attendance._check_session_decidable()
+                check_out = self._parse_datetime(args.get("check_out"), "check_out")
+                stored_args = {
+                    "check_out": fields.Datetime.to_string(check_out),
+                    "reason": reason,
+                }
+                proposal_reason = reason
+            elif action_type == "attendance.correct_boundary":
+                reason = self._text_of(args, "reason")
+                attendance._require_reason(reason)
+                attendance._check_session_decidable()
+                correction_type = self._text_of(args, "correction_type")
+                if correction_type not in ("check_in", "check_out"):
+                    raise UserError(
+                        self.env._("Choose a check-in or check-out correction.")
+                    )
+                proposed = self._parse_datetime(args.get("proposed"), "proposed")
+                stored_args = {
+                    "correction_type": correction_type,
+                    "proposed": fields.Datetime.to_string(proposed),
+                    "reason": reason,
+                }
+                proposal_reason = reason
+        elif action_type in {
+            "attendance.offsystem_close",
+            "attendance.allowance_set",
+        }:
+            employee = self._resolve_employee(self.env, args)
+            yard = self._text_of(args, "yard", "yard")
+            department = self._department(self.env, yard)
+            if not department:
+                raise UserError(self.env._("yard is required."))
+            if action_type == "attendance.offsystem_close":
+                reason = self._text_of(args, "reason")
+                check_in = self._parse_datetime(args.get("check_in"), "check_in")
+                check_out = self._parse_datetime(args.get("check_out"), "check_out")
+                now = fields.Datetime.now()
+                if check_out <= check_in:
+                    raise UserError(self.env._("Giờ ra phải sau giờ vào."))
+                if check_in > now or check_out > now:
+                    raise UserError(
+                        self.env._("Không được chọn thời gian trong tương lai.")
+                    )
+                stored_args = {
+                    "employee_id": employee.id,
+                    "department_id": department.id,
+                    "check_in": fields.Datetime.to_string(check_in),
+                    "check_out": fields.Datetime.to_string(check_out),
+                    "reason": reason,
+                }
+                proposal_reason = reason
+            else:
+                day = self._parse_date(args.get("date"))
+                allowance_type = self._text_of(args, "allowance_type")
+                allowed = dict(
+                    self.env["hr.attendance.daily.allowance"]
+                    ._fields["allowance_type"]
+                    .selection
+                )
+                if allowance_type not in allowed:
+                    raise UserError(self.env._("Chọn một loại phụ cấp."))
+                stored_args = {
+                    "employee_id": employee.id,
+                    "department_id": department.id,
+                    "date": fields.Date.to_string(day),
+                    "allowance_type": allowance_type,
+                }
+                proposal_reason = summary
+        elif action_type == "kpi.score_set":
+            employee = self._resolve_employee(self.env, args)
+            day = self._parse_date(args.get("date"))
+            yard = (args.get("yard") or "").strip()
+            if yard:
+                department = self._department(self.env, yard)
+            else:
+                department = employee.sudo().department_id
+                if not department:
+                    raise UserError(self.env._("Nhân viên chưa có bãi xe."))
+                department.sudo().with_user(self.env.user).check_access("read")
+            month = day.replace(day=1)
+            sheet = self.env["hr.kpi.monthly.sheet"].search(
+                [
+                    ("department_id", "=", department.id),
+                    ("month_date", "=", month),
+                ],
+                limit=1,
+            )
+            if not sheet:
+                raise UserError(
+                    self.env._("Chưa có bảng KPI tháng cho bãi này.")
+                )
+            if sheet.state != "draft":
+                raise UserError(self.env._("Bảng KPI tháng đã chốt."))
+            criterion = self._resolve_kpi_criterion(
+                self.env, args.get("criterion")
+            )
+            note = args.get("note")
+            if note is not None and not isinstance(note, str):
+                raise UserError(self.env._("note must be a string."))
+            note = (note or "").strip()
+            deduction_percent = 0.0
+            if args.get("deduction_percent") is not None:
+                deduction_percent = self._coerce_number(
+                    args.get("deduction_percent"), "deduction_percent"
+                )
+            if criterion.group_code in ("A", "B"):
+                if deduction_percent <= 0:
+                    raise UserError(
+                        self.env._(
+                            "Nhóm A/B: nhập % bị trừ (lớn hơn 0) trước khi lưu."
+                        )
+                    )
+                if (
+                    criterion.cap_percent
+                    and deduction_percent > criterion.cap_percent
+                ):
+                    raise UserError(
+                        self.env._("Bị trừ vượt trần cho tiêu chí này.")
+                    )
+            stored_args = {
+                "sheet_id": sheet.id,
+                "employee_id": employee.id,
+                "date": fields.Date.to_string(day),
+                "criterion_id": criterion.id,
+                "note": note,
+                "deduction_percent": deduction_percent,
+            }
+            proposal_reason = note or summary
+        elif action_type == "kpi.lock":
+            yard = self._text_of(args, "yard", "yard")
+            department = self._department(self.env, yard)
+            month = self._parse_month(args.get("month"), "month")
+            sheet = self.env["hr.kpi.monthly.sheet"].search(
+                [
+                    ("department_id", "=", department.id),
+                    ("month_date", "=", month),
+                ],
+                limit=1,
+            )
+            if not sheet:
+                raise UserError(
+                    self.env._("Chưa có bảng KPI tháng cho bãi này.")
+                )
+            if sheet.state != "draft":
+                raise UserError(self.env._("Bảng KPI tháng đã chốt."))
+            stored_args = {"sheet_id": sheet.id}
+            proposal_reason = summary
+        elif action_type in {
+            "contract.assign_number",
+            "contract.remove",
+        }:
+            employee = self._resolve_employee(self.env, args)
+            yard = (args.get("yard") or "").strip()
+            if yard:
+                department = self._department(self.env, yard)
+                dept_ids = (
+                    self.env["hr.department"]
+                    .sudo()
+                    .search([("id", "child_of", department.id)])
+                    .ids
+                )
+                if employee.sudo().department_id.id not in dept_ids:
+                    raise UserError(
+                        self.env._("Nhân viên không thuộc bãi xe đã chọn.")
+                    )
+            version = self._resolve_contract_version(
+                self.env, args, employee
+            )
+            stored_args = {
+                "employee_id": employee.id,
+                "version_id": version.id,
+            }
+            proposal_reason = summary
+        return attendance, stored_args, proposal_reason
+
+    @api.model
     def create_proposal(self, payload):
         if not isinstance(payload, dict):
             raise BridgeHttpError(400, "invalid_input", "Body must be a JSON object.")
@@ -1115,276 +1425,33 @@ class HrAttendanceBridge(models.AbstractModel):
         if not isinstance(args, dict):
             raise BridgeHttpError(400, "invalid_input", "arguments must be an object.")
 
-        attendance = False
-        stored_args = {}
-        proposal_reason = ""
         try:
-            if action_type in SESSION_ACTIONS:
-                attendance = self._resolve_one_attendance(self.env, args)
-                attendance._check_session_visible()
-                attendance._ensure_session_open()
-                role = attendance._session_actor_role()
-                if action_type == "attendance.set_recognized_hours":
-                    reason = self._text_of(args, "reason")
-                    attendance._require_reason(reason)
-                    attendance._check_session_decidable()
-                    if attendance.session_state == "denied":
-                        raise UserError(self.env._("Ca đã bị từ chối, không thể sửa."))
-                    hours = self._coerce_hours(args.get("hours"))
-                    if float_compare(hours, 0.0, precision_digits=4) < 0:
-                        raise UserError(self.env._("Giờ công nhận không được âm."))
-                    rounded = attendance._round_worked_hours(hours)
-                    case = attendance.overtime_case_ids[:1]
-                    if case and case.state == "closed":
-                        raise UserError(self.env._("Ca đã đóng, không thể sửa."))
-                    start, end = attendance._session_bounds()
-                    if not start:
-                        raise UserError(self.env._("Ca thiếu giờ vào."))
-                    if not end and float_compare(rounded, 0.0, precision_digits=4) <= 0:
-                        raise UserError(
-                            self.env._("Giờ công nhận phải lớn hơn 0 để tự chốt giờ ra.")
-                        )
-                    stored_args = {"hours": rounded, "reason": reason}
-                    proposal_reason = reason
-                elif action_type == "attendance.captain_overtime":
-                    reason = self._text_of(args, "reason")
-                    attendance._require_reason(reason)
-                    attendance._check_session_decidable()
-                    if attendance.session_state == "denied":
-                        raise UserError(self.env._("Ca đã bị từ chối, không thể sửa."))
-                    hours = self._coerce_hours(args.get("hours"))
-                    rejected = self._coerce_bool(args.get("rejected", False))
-                    case = attendance.overtime_case_ids[:1]
-                    if not case:
-                        raise UserError(self.env._("Ca không có tăng ca để duyệt."))
-                    if case.state == "closed":
-                        raise UserError(self.env._("Tăng ca đã đóng."))
-                    if rejected:
-                        stored_args = {"hours": 0.0, "reason": reason, "rejected": True}
-                    else:
-                        if float_compare(hours, 0.0, precision_digits=4) < 0:
-                            raise UserError(self.env._("Giờ tăng ca không được âm."))
-                        cap = case._cap_hours()
-                        if float_compare(hours, cap, precision_digits=4) > 0:
-                            raise UserError(
-                                self.env._("Giờ duyệt không vượt quá giờ ứng viên hoặc hạn mức.")
-                            )
-                        stored_args = {"hours": hours, "reason": reason, "rejected": False}
-                    proposal_reason = reason
-                elif action_type == "attendance.hr_overtime":
-                    if role != "hr":
-                        raise AccessError(self.env._("Only HR can review overtime."))
-                    note = self._text_of(args, "note", "note")
-                    attendance._require_reason(note)
-                    hours = self._coerce_hours(args.get("hours"))
-                    discrepancy = self._coerce_bool(args.get("discrepancy", False))
-                    if not attendance.overtime_case_ids[:1]:
-                        raise UserError(self.env._("Ca không có tăng ca để duyệt."))
-                    stored_args = {
-                        "hours": hours,
-                        "note": note,
-                        "discrepancy": discrepancy,
-                    }
-                    proposal_reason = note
-                elif action_type == "attendance.deny":
-                    reason = self._text_of(args, "reason")
-                    attendance._require_reason(reason)
-                    attendance._check_session_decidable()
-                    stored_args = {"reason": reason}
-                    proposal_reason = reason
-                elif action_type == "attendance.undo_deny":
-                    reason = self._text_of(args, "reason")
-                    attendance._require_reason(reason)
-                    attendance._check_session_decidable()
-                    if attendance.session_state != "denied":
-                        raise UserError(self.env._("Only a denied session can be undone."))
-                    hours = self._coerce_hours(args.get("hours"))
-                    stored_args = {"hours": hours, "reason": reason}
-                    proposal_reason = reason
-                elif action_type == "attendance.restore":
-                    if role != "hr":
-                        raise AccessError(self.env._("Only HR can restore a denied session."))
-                    reason = self._text_of(args, "reason")
-                    attendance._require_reason(reason)
-                    hours = self._coerce_hours(args.get("hours"))
-                    stored_args = {"hours": hours, "reason": reason}
-                    proposal_reason = reason
-                elif action_type == "attendance.confirm_checkout":
-                    reason = self._text_of(args, "reason")
-                    attendance._require_reason(reason)
-                    attendance._check_session_decidable()
-                    check_out = self._parse_datetime(args.get("check_out"), "check_out")
-                    stored_args = {
-                        "check_out": fields.Datetime.to_string(check_out),
-                        "reason": reason,
-                    }
-                    proposal_reason = reason
-                elif action_type == "attendance.correct_boundary":
-                    reason = self._text_of(args, "reason")
-                    attendance._require_reason(reason)
-                    attendance._check_session_decidable()
-                    correction_type = self._text_of(args, "correction_type")
-                    if correction_type not in ("check_in", "check_out"):
-                        raise UserError(
-                            self.env._("Choose a check-in or check-out correction.")
-                        )
-                    proposed = self._parse_datetime(args.get("proposed"), "proposed")
-                    stored_args = {
-                        "correction_type": correction_type,
-                        "proposed": fields.Datetime.to_string(proposed),
-                        "reason": reason,
-                    }
-                    proposal_reason = reason
-            elif action_type in {
-                "attendance.offsystem_close",
-                "attendance.allowance_set",
-            }:
-                employee = self._resolve_employee(self.env, args)
-                yard = self._text_of(args, "yard", "yard")
-                department = self._department(self.env, yard)
-                if not department:
-                    raise UserError(self.env._("yard is required."))
-                if action_type == "attendance.offsystem_close":
-                    reason = self._text_of(args, "reason")
-                    check_in = self._parse_datetime(args.get("check_in"), "check_in")
-                    check_out = self._parse_datetime(args.get("check_out"), "check_out")
-                    now = fields.Datetime.now()
-                    if check_out <= check_in:
-                        raise UserError(self.env._("Giờ ra phải sau giờ vào."))
-                    if check_in > now or check_out > now:
-                        raise UserError(
-                            self.env._("Không được chọn thời gian trong tương lai.")
-                        )
-                    stored_args = {
-                        "employee_id": employee.id,
-                        "department_id": department.id,
-                        "check_in": fields.Datetime.to_string(check_in),
-                        "check_out": fields.Datetime.to_string(check_out),
-                        "reason": reason,
-                    }
-                    proposal_reason = reason
-                else:
-                    day = self._parse_date(args.get("date"))
-                    allowance_type = self._text_of(args, "allowance_type")
-                    allowed = dict(
-                        self.env["hr.attendance.daily.allowance"]
-                        ._fields["allowance_type"]
-                        .selection
-                    )
-                    if allowance_type not in allowed:
-                        raise UserError(self.env._("Chọn một loại phụ cấp."))
-                    stored_args = {
-                        "employee_id": employee.id,
-                        "department_id": department.id,
-                        "date": fields.Date.to_string(day),
-                        "allowance_type": allowance_type,
-                    }
-                    proposal_reason = summary
-            elif action_type == "kpi.score_set":
-                employee = self._resolve_employee(self.env, args)
-                day = self._parse_date(args.get("date"))
-                yard = (args.get("yard") or "").strip()
-                if yard:
-                    department = self._department(self.env, yard)
-                else:
-                    department = employee.sudo().department_id
-                    if not department:
-                        raise UserError(self.env._("Nhân viên chưa có bãi xe."))
-                    department.sudo().with_user(self.env.user).check_access("read")
-                month = day.replace(day=1)
-                sheet = self.env["hr.kpi.monthly.sheet"].search(
-                    [
-                        ("department_id", "=", department.id),
-                        ("month_date", "=", month),
-                    ],
-                    limit=1,
-                )
-                if not sheet:
-                    raise UserError(
-                        self.env._("Chưa có bảng KPI tháng cho bãi này.")
-                    )
-                if sheet.state != "draft":
-                    raise UserError(self.env._("Bảng KPI tháng đã chốt."))
-                criterion = self._resolve_kpi_criterion(
-                    self.env, args.get("criterion")
-                )
-                note = args.get("note")
-                if note is not None and not isinstance(note, str):
-                    raise UserError(self.env._("note must be a string."))
-                note = (note or "").strip()
-                deduction_percent = 0.0
-                if args.get("deduction_percent") is not None:
-                    deduction_percent = self._coerce_number(
-                        args.get("deduction_percent"), "deduction_percent"
-                    )
-                if criterion.group_code in ("A", "B"):
-                    if deduction_percent <= 0:
-                        raise UserError(
-                            self.env._(
-                                "Nhóm A/B: nhập % bị trừ (lớn hơn 0) trước khi lưu."
-                            )
-                        )
-                    if (
-                        criterion.cap_percent
-                        and deduction_percent > criterion.cap_percent
-                    ):
-                        raise UserError(
-                            self.env._("Bị trừ vượt trần cho tiêu chí này.")
-                        )
-                stored_args = {
-                    "sheet_id": sheet.id,
-                    "employee_id": employee.id,
-                    "date": fields.Date.to_string(day),
-                    "criterion_id": criterion.id,
-                    "note": note,
-                    "deduction_percent": deduction_percent,
-                }
-                proposal_reason = note or summary
-            elif action_type == "kpi.lock":
-                yard = self._text_of(args, "yard", "yard")
-                department = self._department(self.env, yard)
-                month = self._parse_month(args.get("month"), "month")
-                sheet = self.env["hr.kpi.monthly.sheet"].search(
-                    [
-                        ("department_id", "=", department.id),
-                        ("month_date", "=", month),
-                    ],
-                    limit=1,
-                )
-                if not sheet:
-                    raise UserError(
-                        self.env._("Chưa có bảng KPI tháng cho bãi này.")
-                    )
-                if sheet.state != "draft":
-                    raise UserError(self.env._("Bảng KPI tháng đã chốt."))
-                stored_args = {"sheet_id": sheet.id}
-                proposal_reason = summary
-            elif action_type in {
-                "contract.assign_number",
-                "contract.remove",
-            }:
-                employee = self._resolve_employee(self.env, args)
-                yard = (args.get("yard") or "").strip()
-                if yard:
-                    department = self._department(self.env, yard)
-                    dept_ids = (
-                        self.env["hr.department"]
-                        .sudo()
-                        .search([("id", "child_of", department.id)])
-                        .ids
-                    )
-                    if employee.sudo().department_id.id not in dept_ids:
-                        raise UserError(
-                            self.env._("Nhân viên không thuộc bãi xe đã chọn.")
-                        )
-                version = self._resolve_contract_version(
-                    self.env, args, employee
-                )
-                stored_args = {
-                    "employee_id": employee.id,
-                    "version_id": version.id,
-                }
-                proposal_reason = summary
+            raw_items = args.get("items")
+            batch_items = [item for item in raw_items if isinstance(item, dict)] if isinstance(raw_items, list) else []
+            if len(batch_items) > 1:
+                stored_items = []
+                attendance = False
+                reasons = []
+                for item in batch_items:
+                    one_attendance, one_stored, one_reason = self._prepare_stored_write(action_type, item, summary)
+                    if one_attendance and not attendance:
+                        attendance = one_attendance
+                    employee_name = (item.get("name") or "").strip()
+                    if not employee_name and one_attendance:
+                        employee_name = one_attendance.sudo().employee_id.name or ""
+                    stored_items.append({
+                        **one_stored,
+                        "attendance_id": one_attendance.id if one_attendance else False,
+                        "name": employee_name,
+                        "emp_code": (item.get("emp_code") or "").strip(),
+                    })
+                    if one_reason:
+                        reasons.append(one_reason)
+                stored_args = {"items": stored_items}
+                proposal_reason = "; ".join(reasons) or summary
+            else:
+                source = batch_items[0] if len(batch_items) == 1 else args
+                attendance, stored_args, proposal_reason = self._prepare_stored_write(action_type, source, summary)
         except AccessError as exc:
             raise BridgeHttpError(403, "forbidden", str(exc)) from exc
         except (UserError, ValidationError, ValueError, TypeError) as exc:
@@ -1460,6 +1527,169 @@ class HrAttendanceBridge(models.AbstractModel):
         return {"status": "processing", "method": method_name}
 
     @api.model
+    def _apply_stored_write(self, action_type, args, attendance):
+        if not isinstance(args, dict):
+            raise UserError(self.env._("Invalid proposal arguments."))
+        reason = (args.get("reason") or "").strip()
+        hours = None
+        if action_type in {
+            "attendance.set_recognized_hours",
+            "attendance.captain_overtime",
+            "attendance.hr_overtime",
+            "attendance.undo_deny",
+            "attendance.restore",
+        }:
+            hours = self._coerce_hours(args.get("hours"))
+        if action_type in SESSION_ACTIONS and not attendance:
+            raise UserError(self.env._("Invalid proposal target."))
+        if action_type == "attendance.set_recognized_hours":
+            attendance.action_set_recognized_hours(hours, reason)
+        elif action_type == "attendance.captain_overtime":
+            rejected = self._coerce_bool(
+                args.get("rejected", False), default=False
+            )
+            attendance.action_captain_overtime(
+                hours, reason, rejected=rejected
+            )
+        elif action_type == "attendance.hr_overtime":
+            attendance.action_hr_overtime(
+                hours,
+                args.get("note") or "",
+                discrepancy=self._coerce_bool(
+                    args.get("discrepancy", False), default=False
+                ),
+            )
+        elif action_type == "attendance.deny":
+            attendance.action_deny_session(reason)
+        elif action_type == "attendance.undo_deny":
+            attendance.action_undo_deny_session(hours, reason)
+        elif action_type == "attendance.restore":
+            attendance.action_restore_session(hours, reason)
+        elif action_type == "attendance.confirm_checkout":
+            check_out = self._parse_datetime(args.get("check_out"), "check_out")
+            attendance.action_confirm_checkout(check_out, reason)
+        elif action_type == "attendance.correct_boundary":
+            correction_type = args.get("correction_type")
+            proposed = self._parse_datetime(args.get("proposed"), "proposed")
+            self.env["hr.attendance.correction"].sudo().submit_for(
+                attendance, correction_type, proposed, reason
+            )
+        elif action_type == "attendance.offsystem_close":
+            employee = self.env["hr.employee"].browse(
+                int(args.get("employee_id") or 0)
+            ).exists()
+            department = self.env["hr.department"].browse(
+                int(args.get("department_id") or 0)
+            ).exists()
+            if not employee or not department:
+                raise UserError(self.env._("Invalid off-system close target."))
+            check_in = self._parse_datetime(args.get("check_in"), "check_in")
+            check_out = self._parse_datetime(args.get("check_out"), "check_out")
+            self.env["hr.attendance.offsystem.close"].with_context(
+                tz="Asia/Ho_Chi_Minh"
+            ).create(
+                {
+                    "employee_id": employee.id,
+                    "department_id": department.id,
+                    "check_in": check_in,
+                    "check_out": check_out,
+                    "reason": reason,
+                }
+            )
+        elif action_type == "attendance.allowance_set":
+            employee = self.env["hr.employee"].browse(
+                int(args.get("employee_id") or 0)
+            ).exists()
+            department = self.env["hr.department"].browse(
+                int(args.get("department_id") or 0)
+            ).exists()
+            if not employee or not department:
+                raise UserError(self.env._("Invalid allowance target."))
+            day = self._parse_date(args.get("date"))
+            allowance_type = args.get("allowance_type")
+            Allowance = self.env["hr.attendance.daily.allowance"]
+            existing = Allowance.search(
+                [
+                    ("employee_id", "=", employee.id),
+                    ("department_id", "=", department.id),
+                    ("date", "=", day),
+                ],
+                limit=1,
+            )
+            if existing:
+                if existing.allowance_type != allowance_type:
+                    existing.write({"allowance_type": allowance_type})
+            else:
+                Allowance.create(
+                    {
+                        "employee_id": employee.id,
+                        "department_id": department.id,
+                        "date": day,
+                        "allowance_type": allowance_type,
+                    }
+                )
+        elif action_type == "kpi.score_set":
+            sheet = self.env["hr.kpi.monthly.sheet"].browse(
+                int(args.get("sheet_id") or 0)
+            ).exists()
+            employee = self.env["hr.employee"].browse(
+                int(args.get("employee_id") or 0)
+            ).exists()
+            criterion = self.env["hr.kpi.criterion"].browse(
+                int(args.get("criterion_id") or 0)
+            ).exists()
+            if not sheet or not employee or not criterion:
+                raise UserError(self.env._("Invalid KPI target."))
+            if sheet.state != "draft":
+                raise UserError(self.env._("Bảng KPI tháng đã chốt."))
+            day = self._parse_date(args.get("date"))
+            entry = self.env["hr.kpi.daily.entry"].create(
+                {
+                    "sheet_id": sheet.id,
+                    "employee_id": employee.id,
+                    "date": day,
+                    "criterion_id": criterion.id,
+                    "note": args.get("note") or "",
+                    "deduction_percent": self._coerce_number(
+                        args.get("deduction_percent", 0.0),
+                        "deduction_percent",
+                    ),
+                }
+            )
+            entry.action_save()
+        elif action_type == "kpi.lock":
+            sheet = self.env["hr.kpi.monthly.sheet"].browse(
+                int(args.get("sheet_id") or 0)
+            ).exists()
+            if not sheet:
+                raise UserError(self.env._("Invalid KPI target."))
+            if sheet.state != "draft":
+                raise UserError(self.env._("Bảng KPI tháng đã chốt."))
+            sheet.action_hr_lock()
+        elif action_type in {
+            "contract.assign_number",
+            "contract.remove",
+        }:
+            employee = self.env["hr.employee"].browse(
+                int(args.get("employee_id") or 0)
+            ).exists()
+            version = self.env["hr.version"].browse(
+                int(args.get("version_id") or 0)
+            ).exists()
+            if not version or (
+                employee and version.employee_id.id != employee.id
+            ):
+                raise UserError(
+                    self.env._("Invalid contract version target.")
+                )
+            if action_type == "contract.assign_number":
+                version.action_kv_assign_contract_number()
+            else:
+                version.action_kv_remove_contract()
+        else:
+            raise UserError(self.env._("Unsupported action."))
+
+    @api.model
     def execute_proposal(self, proposal_id, payload):
         pid = self._parse_proposal_id(proposal_id)
         key = self._key_of(payload)
@@ -1525,170 +1755,53 @@ class HrAttendanceBridge(models.AbstractModel):
         proposal = self.env["hr.attendance.bridge.proposal"].browse(pid).exists()
         if not proposal:
             raise BridgeHttpError(400, "invalid_input", "Unknown proposal.")
+        batch_results = None
         try:
-            with self.env.cr.savepoint():
-                args = proposal.get_arguments()
-                if not isinstance(args, dict):
-                    raise UserError(self.env._("Invalid proposal arguments."))
-                reason = (args.get("reason") or "").strip()
-                hours = None
-                if action_type in {
-                    "attendance.set_recognized_hours",
-                    "attendance.captain_overtime",
-                    "attendance.hr_overtime",
-                    "attendance.undo_deny",
-                    "attendance.restore",
-                }:
-                    hours = self._coerce_hours(args.get("hours"))
-                attendance = proposal.attendance_id if action_type in SESSION_ACTIONS else False
-                if action_type in SESSION_ACTIONS and not attendance:
-                    raise UserError(self.env._("Invalid proposal target."))
-                if action_type == "attendance.set_recognized_hours":
-                    attendance.action_set_recognized_hours(hours, reason)
-                elif action_type == "attendance.captain_overtime":
-                    rejected = self._coerce_bool(
-                        args.get("rejected", False), default=False
+            args = proposal.get_arguments()
+            if not isinstance(args, dict):
+                raise UserError(self.env._("Invalid proposal arguments."))
+            items = args.get("items")
+            if isinstance(items, list) and items:
+                batch_results = []
+                any_ok = False
+                last_error = None
+                for item in items:
+                    if not isinstance(item, dict):
+                        batch_results.append({
+                            "name": "Nhân viên",
+                            "ok": False,
+                            "message": "Invalid proposal arguments.",
+                        })
+                        continue
+                    name = (item.get("name") or item.get("emp_code") or "Nhân viên")
+                    attendance = False
+                    if action_type in SESSION_ACTIONS:
+                        attendance = self.env["hr.attendance"].browse(
+                            int(item.get("attendance_id") or 0)
+                        ).exists()
+                    try:
+                        with self.env.cr.savepoint():
+                            self._apply_stored_write(action_type, item, attendance)
+                        batch_results.append({"name": name, "ok": True, "message": ""})
+                        any_ok = True
+                    except AccessError as exc:
+                        last_error = exc
+                        batch_results.append({"name": name, "ok": False, "message": str(exc)})
+                    except (UserError, ValidationError, ValueError, TypeError, KeyError) as exc:
+                        last_error = exc
+                        batch_results.append({"name": name, "ok": False, "message": str(exc)})
+                if not any_ok:
+                    if isinstance(last_error, AccessError):
+                        raise last_error
+                    raise UserError(
+                        str(last_error) if last_error else self.env._("Không ghi được ca nào.")
                     )
-                    attendance.action_captain_overtime(
-                        hours, reason, rejected=rejected
-                    )
-                elif action_type == "attendance.hr_overtime":
-                    attendance.action_hr_overtime(
-                        hours,
-                        args.get("note") or "",
-                        discrepancy=self._coerce_bool(
-                            args.get("discrepancy", False), default=False
-                        ),
-                    )
-                elif action_type == "attendance.deny":
-                    attendance.action_deny_session(reason)
-                elif action_type == "attendance.undo_deny":
-                    attendance.action_undo_deny_session(hours, reason)
-                elif action_type == "attendance.restore":
-                    attendance.action_restore_session(hours, reason)
-                elif action_type == "attendance.confirm_checkout":
-                    check_out = self._parse_datetime(args.get("check_out"), "check_out")
-                    attendance.action_confirm_checkout(check_out, reason)
-                elif action_type == "attendance.correct_boundary":
-                    correction_type = args.get("correction_type")
-                    proposed = self._parse_datetime(args.get("proposed"), "proposed")
-                    self.env["hr.attendance.correction"].sudo().submit_for(
-                        attendance, correction_type, proposed, reason
-                    )
-                elif action_type == "attendance.offsystem_close":
-                    employee = self.env["hr.employee"].browse(
-                        int(args.get("employee_id") or 0)
-                    ).exists()
-                    department = self.env["hr.department"].browse(
-                        int(args.get("department_id") or 0)
-                    ).exists()
-                    if not employee or not department:
-                        raise UserError(self.env._("Invalid off-system close target."))
-                    check_in = self._parse_datetime(args.get("check_in"), "check_in")
-                    check_out = self._parse_datetime(args.get("check_out"), "check_out")
-                    self.env["hr.attendance.offsystem.close"].with_context(
-                        tz="Asia/Ho_Chi_Minh"
-                    ).create(
-                        {
-                            "employee_id": employee.id,
-                            "department_id": department.id,
-                            "check_in": check_in,
-                            "check_out": check_out,
-                            "reason": reason,
-                        }
-                    )
-                elif action_type == "attendance.allowance_set":
-                    employee = self.env["hr.employee"].browse(
-                        int(args.get("employee_id") or 0)
-                    ).exists()
-                    department = self.env["hr.department"].browse(
-                        int(args.get("department_id") or 0)
-                    ).exists()
-                    if not employee or not department:
-                        raise UserError(self.env._("Invalid allowance target."))
-                    day = self._parse_date(args.get("date"))
-                    allowance_type = args.get("allowance_type")
-                    Allowance = self.env["hr.attendance.daily.allowance"]
-                    existing = Allowance.search(
-                        [
-                            ("employee_id", "=", employee.id),
-                            ("department_id", "=", department.id),
-                            ("date", "=", day),
-                        ],
-                        limit=1,
-                    )
-                    if existing:
-                        if existing.allowance_type != allowance_type:
-                            existing.write({"allowance_type": allowance_type})
-                    else:
-                        Allowance.create(
-                            {
-                                "employee_id": employee.id,
-                                "department_id": department.id,
-                                "date": day,
-                                "allowance_type": allowance_type,
-                            }
-                        )
-                elif action_type == "kpi.score_set":
-                    sheet = self.env["hr.kpi.monthly.sheet"].browse(
-                        int(args.get("sheet_id") or 0)
-                    ).exists()
-                    employee = self.env["hr.employee"].browse(
-                        int(args.get("employee_id") or 0)
-                    ).exists()
-                    criterion = self.env["hr.kpi.criterion"].browse(
-                        int(args.get("criterion_id") or 0)
-                    ).exists()
-                    if not sheet or not employee or not criterion:
-                        raise UserError(self.env._("Invalid KPI target."))
-                    if sheet.state != "draft":
-                        raise UserError(self.env._("Bảng KPI tháng đã chốt."))
-                    day = self._parse_date(args.get("date"))
-                    entry = self.env["hr.kpi.daily.entry"].create(
-                        {
-                            "sheet_id": sheet.id,
-                            "employee_id": employee.id,
-                            "date": day,
-                            "criterion_id": criterion.id,
-                            "note": args.get("note") or "",
-                            "deduction_percent": self._coerce_number(
-                                args.get("deduction_percent", 0.0),
-                                "deduction_percent",
-                            ),
-                        }
-                    )
-                    entry.action_save()
-                elif action_type == "kpi.lock":
-                    sheet = self.env["hr.kpi.monthly.sheet"].browse(
-                        int(args.get("sheet_id") or 0)
-                    ).exists()
-                    if not sheet:
-                        raise UserError(self.env._("Invalid KPI target."))
-                    if sheet.state != "draft":
-                        raise UserError(self.env._("Bảng KPI tháng đã chốt."))
-                    sheet.action_hr_lock()
-                elif action_type in {
-                    "contract.assign_number",
-                    "contract.remove",
-                }:
-                    employee = self.env["hr.employee"].browse(
-                        int(args.get("employee_id") or 0)
-                    ).exists()
-                    version = self.env["hr.version"].browse(
-                        int(args.get("version_id") or 0)
-                    ).exists()
-                    if not version or (
-                        employee and version.employee_id.id != employee.id
-                    ):
-                        raise UserError(
-                            self.env._("Invalid contract version target.")
-                        )
-                    if action_type == "contract.assign_number":
-                        version.action_kv_assign_contract_number()
-                    else:
-                        version.action_kv_remove_contract()
-                else:
-                    raise UserError(self.env._("Unsupported action."))
+            else:
+                with self.env.cr.savepoint():
+                    attendance = proposal.attendance_id if action_type in SESSION_ACTIONS else False
+                    if action_type in SESSION_ACTIONS and not attendance:
+                        raise UserError(self.env._("Invalid proposal target."))
+                    self._apply_stored_write(action_type, args, attendance)
         except AccessError as exc:
             proposal.sudo().write(
                 {
@@ -1716,7 +1829,10 @@ class HrAttendanceBridge(models.AbstractModel):
                 "error_message": False,
             }
         )
-        return {"status": "confirmed", "method": method_name}
+        payload_out = {"status": "confirmed", "method": method_name}
+        if batch_results is not None:
+            payload_out["results"] = batch_results
+        return payload_out
 
     @api.model
     def dismiss_proposal(self, proposal_id, payload):

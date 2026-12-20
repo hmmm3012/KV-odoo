@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 
 from . import test_bridge_action_aliases
+from . import test_chat_feedback
 from . import test_whoami
 from . import test_yard_queue

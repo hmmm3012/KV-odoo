@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     "name": "HR Attendance Chatbot (Platform)",
-    "version": "19.0.1.2.0",
+    "version": "19.0.1.3.0",
     "category": "Human Resources/Attendances",
     "summary": "Floating attendance assistant for captains and HR (Platform channel, server-side)",
     "description": """

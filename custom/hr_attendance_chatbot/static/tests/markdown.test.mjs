@@ -184,6 +184,15 @@ test("escapes raw HTML inside bullet lists", () => {
     assert.ok(html.includes("<li><strong>&lt;b&gt;x&lt;/b&gt;</strong></li>"));
 });
 
+test("splits run-on semicolon and warning lists into bullets", () => {
+    const html = renderMarkdown(
+        "⚠ Tăng ca cần duyệt: Huỳnh Anh Pha 12,0 giờ; Nguyễn Hoàng Việt 12,0 giờ; Nguyễn Thanh Hoàng 8,0 giờ"
+    );
+    assert.ok(html.includes("<ul>"));
+    assert.equal((html.match(/<li>/g) || []).length, 3);
+    assert.ok(!html.includes("<script"));
+});
+
 test("replaces standalone proposal words in assistant text with đề xuất", () => {
     assert.equal(
         renderAssistantMarkdown("Proposal này có 2 proposals. PROPOSAL xong."),
