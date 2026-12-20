@@ -1129,7 +1129,7 @@ class HrAttendanceBridge(models.AbstractModel):
 
     # -- proposal endpoints ---------------------------------------------
     @api.model
-    def _prepare_stored_write(self, action_type, args):
+    def _prepare_stored_write(self, action_type, args, summary=""):
         attendance = False
         stored_args = {}
         proposal_reason = ""
@@ -1433,7 +1433,7 @@ class HrAttendanceBridge(models.AbstractModel):
                 attendance = False
                 reasons = []
                 for item in batch_items:
-                    one_attendance, one_stored, one_reason = self._prepare_stored_write(action_type, item)
+                    one_attendance, one_stored, one_reason = self._prepare_stored_write(action_type, item, summary)
                     if one_attendance and not attendance:
                         attendance = one_attendance
                     employee_name = (item.get("name") or "").strip()
@@ -1451,7 +1451,7 @@ class HrAttendanceBridge(models.AbstractModel):
                 proposal_reason = "; ".join(reasons) or summary
             else:
                 source = batch_items[0] if len(batch_items) == 1 else args
-                attendance, stored_args, proposal_reason = self._prepare_stored_write(action_type, source)
+                attendance, stored_args, proposal_reason = self._prepare_stored_write(action_type, source, summary)
         except AccessError as exc:
             raise BridgeHttpError(403, "forbidden", str(exc)) from exc
         except (UserError, ValidationError, ValueError, TypeError) as exc:
