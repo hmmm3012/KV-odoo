@@ -10,6 +10,8 @@ PROFILE_KEYS = {
     "roles",
     "yards",
     "yards_unrestricted",
+    "can_read_contracts",
+    "can_read_kpi",
 }
 
 
@@ -77,6 +79,8 @@ class TestAttendanceBridgeWhoami(TransactionCase):
             "roles": ["site_captain"],
             "yards": ["AEONBT"],
             "yards_unrestricted": False,
+            "can_read_contracts": False,
+            "can_read_kpi": True,
         })
         self.assertNotIn("OTHERYARD", profile["yards"])
 
@@ -88,6 +92,8 @@ class TestAttendanceBridgeWhoami(TransactionCase):
         self.assertEqual(profile["roles"], ["hr_officer"])
         self.assertEqual(profile["yards"], [])
         self.assertTrue(profile["yards_unrestricted"])
+        self.assertFalse(profile["can_read_contracts"])
+        self.assertTrue(profile["can_read_kpi"])
         self.assertNotIn(self.yard.name, profile["yards"])
         self.assertNotIn(self.other_yard.name, profile["yards"])
 
@@ -101,6 +107,8 @@ class TestAttendanceBridgeWhoami(TransactionCase):
         self.assertEqual(profile["roles"], [])
         self.assertEqual(profile["yards"], [])
         self.assertFalse(profile["yards_unrestricted"])
+        self.assertFalse(profile["can_read_contracts"])
+        self.assertFalse(profile["can_read_kpi"])
 
     def test_system_group_is_hr_officer_without_a_yard_list(self):
         profile = self._profile(self.admin_user)
@@ -108,5 +116,6 @@ class TestAttendanceBridgeWhoami(TransactionCase):
         self.assertNotIn("site_captain", profile["roles"])
         self.assertEqual(profile["yards"], [])
         self.assertTrue(profile["yards_unrestricted"])
+        self.assertTrue(profile["can_read_kpi"])
         self.assertEqual(profile["odoo_uid"], self.admin_user.id)
         self.assertEqual(profile["name"], "Settings User")

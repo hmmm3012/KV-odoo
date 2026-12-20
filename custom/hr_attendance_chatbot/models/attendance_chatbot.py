@@ -239,9 +239,7 @@ class HrAttendanceChatbot(models.AbstractModel):
         if not text:
             text = self.env._("Đã xong.")
         if created_ids:
-            for index, proposal_id in enumerate(created_ids):
-                body = text if index == 0 else summaries[index]
-                self._append_assistant_message(body, proposal_id=proposal_id)
+            self._append_assistant_message(text, proposal_id=created_ids[0])
         else:
             self._append_assistant_message(text)
         return envelope

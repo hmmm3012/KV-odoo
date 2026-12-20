@@ -224,10 +224,12 @@ class TestAttendanceChatbot(TransactionCase):
                    return_value=_FakeResponse(_requires_approval(proposals=proposals))):
             history = self._chatbot(self.captain).chat_send("Làm hai việc.")
         self.assertEqual(len(history["pending_proposals"]), 2)
+        assistant = [line for line in history["messages"] if line["role"] == "assistant"]
+        self.assertEqual(len(assistant), 1)
+        self.assertEqual(assistant[0]["body"], "Cần xác nhận trước khi ghi.")
         linked = [line for line in history["messages"] if line.get("proposal")]
-        self.assertEqual(len(linked), 2)
-        self.assertEqual({line["proposal"]["summary_vi"] for line in linked},
-                         {"Đề xuất 1.", "Đề xuất 2."})
+        self.assertEqual(len(linked), 1)
+        self.assertEqual(linked[0]["proposal"]["summary_vi"], "Đề xuất 1.")
 
     def test_chat_send_platform_failure_raises_user_error_without_secret(self):
         with patch(MODEL_PATH + ".requests.post",

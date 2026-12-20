@@ -10,11 +10,18 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 ## Nhật ký phiên
 
+### 2026-12-21 — Phản hồi chat: quyền hợp đồng, markdown, đề xuất gộp
+
+- `GET /whoami` thêm `can_read_contracts` và `can_read_kpi`. `GET /contracts` và action hợp đồng trả 403 nếu user không có quyền quản lý hợp đồng. `GET /kpi/sheet` trả 403 nếu không phải đội trưởng hoặc nhân sự.
+- Đề xuất với `arguments.items` ghi từng ca và trả `results` từng dòng. Widget chỉ ghi một tin assistant mỗi lượt; các đề xuất còn lại hiện thẻ xác nhận, không lặp summary. Markdown tách danh sách chạy thành gạch đầu dòng, vẫn escape HTML.
+- Feature `chat-feedback-four` để `not_started` vì `attendance-chatbot-19` đang `in_progress`. Không deploy staging/production.
+
+
 ### 2026-12-21 — Route đọc hàng chờ theo bãi (`hr_attendance_bridge` 19.0.1.4.0)
 
 - Thêm `GET /attendance/yard-queue` chỉ đọc: ca theo bãi và ngày Việt Nam, lọc `needs_action` / `missing_checkout` / `overtime_pending` / `all`, tối đa 50 dòng, vẫn `with_user` và record rule.
 - Hợp đồng: `plans/2026-12-21-yard-queue-bridge.md`. Feature `bridge-yard-queue` để `not_started` vì `attendance-chatbot-19` đang `in_progress`.
-- Kiểm chứng local: compile và cổng tĩnh. Stack `kv-odoo-19-test` không chạy trên máy này nên chưa chạy unit test Odoo. Không deploy staging/production.
+- Kiểm chứng local: `node custom/hr_attendance_chatbot/static/tests/markdown.test.mjs` → 19 pass. `./scripts/agent-verify.sh hr_attendance_bridge --skip-runtime` và `hr_attendance_chatbot --skip-runtime` → PASS. Stack `kv-odoo-19-test` không chạy trên máy này nên chưa chạy unit test Odoo. Không deploy staging/production.
 
 ### 2026-12-21 — Danh sách Markdown an toàn trên widget chat
 

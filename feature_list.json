@@ -593,6 +593,23 @@
       ],
       "evidence": [],
       "notes": "Phase 3 C2. Safe Markdown already landed in PRs 116-119. This row covers remaining bullet markers. Left not_started because attendance-chatbot-19 is already in_progress (WIP=1)."
+    },
+    {
+      "id": "chat-feedback-four",
+      "priority": 20,
+      "area": "hr_attendance_chatbot",
+      "phase": 5,
+      "title": "Chat feedback: contract permission, names, markdown, batch proposals",
+      "user_visible_behavior": "whoami reports can_read_contracts and can_read_kpi. Contract lookup and contract writes return 403 unless the user has HR contract manager access. KPI lookup returns 403 unless the user is a captain or HR officer. The chat widget writes one assistant message per turn, keeps extra pending proposals as cards without repeating summaries, and splits run-on lists into bullets while still escaping HTML. A proposal with arguments.items writes each row and returns per-row results.",
+      "status": "not_started",
+      "passes": false,
+      "verification": [
+        "node custom/hr_attendance_chatbot/static/tests/markdown.test.mjs",
+        "./scripts/agent-verify.sh hr_attendance_bridge --skip-runtime",
+        "./scripts/agent-verify.sh hr_attendance_chatbot --skip-runtime"
+      ],
+      "evidence": [],
+      "notes": "Owner chat feedback 2026-12-21. Left not_started because attendance-chatbot-19 is already in_progress (WIP=1)."
     }
   ]
 }
