@@ -2,3 +2,4 @@
 
 from . import test_bridge_action_aliases
 from . import test_whoami
+from . import test_yard_queue

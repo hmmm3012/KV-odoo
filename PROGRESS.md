@@ -10,6 +10,12 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 ## Nhật ký phiên
 
+### 2026-12-21 — Route đọc hàng chờ theo bãi (`hr_attendance_bridge` 19.0.1.4.0)
+
+- Thêm `GET /attendance/yard-queue` chỉ đọc: ca theo bãi và ngày Việt Nam, lọc `needs_action` / `missing_checkout` / `overtime_pending` / `all`, tối đa 50 dòng, vẫn `with_user` và record rule.
+- Hợp đồng: `plans/2026-12-21-yard-queue-bridge.md`. Feature `bridge-yard-queue` để `not_started` vì `attendance-chatbot-19` đang `in_progress`.
+- Kiểm chứng local: compile và cổng tĩnh. Stack `kv-odoo-19-test` không chạy trên máy này nên chưa chạy unit test Odoo. Không deploy staging/production.
+
 ### 2026-12-21 — Danh sách Markdown an toàn trên widget chat
 
 - Widget đã render Markdown an toàn từ PR 116–119. Bổ sung danh sách gạch đầu dòng với `•`, `*`, và `–`, vẫn escape HTML trước khi dựng thẻ.
