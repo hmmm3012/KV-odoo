@@ -644,6 +644,100 @@ class HrAttendanceBridge(models.AbstractModel):
         }
 
     @api.model
+    def _yard_queue_filter(self, value):
+        name = (value or "needs_action").strip() or "needs_action"
+        allowed = {"needs_action", "missing_checkout", "overtime_pending", "all"}
+        if name not in allowed:
+            raise BridgeHttpError(
+                400,
+                "invalid_input",
+                "filter must be needs_action, missing_checkout, overtime_pending, or all.",
+            )
+        return name
+
+    @api.model
+    def _yard_queue_limit(self, value):
+        if value in (None, ""):
+            return 25
+        try:
+            limit = int(value)
+        except (TypeError, ValueError):
+            raise BridgeHttpError(400, "invalid_input", "limit must be an integer.") from None
+        if limit < 1:
+            raise BridgeHttpError(400, "invalid_input", "limit must be at least 1.")
+        return min(limit, 50)
+
+    @api.model
+    def _default_yard_name(self, env, yard):
+        if yard and str(yard).strip():
+            return str(yard).strip()
+        names = self._whoami_yard_names(env.user)
+        if len(names) == 1:
+            return names[0]
+        raise BridgeHttpError(
+            400, "invalid_input", "yard is required when the user has more than one yard."
+        )
+
+    @api.model
+    def _yard_queue_domain(self, filter_name):
+        if filter_name == "all":
+            return []
+        if filter_name == "missing_checkout":
+            return [
+                "|",
+                ("check_out", "=", False),
+                ("exception_code", "=", "missing_checkout"),
+            ]
+        if filter_name == "overtime_pending":
+            return [("overtime_state", "=", "pending_captain")]
+        return [
+            "|",
+            "|",
+            "|",
+            ("session_state", "in", ["pending_review", "modification_pending"]),
+            ("exception_code", "=", "missing_checkout"),
+            ("check_out", "=", False),
+            ("overtime_state", "=", "pending_captain"),
+        ]
+
+    @api.model
+    def _serialize_yard_queue_row(self, env, attendance):
+        row = self._serialize_attendance(env, attendance)
+        row["exception_code"] = attendance.exception_code or ""
+        row["missing_checkout"] = not bool(attendance.check_out)
+        return row
+
+    @api.model
+    def lookup_yard_queue(self, args):
+        day = self._parse_date(args.get("date"))
+        yard = self._default_yard_name(self.env, args.get("yard"))
+        department = self._department(self.env, yard)
+        if not department:
+            raise BridgeHttpError(400, "invalid_input", "yard is required.")
+        filter_name = self._yard_queue_filter(args.get("filter"))
+        limit = self._yard_queue_limit(args.get("limit"))
+        domain = expression.AND(
+            [
+                self._attendance_domain(self.env, day, None, department, None),
+                self._yard_queue_domain(filter_name),
+            ]
+        )
+        records = self.env["hr.attendance"].search(
+            domain, limit=limit + 1, order="check_in desc, id desc"
+        )
+        truncated = len(records) > limit
+        records = records[:limit]
+        return {
+            "yard": department.sudo().name or yard,
+            "date": fields.Date.to_string(day),
+            "filter": filter_name,
+            "truncated": truncated,
+            "shifts": [
+                self._serialize_yard_queue_row(self.env, record) for record in records
+            ],
+        }
+
+    @api.model
     def lookup_shift_detail(self, args):
         attendance = self._resolve_one_attendance(self.env, args)
         return {"detail": self._serialize_attendance(self.env, attendance)}

@@ -98,6 +98,22 @@ class AttendanceBridgeController(http.Controller):
         return self._run(work)
 
     @http.route(
+        "/attendance/yard-queue",
+        type="http",
+        auth="public",
+        methods=["GET"],
+        csrf=False,
+        save_session=False,
+    )
+    def yard_queue(self, **kwargs):
+        def work():
+            env = self._auth()
+            args = request.httprequest.args
+            return self._json(env["hr.attendance.bridge"].lookup_yard_queue(args))
+
+        return self._run(work)
+
+    @http.route(
         "/attendance/shift-detail",
         type="http",
         auth="public",
