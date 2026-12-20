@@ -1,13 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
+    <!-- Independent of the attendance role selector. No implied groups or default users. -->
+    <record id="privilege_web_chat" model="res.groups.privilege">
+        <field name="name">Trợ lý Odoo</field>
+        <field name="category_id" ref="base.module_category_human_resources"/>
+    </record>
+    <record id="group_web_chat" model="res.groups">
+        <field name="name">Sử dụng trợ lý chấm công trên web</field>
+        <field name="privilege_id" ref="privilege_web_chat"/>
+    </record>
+    <!-- Role ACLs still apply. Global rules also constrain direct ORM reads. -->
     <record id="rule_chat_message_own" model="ir.rule">
         <field name="name">Attendance chat message: own user</field>
         <field name="model_id" ref="model_hr_attendance_chat_message"/>
-        <field name="domain_force">[('user_id', '=', user.id)]</field>
+        <field name="domain_force">[('user_id', '=', user.id)] if user.has_group('hr_attendance_chatbot.group_web_chat') else [(0, '=', 1)]</field>
     </record>
     <record id="rule_chat_proposal_own" model="ir.rule">
         <field name="name">Attendance chat proposal: own user</field>
         <field name="model_id" ref="model_hr_attendance_chat_proposal"/>
-        <field name="domain_force">[('user_id', '=', user.id)]</field>
+        <field name="domain_force">[('user_id', '=', user.id)] if user.has_group('hr_attendance_chatbot.group_web_chat') else [(0, '=', 1)]</field>
     </record>
 </odoo>
