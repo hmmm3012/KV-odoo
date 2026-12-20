@@ -10,6 +10,14 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 ## Nhật ký phiên
 
+### 2026-12-21 — Danh sách Markdown an toàn trên widget chat
+
+- Widget đã render Markdown an toàn từ PR 116–119. Bổ sung danh sách gạch đầu dòng với `•`, `*`, và `–`, vẫn escape HTML trước khi dựng thẻ.
+- Feature `chatbot-markdown-lists` để `not_started` vì `attendance-chatbot-19` đang `in_progress`.
+- Kiểm chứng local: `node custom/hr_attendance_chatbot/static/tests/markdown.test.mjs`. Không deploy staging/production.
+
+
+
 ### 2026-12-16 — Port `hr_attendance_chatbot` sang Odoo 19 (local branch, chưa deploy)
 
 - Tạo nhánh `cursor/attendance-chatbot-19` từ `19.0-upgrade`, copy module từ nhánh 18.0 `cursor/attendance-litellm-chatbot-684a` (chỉ `custom/hr_attendance_chatbot`).

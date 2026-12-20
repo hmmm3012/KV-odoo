@@ -56,6 +56,7 @@ Trợ lý chấm công nổi (OWL FAB) trong backend cho **nhân sự chấm cô
 - Model: `hr.attendance.chat.message` (lịch sử hội thoại, giữ tối đa 40 dòng gần nhất; cron `_cron_maintenance` xoá theo `retention_days` mặc định 90) và `hr.attendance.chat.proposal` (đề xuất chờ xác nhận, hạn 30 phút, trạng thái `pending/processing/confirmed/dismissed/expired`). ACL chỉ đọc cho người dùng; mọi ghi/đổi trạng thái qua method server có kiểm tra chủ sở hữu.
 - Công cụ LLM: `search_attendances` (theo tên/mã/ngày giờ VN/hàng chờ duyệt, tôn trọng record rule + lot của đội trưởng), `get_attendance_detail`, `propose_set_recognized_hours` (`action_set_recognized_hours`; alias cũ `propose_reduce_regular` / `action_reduce_regular` vẫn được nhận), `propose_captain_overtime` (`action_captain_overtime`). LLM chỉ tạo đề xuất; người dùng bấm **Xác nhận** mới gọi action thật. Preview/validate dùng helper portal 19 (`_check_session_decidable`, `_round_worked_hours`, tự chốt giờ ra khi thiếu checkout, tách phần dư thành tăng ca, giới hạn hạn mức tăng ca).
 - Route JSON-RPC: `/attendance_chatbot/{status,history,message,confirm,dismiss}` (`type="jsonrpc"`, `auth="user"`). Test: `custom/hr_attendance_chatbot/tests/test_chatbot.py`.
+- Widget hiển thị câu trả lời trợ lý bằng Markdown an toàn: escape HTML trước, rồi mới dựng đậm, danh sách (`-`, `*`, `•`, `–`), bảng và liên kết `http`/`https`. Tin của người dùng vẫn là text thuần. Test: `custom/hr_attendance_chatbot/static/tests/markdown.test.mjs`.
 
 ### `hr_attendance_bridge`
 

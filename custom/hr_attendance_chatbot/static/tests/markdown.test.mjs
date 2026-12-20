@@ -160,6 +160,30 @@ test("keeps a real code block that has content", () => {
     );
 });
 
+test("renders bullet lists that use •, *, or an en dash", () => {
+    assert.equal(
+        renderMarkdown("• Nguyễn Văn A: 8,0 giờ\n• Trần Thị B: thiếu giờ ra"),
+        "<ul><li>Nguyễn Văn A: 8,0 giờ</li><li>Trần Thị B: thiếu giờ ra</li></ul>"
+    );
+    assert.equal(
+        renderMarkdown("* Mục A\n* Mục B"),
+        "<ul><li>Mục A</li><li>Mục B</li></ul>"
+    );
+    assert.equal(
+        renderMarkdown("– Việc một\n– Việc hai"),
+        "<ul><li>Việc một</li><li>Việc hai</li></ul>"
+    );
+    assert.equal(renderMarkdown("**đậm** vẫn đậm"), "<p><strong>đậm</strong> vẫn đậm</p>");
+});
+
+test("escapes raw HTML inside bullet lists", () => {
+    const html = renderMarkdown("• <script>alert(1)</script>\n• **<b>x</b>**");
+    assert.ok(!html.includes("<script"));
+    assert.ok(!html.includes("<b>"));
+    assert.ok(html.includes("<li>&lt;script&gt;alert(1)&lt;/script&gt;</li>"));
+    assert.ok(html.includes("<li><strong>&lt;b&gt;x&lt;/b&gt;</strong></li>"));
+});
+
 test("replaces standalone proposal words in assistant text with đề xuất", () => {
     assert.equal(
         renderAssistantMarkdown("Proposal này có 2 proposals. PROPOSAL xong."),

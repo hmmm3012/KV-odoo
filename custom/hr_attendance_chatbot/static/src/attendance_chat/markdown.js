@@ -235,7 +235,7 @@ export function renderMarkdown(source) {
             continue;
         }
 
-        const unordered = line.match(/^\s*-\s+(.+)$/);
+        const unordered = line.match(/^\s*(?:[-*•–])\s+(.+)$/);
         if (unordered) {
             flushParagraph();
             openList("ul");
