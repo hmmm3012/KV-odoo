@@ -54,24 +54,24 @@ class HrAttendanceChatbot(models.AbstractModel):
         ).strip()
 
     @api.model
-    def user_is_eligible(self, user=None):
-        user = user or self.env.user
-        return (
+    def _user_is_eligible(self):
+        user = self.env.user
+        return user.has_group("hr_attendance_chatbot.group_web_chat") and (
             user.has_group("hr_attendance.group_hr_attendance_officer")
             or user.has_group("hr_attendance_portal.group_hr_attendance_site_captain")
         )
 
     @api.model
-    def bot_is_configured(self):
+    def _bot_is_configured(self):
         return bool(self._platform_base_url() and self._platform_channel_secret())
 
     @api.model
     def session_status(self):
-        eligible = self.user_is_eligible()
-        configured = self.bot_is_configured()
+        eligible = self._user_is_eligible()
+        configured = eligible and self._bot_is_configured()
         reason = ""
         if not eligible:
-            reason = "Chỉ đội trưởng công trường và nhân sự chấm công được dùng trợ lý."
+            reason = "Trợ lý chỉ dành cho đội trưởng và nhân sự chấm công được cấp quyền."
         elif not configured:
             reason = "Trợ lý chưa được cấu hình trên máy chủ (thiếu URL hoặc secret nền tảng)."
         return {
@@ -82,9 +82,9 @@ class HrAttendanceChatbot(models.AbstractModel):
 
     @api.model
     def _check_chat_access(self):
-        if not self.user_is_eligible():
+        if not self._user_is_eligible():
             raise AccessError(self.env._("You cannot use the attendance assistant."))
-        if not self.bot_is_configured():
+        if not self._bot_is_configured():
             raise UserError(self.env._(
                 "The attendance assistant is not configured on the server."
             ))

@@ -4,7 +4,8 @@ import json
 import re
 from unittest.mock import patch
 
-from odoo.tests.common import HttpCase, new_test_user, tagged
+from odoo import Command
+from odoo.tests.common import HttpCase, JsonRpcException, new_test_user, tagged
 
 MODEL_PATH = "odoo.addons.hr_attendance_chatbot.models.attendance_chatbot"
 PLATFORM_URL = "http://platform.test"
@@ -46,7 +47,7 @@ class TestAttendanceChatbotHttp(HttpCase):
             cls.env,
             login="chatbot_http_captain",
             password="chatbot-http-pass",
-            groups="hr_attendance_portal.group_hr_attendance_site_captain",
+            groups="hr_attendance_portal.group_hr_attendance_site_captain,hr_attendance_chatbot.group_web_chat",
         )
         cls.internal = new_test_user(
             cls.env,
@@ -95,6 +96,67 @@ class TestAttendanceChatbotHttp(HttpCase):
         self.assertIsInstance(payload, dict)
         self.assertFalse(payload["eligible"])
         self.assertFalse(payload["enabled"])
+
+    def test_revoked_captain_cannot_use_existing_session(self):
+        self.authenticate(self.captain.login, "chatbot-http-pass")
+        self.assertTrue(self.make_jsonrpc_request("/attendance_chatbot/status")["enabled"])
+        group = self.env.ref("hr_attendance_chatbot.group_web_chat")
+        self.captain.write({"group_ids": [Command.unlink(group.id)]})
+        self.assertFalse(self.make_jsonrpc_request("/attendance_chatbot/status")["eligible"])
+        with patch(MODEL_PATH + ".requests.post") as post:
+            for route, params in (
+                ("history", {}), ("clear", {}), ("message", {"text": "test"}),
+                ("confirm", {"proposal_id": 1}), ("dismiss", {"proposal_id": 1}),
+            ):
+                with self.subTest(route=route), self.assertRaises(JsonRpcException) as ctx:
+                    self.make_jsonrpc_request(f"/attendance_chatbot/{route}", params)
+                self.assertEqual(str(ctx.exception), "odoo.exceptions.AccessError")
+            post.assert_not_called()
+
+    def test_web_chat_launcher_and_revocation(self):
+        self.captain.password = self.captain.login
+        self.browser_js(
+            "/odoo",
+            """
+            document.querySelector('.o_hr_attendance_chat_fab').click();
+            requestAnimationFrame(() => requestAnimationFrame(() => {
+                if (!document.querySelector('.o_hr_attendance_chat_panel')) {
+                    throw new Error('Missing chat panel');
+                }
+                console.log('test successful');
+            }));
+            """,
+            ready="document.querySelector('.o_hr_attendance_chat_fab') !== null",
+            login=self.captain.login,
+        )
+        bot = self.env["hr.attendance.chatbot"].with_user(self.captain)
+        stale_status = bot.session_status()
+        self.captain.write({"group_ids": [Command.unlink(self.env.ref(
+            "hr_attendance_chatbot.group_web_chat"
+        ).id)]})
+        with patch.object(type(bot), "chat_history") as history:
+            self.browser_js(
+                "/odoo",
+                """
+                if (document.querySelector('.o_hr_attendance_chat_root')) {
+                    throw new Error('Chat visible without access');
+                }
+                console.log('test successful');
+                """,
+                ready="document.querySelector('.o_main_navbar') !== null",
+                login=self.captain.login,
+            )
+            history.assert_not_called()
+        # Simulate a tab bootstrapped immediately before the grant was removed.
+        with patch.object(type(bot), "session_status", return_value=stale_status):
+            self.browser_js(
+                "/odoo",
+                "console.log('test successful')",
+                ready="""performance.getEntriesByType('resource').some(
+                    entry => entry.name.endsWith('/attendance_chatbot/history')
+                ) && !document.querySelector('.o_hr_attendance_chat_root')""",
+                login=self.captain.login,
+            )
 
     def test_jsonrpc_routes_for_captain(self):
         self.authenticate(self.captain.login, "chatbot-http-pass")

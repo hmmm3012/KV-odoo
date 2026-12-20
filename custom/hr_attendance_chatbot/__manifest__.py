@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 {
     "name": "HR Attendance Chatbot (Platform)",
-    "version": "19.0.1.1.2",
+    "version": "19.0.1.2.0",
     "category": "Human Resources/Attendances",
     "summary": "Floating attendance assistant for captains and HR (Platform channel, server-side)",
     "description": """
-Captain and HR attendance officers get a floating chat in the Odoo backend.
+Captains and HR attendance officers need the separate web chat permission.
 The Odoo server calls the Platform channel route on the server/network; the browser
 never sees the channel secret or the platform URL.
 
@@ -16,8 +16,7 @@ Configure per environment (Settings -> Technical -> System Parameters, or SQL):
 - hr_attendance_chatbot.retention_days — days to keep chat history (default 90)
 
 The same values can come from ODOO_PLATFORM_BASE_URL and ODOO_WEB_CHANNEL_SECRET in the
-Odoo process environment. Until the platform URL and channel secret are set, the widget
-stays hidden for everyone.
+Odoo process environment. Without both, authorized users see an offline widget.
 """,
     "author": "Kien Viet",
     "license": "LGPL-3",

@@ -5,13 +5,14 @@ from unittest.mock import patch
 
 import requests
 
-from odoo import fields
+from odoo import Command, fields
 from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import TransactionCase, new_test_user, tagged
 
 MODEL_PATH = "odoo.addons.hr_attendance_chatbot.models.attendance_chatbot"
 PLATFORM_URL = "http://platform.test"
 CHANNEL_SECRET = "test-channel-secret"
+WEB_CHAT = "hr_attendance_chatbot.group_web_chat"
 
 
 class _FakeResponse:
@@ -58,13 +59,13 @@ class TestAttendanceChatbot(TransactionCase):
             cls.env,
             login="chatbot_model_captain",
             password="chatbot-pass",
-            groups="hr_attendance_portal.group_hr_attendance_site_captain",
+            groups=f"hr_attendance_portal.group_hr_attendance_site_captain,{WEB_CHAT}",
         )
         cls.captain_b = new_test_user(
             cls.env,
             login="chatbot_model_captain_b",
             password="chatbot-pass",
-            groups="hr_attendance_portal.group_hr_attendance_site_captain",
+            groups=f"hr_attendance_portal.group_hr_attendance_site_captain,{WEB_CHAT}",
         )
         cls.officer = new_test_user(
             cls.env,
@@ -101,6 +102,49 @@ class TestAttendanceChatbot(TransactionCase):
         self.assertEqual(kwargs["json"], payload)
 
     # -- eligibility / configuration ------------------------------------
+    def test_permission_is_independent_of_attendance_role(self):
+        group = self.env.ref(WEB_CHAT)
+        self.assertFalse(group.implied_ids)
+        self.assertFalse(group.implied_by_ids)
+        self.assertFalse(self._chatbot(self.officer).session_status()["eligible"])
+        with self.assertRaises(AccessError):
+            self._chatbot(self.officer).chat_history()
+        self.officer.write({"group_ids": [Command.link(group.id)]})
+        self.assertTrue(self._chatbot(self.officer).session_status()["enabled"])
+        self.internal.write({"group_ids": [Command.link(group.id)]})
+        with self.assertRaises(AccessError):
+            self._chatbot(self.internal).chat_history()
+
+    def test_revoke_blocks_model_calls_and_direct_reads_before_side_effects(self):
+        bot = self._chatbot(self.captain)
+        with patch(MODEL_PATH + ".requests.post", return_value=_FakeResponse(_requires_approval())):
+            history = bot.chat_send("test")
+        pid = history["pending_proposals"][0]["id"]
+        proposal = self.env["hr.attendance.chat.proposal"].sudo().browse(pid)
+        messages = self.env["hr.attendance.chat.message"].sudo().search([
+            ("user_id", "=", self.captain.id),
+        ])
+        for records in (messages, proposal):
+            self.assertTrue(records.with_user(self.captain).read(["id"]))
+        proposal.expires_at = fields.Datetime.now() - timedelta(minutes=1)
+        self.captain.write({"group_ids": [Command.unlink(self.env.ref(WEB_CHAT).id)]})
+        self.assertFalse(bot.session_status()["eligible"])
+        with patch(MODEL_PATH + ".requests.post") as post:
+            for method, args in (
+                (bot.chat_history, ()), (bot.chat_send, ("hello",)), (bot.clear_messages, ()),
+                (bot.confirm_proposal, (pid,)), (bot.dismiss_proposal, (pid,)),
+            ):
+                with self.subTest(method=method.__name__), self.assertRaises(AccessError):
+                    method(*args)
+            post.assert_not_called()
+        self.assertEqual(proposal.state, "pending")
+        self.assertEqual(messages.search([("user_id", "=", self.captain.id)]), messages)
+        for records in (messages, proposal):
+            denied = records.with_user(self.captain)
+            self.assertFalse(denied.search([("id", "in", records.ids)]))
+            with self.assertRaises(AccessError):
+                denied.read(["user_id"])
+
     def test_session_status_uses_platform_configuration_and_hides_secret(self):
         status = self._chatbot(self.captain).session_status()
         self.assertTrue(status["eligible"])

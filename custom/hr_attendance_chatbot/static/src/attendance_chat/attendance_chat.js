@@ -2,6 +2,7 @@
 
 import { Component, markup, onMounted, useRef, useState } from "@odoo/owl";
 import { rpc } from "@web/core/network/rpc";
+import { registry } from "@web/core/registry";
 import { _t } from "@web/core/l10n/translation";
 import { session } from "@web/session";
 import { useService } from "@web/core/utils/hooks";
@@ -21,7 +22,7 @@ export class AttendanceChat extends Component {
         this._scrollTimer = null;
         this.state = useState({
             open: false,
-            enabled: Boolean(chatInfo.enabled),
+            enabled: chatInfo.eligible === true && chatInfo.enabled === true,
             offlineReason: chatInfo.offline_reason || _t("Trợ lý không khả dụng."),
             messages: [],
             pendingProposals: [],
@@ -41,7 +42,26 @@ export class AttendanceChat extends Component {
         return markup(renderAssistantMarkdownHtml(body ?? ""));
     }
 
+    async _chatRpc(route, params) {
+        try {
+            return await rpc(route, params);
+        } catch (error) {
+            if (error.exceptionName === "odoo.exceptions.AccessError" && this.state.enabled) {
+                this.state.enabled = false;
+                this.state.open = false;
+                this.state.messages = [];
+                this.state.pendingProposals = [];
+                this.state.draft = "";
+                registry.category("main_components").remove(AttendanceChat.template);
+            }
+            throw error;
+        }
+    }
+
     _applyHistory(data) {
+        if (!this.state.enabled) {
+            return;
+        }
         const messages = data.messages || [];
         const linked = new Set(
             messages.filter((m) => m.proposal).map((m) => m.proposal.id)
@@ -53,9 +73,12 @@ export class AttendanceChat extends Component {
     }
 
     async refreshHistory() {
+        if (!this.state.enabled) {
+            return;
+        }
         this.state.loading = true;
         try {
-            const data = await rpc("/attendance_chatbot/history");
+            const data = await this._chatRpc("/attendance_chatbot/history");
             this._applyHistory(data);
             this._scrollToBottom();
         } catch (error) {
@@ -116,7 +139,7 @@ export class AttendanceChat extends Component {
         }
         this.state.busy = true;
         try {
-            const data = await rpc("/attendance_chatbot/clear");
+            const data = await this._chatRpc("/attendance_chatbot/clear");
             this._applyHistory(data);
             this.state.confirmingClear = false;
             this._scrollToBottom();
@@ -138,7 +161,7 @@ export class AttendanceChat extends Component {
         this.state.draft = "";
         this._resetDraftHeight();
         try {
-            const data = await rpc("/attendance_chatbot/message", { text });
+            const data = await this._chatRpc("/attendance_chatbot/message", { text });
             this._applyHistory(data);
             this._scrollToBottom();
         } catch (error) {
@@ -194,7 +217,7 @@ export class AttendanceChat extends Component {
         }
         this.state.busy = true;
         try {
-            await rpc("/attendance_chatbot/confirm", { proposal_id: proposalId });
+            await this._chatRpc("/attendance_chatbot/confirm", { proposal_id: proposalId });
             await this.refreshHistory();
             this.notification.add(_t("Đã xác nhận thay đổi."), { type: "success" });
         } catch (error) {
@@ -213,7 +236,7 @@ export class AttendanceChat extends Component {
         }
         this.state.busy = true;
         try {
-            const data = await rpc("/attendance_chatbot/dismiss", { proposal_id: proposalId });
+            const data = await this._chatRpc("/attendance_chatbot/dismiss", { proposal_id: proposalId });
             this._applyHistory(data);
             this._scrollToBottom();
         } catch (error) {

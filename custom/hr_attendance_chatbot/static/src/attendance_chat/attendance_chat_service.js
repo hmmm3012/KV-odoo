@@ -7,11 +7,11 @@ import { AttendanceChat } from "./attendance_chat";
 export const attendanceChatHubService = {
     start() {
         const info = session.attendance_chatbot || {};
-        if (!info.eligible) {
+        if (info.eligible !== true) {
             return;
         }
         registry.category("main_components").add(
-            "hr_attendance_chatbot.AttendanceChat",
+            AttendanceChat.template,
             { Component: AttendanceChat },
             { sequence: 50 },
         );
