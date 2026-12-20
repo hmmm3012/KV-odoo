@@ -577,6 +577,22 @@
       ],
       "evidence": [],
       "notes": "plans/2026-12-21-yard-queue-bridge.md. Runtime tests need the kv-odoo-19-test stack. Left not_started because attendance-chatbot-19 is already in_progress (WIP=1)."
+    },
+    {
+      "id": "chatbot-markdown-lists",
+      "priority": 19,
+      "area": "hr_attendance_chatbot",
+      "phase": 5,
+      "title": "Safe markdown lists in the attendance chat widget",
+      "user_visible_behavior": "Assistant chat messages render as safe HTML: raw tags stay escaped, and bullet lists written with -, *, •, or – become real lists. User messages stay plain text.",
+      "status": "not_started",
+      "passes": false,
+      "verification": [
+        "node custom/hr_attendance_chatbot/static/tests/markdown.test.mjs",
+        "./scripts/agent-verify.sh hr_attendance_chatbot --skip-runtime"
+      ],
+      "evidence": [],
+      "notes": "Phase 3 C2. Safe Markdown already landed in PRs 116-119. This row covers remaining bullet markers. Left not_started because attendance-chatbot-19 is already in_progress (WIP=1)."
     }
   ]
 }
