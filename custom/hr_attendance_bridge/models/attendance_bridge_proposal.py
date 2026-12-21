@@ -1,8 +1,12 @@
 # -*- coding: utf-8 -*-
 
 import json
+from datetime import timedelta
 
-from odoo import fields, models
+from odoo import api, fields, models
+
+
+EVIDENCE_CLEANUP_GRACE_MINUTES = 5
 
 
 class HrAttendanceBridgeProposal(models.Model):
@@ -95,3 +99,45 @@ class HrAttendanceBridgeProposal(models.Model):
     def get_arguments(self):
         self.ensure_one()
         return json.loads(self.arguments_json or "{}")
+
+    def _evidence_attachments(self):
+        self.ensure_one()
+        return self.env["ir.attachment"].sudo().search([
+            ("res_model", "=", self._name),
+            ("res_id", "=", self.id),
+            ("res_field", "=", False),
+        ])
+
+    def _delete_evidence_attachments(self):
+        for proposal in self:
+            attachments = proposal._evidence_attachments()
+            if attachments:
+                attachments.sudo().unlink()
+
+    @api.model
+    def _cron_cleanup_evidence(self):
+        now = fields.Datetime.now()
+        cutoff = now - timedelta(minutes=EVIDENCE_CLEANUP_GRACE_MINUTES)
+        proposals = self.sudo()
+        stale = proposals.search([
+            ("state", "in", ("pending", "processing")),
+            ("expires_at", "<", now),
+        ])
+        if stale:
+            stale.write({"state": "expired"})
+        doomed = proposals.search([
+            ("state", "in", ("expired", "dismissed")),
+            ("expires_at", "<", cutoff),
+        ])
+        if doomed:
+            doomed._delete_evidence_attachments()
+        attachments = self.env["ir.attachment"].sudo().search([
+            ("res_model", "=", self._name),
+            ("res_field", "=", False),
+            ("create_date", "<", cutoff),
+        ])
+        orphans = attachments.filtered(
+            lambda attachment: not proposals.browse(attachment.res_id).exists()
+        )
+        if orphans:
+            orphans.sudo().unlink()

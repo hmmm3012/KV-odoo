@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     "name": "HR Attendance Bridge",
-    "version": "19.0.1.6.0",
+    "version": "19.0.1.7.0",
     "category": "Human Resources/Attendances",
     "summary": "HTTP bridge for the Odoo attendance agent (Bearer JWT, proposals on Odoo)",
     "description": """
@@ -26,6 +26,7 @@ hr_attendance_bridge.jwt_secret (the environment variable wins).
     "data": [
         "security/security.xml",
         "security/ir.model.access.csv",
+        "data/ir_cron.xml",
     ],
     "installable": True,
     "application": False,

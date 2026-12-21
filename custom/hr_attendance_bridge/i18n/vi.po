@@ -35,3 +35,15 @@ msgstr "Tóm tắt tiếng Việt"
 #: model:ir.model.fields.selection,name:hr_attendance_bridge.selection__hr_attendance_bridge_proposal__method__action_reduce_regular
 msgid "Set recognized hours"
 msgstr "Đặt giờ công nhận"
+
+#. module: hr_attendance_bridge
+msgid "evidence_note must be a string."
+msgstr "Minh chứng (mô tả) phải là chuỗi ký tự."
+
+#. module: hr_attendance_bridge
+msgid "evidence_note is too long (max %(max)s characters)."
+msgstr "Minh chứng (mô tả) quá dài (tối đa %(max)s ký tự)."
+
+#. module: hr_attendance_bridge
+msgid "Invalid evidence_note."
+msgstr "Minh chứng (mô tả) không hợp lệ."

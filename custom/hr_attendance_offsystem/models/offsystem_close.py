@@ -6,6 +6,10 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 
 from odoo.addons.kv_locale.models.tools import format_user_date
+
+EVIDENCE_ATTACHMENT_DESCRIPTION = "hr_attendance_offsystem.evidence"
+
+
 class HrAttendanceOffsystemClose(models.Model):
     _name = "hr.attendance.offsystem.close"
     _description = "Chốt công ngoài hệ thống"
@@ -279,11 +283,18 @@ class HrAttendanceOffsystemClose(models.Model):
     def unlink(self):
         if not self._user_is_hr():
             raise AccessError(self.env._("Chỉ nhân sự được xóa bản ghi chốt công ngoài."))
+        attachments = self.env["ir.attachment"].sudo().search([
+            ("res_model", "=", self._name),
+            ("res_id", "in", self.ids),
+        ]) | self.sudo().mapped("attachment_ids")
         for close in self:
             attendance = close.attendance_id
             if attendance and attendance.session_state != "closed":
                 attendance.sudo().unlink()
-        return super().unlink()
+        result = super().unlink()
+        if attachments:
+            attachments.sudo().unlink()
+        return result
 
     def _evidence_display(self):
         self.ensure_one()
@@ -291,7 +302,21 @@ class HrAttendanceOffsystemClose(models.Model):
         if (self.evidence_note or "").strip():
             parts.append(self.evidence_note.strip())
         if self.attachment_ids:
-            parts.append(self.env._("Có file đính kèm"))
+            evidence = self.attachment_ids.filtered(
+                lambda attachment: attachment.description == EVIDENCE_ATTACHMENT_DESCRIPTION
+            )
+            if evidence:
+                names = ", ".join(sorted(evidence.mapped("name")))
+                parts.append(
+                    self.env._(
+                        "%(count)d ảnh minh chứng: %(names)s",
+                        count=len(evidence),
+                        names=names,
+                    )
+                )
+            manual = self.attachment_ids - evidence
+            if manual or not evidence:
+                parts.append(self.env._("Có file đính kèm"))
         return "\n".join(parts)
 
     @api.model
