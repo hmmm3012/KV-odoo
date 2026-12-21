@@ -610,6 +610,22 @@
       ],
       "evidence": [],
       "notes": "Owner chat feedback 2026-12-21. Left not_started because attendance-chatbot-19 is already in_progress (WIP=1)."
+    },
+    {
+      "id": "bridge-edit-block-reason",
+      "priority": 21,
+      "area": "hr_attendance_bridge",
+      "phase": 5,
+      "title": "Clear edit-block codes and reasons on attendance payloads",
+      "user_visible_behavior": "GET /attendance/shifts, /attendance/shift-detail, and /attendance/yard-queue include edit_block_code (closed, denied, outside_edit_window, other_yard, no_permission, or empty) and a clear Vietnamese edit_block_reason without the confusing cửa sổ sửa wording. Captain shifts outside the configured attendance_captain_edit_days window say Đã quá hạn sửa (chỉ sửa được trong N ngày). Shift rows from another validating yard say Ca thuộc bãi khác, bạn không có quyền sửa.",
+      "status": "not_started",
+      "passes": false,
+      "verification": [
+        "./scripts/agent-verify.sh hr_attendance_bridge",
+        "./scripts/agent-verify.sh hr_attendance_bridge --skip-runtime"
+      ],
+      "evidence": [],
+      "notes": "Owner shift-answer feedback 2026-12-21. odoo-agent maps edit_block_code and legacy wording to clear Vietnamese. Left not_started because attendance-chatbot-19 is already in_progress (WIP=1)."
     }
   ]
 }

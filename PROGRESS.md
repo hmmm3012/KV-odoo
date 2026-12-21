@@ -10,6 +10,13 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 ## Nhật ký phiên
 
+### 2026-12-21 — Lý do khóa ca rõ ràng + mã lý do trên bridge
+
+- `hr.attendance.bridge._edit_block_details` tách `edit_block_code` (`closed`, `denied`, `outside_edit_window`, `other_yard`, `no_permission`, hoặc rỗng) và `edit_block_reason` tiếng Việt rõ ràng; bỏ câu «ngoài bãi hoặc cửa sổ sửa».
+- Ca quá hạn sửa theo `attendance_captain_edit_days` (mặc định 3) trả «Đã quá hạn sửa (chỉ sửa được trong N ngày).»; ca khác bãi validating trả «Ca thuộc bãi khác, bạn không có quyền sửa.».
+- Mọi payload `_serialize_attendance` (`/attendance/shifts`, `/attendance/shift-detail`, `/attendance/yard-queue`) thêm `edit_block_code`; `edit_block_reason` giữ nguyên để tương thích. Manifest `19.0.1.5.1`.
+- Test thêm trong `custom/hr_attendance_bridge/tests/test_chat_feedback.py`. Feature `bridge-edit-block-reason` để `not_started` vì `attendance-chatbot-19` đang `in_progress`. Không deploy staging/production, không chạy Docker/Odoo runtime.
+
 ### 2026-12-21 — Phản hồi chat: quyền hợp đồng, markdown, đề xuất gộp
 
 - `GET /whoami` thêm `can_read_contracts` và `can_read_kpi`. `GET /contracts` và action hợp đồng trả 403 nếu user không có quyền quản lý hợp đồng. `GET /kpi/sheet` trả 403 nếu không phải đội trưởng hoặc nhân sự.
