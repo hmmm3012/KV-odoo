@@ -10,6 +10,10 @@ from odoo.exceptions import AccessError, UserError
 from odoo.tests.common import TransactionCase, new_test_user, tagged
 from odoo.tools.misc import file_path
 
+from odoo.addons.hr_attendance_offsystem.models.offsystem_close import (
+    EVIDENCE_ATTACHMENT_DESCRIPTION,
+)
+
 try:
     from openpyxl import load_workbook
 except ImportError:
@@ -219,3 +223,110 @@ class TestHrAttendanceOffsystem(TransactionCase):
         self.assertIn("session_state", list_arch)
         form_arch = self.env.ref("hr_attendance_offsystem.view_hr_offsystem_close_form").arch
         self.assertIn('edit="0"', form_arch)
+
+    def _make_attachment(self, name, description=False):
+        return self.env["ir.attachment"].with_user(self.captain).create({
+            "name": name,
+            "description": description or False,
+            "type": "binary",
+            "datas": base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\x00" * 8),
+            "mimetype": "image/png",
+        })
+
+    def test_evidence_display_lists_note_and_evidence_names(self):
+        first = self._make_attachment(
+            "evidence-1.png", EVIDENCE_ATTACHMENT_DESCRIPTION,
+        )
+        second = self._make_attachment(
+            "evidence-2.png", EVIDENCE_ATTACHMENT_DESCRIPTION,
+        )
+        close = self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
+            self._close_vals(
+                evidence_note="Ảnh chụp ca làm ngoài app",
+                attachment_ids=[(6, 0, [first.id, second.id])],
+            )
+        )
+        first.invalidate_recordset()
+        second.invalidate_recordset()
+        self.assertEqual(first.res_model, close._name)
+        self.assertEqual(first.res_id, close.id)
+        self.assertEqual(second.res_model, close._name)
+        self.assertEqual(second.res_id, close.id)
+        self.assertEqual(
+            close._evidence_display(),
+            "Ảnh chụp ca làm ngoài app\n"
+            "2 ảnh minh chứng: evidence-1.png, evidence-2.png",
+        )
+
+    def test_evidence_display_keeps_manual_attachment_text(self):
+        manual = self._make_attachment("manual.pdf")
+        close = self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
+            self._close_vals(
+                evidence_note="Ghi chú thủ công",
+                attachment_ids=[(6, 0, [manual.id])],
+            )
+        )
+        self.assertEqual(
+            close._evidence_display(),
+            "Ghi chú thủ công\nCó file đính kèm",
+        )
+        self.assertNotIn("ảnh minh chứng", close._evidence_display())
+
+    def test_export_bm02_includes_evidence_summary(self):
+        if not load_workbook:
+            self.skipTest("openpyxl not installed")
+        first = self._make_attachment(
+            "evidence-1.jpg", EVIDENCE_ATTACHMENT_DESCRIPTION,
+        )
+        second = self._make_attachment(
+            "evidence-2.jpg", EVIDENCE_ATTACHMENT_DESCRIPTION,
+        )
+        self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
+            self._close_vals(
+                evidence_note="Ca ngoài app",
+                attachment_ids=[(6, 0, [first.id, second.id])],
+            )
+        )
+        hub = self.env["hr.attendance.offsystem.hub"].with_user(self.captain).create({
+            "department_id": self.department.id,
+            "month_date": self.month,
+        })
+        hub.action_export_bm02()
+        content = BytesIO(base64.b64decode(hub.export_file))
+        sheet = load_workbook(content, data_only=True)["BM02"]
+        self.assertEqual(
+            sheet.cell(row=10, column=12).value,
+            "Ca ngoài app\n2 ảnh minh chứng: evidence-1.jpg, evidence-2.jpg",
+        )
+
+    def test_hr_unlink_deletes_linked_attachments(self):
+        attachment = self._make_attachment(
+            "evidence-1.png", EVIDENCE_ATTACHMENT_DESCRIPTION,
+        )
+        close = self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
+            self._close_vals(attachment_ids=[(6, 0, [attachment.id])])
+        )
+        attachment_id = attachment.id
+        close.with_user(self.hr_user).unlink()
+        self.assertFalse(
+            self.env["ir.attachment"].sudo().browse(attachment_id).exists()
+        )
+
+    def test_saved_close_cannot_change_evidence_fields(self):
+        attachment = self._make_attachment(
+            "evidence-1.png", EVIDENCE_ATTACHMENT_DESCRIPTION,
+        )
+        close = self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
+            self._close_vals(
+                evidence_note="Ghi chú ban đầu",
+                attachment_ids=[(6, 0, [attachment.id])],
+            )
+        )
+        with self.assertRaises(UserError):
+            close.write({"evidence_note": "Đổi ghi chú"})
+        with self.assertRaises(UserError):
+            close.with_user(self.hr_user).write({
+                "attachment_ids": [(5, 0, 0)],
+            })
+        self.assertEqual(close.evidence_note, "Ghi chú ban đầu")
+        self.assertIn(attachment, close.attachment_ids)

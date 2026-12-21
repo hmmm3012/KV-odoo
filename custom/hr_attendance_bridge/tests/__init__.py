@@ -2,6 +2,7 @@
 
 from . import test_bridge_action_aliases
 from . import test_chat_feedback
+from . import test_offsystem_evidence
 from . import test_whoami
 from . import test_yard_queue
 from . import test_timesheet_export

@@ -7,7 +7,10 @@ from odoo import http
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.http import request
 
-from odoo.addons.hr_attendance_bridge.models.attendance_bridge import BridgeHttpError
+from odoo.addons.hr_attendance_bridge.models.attendance_bridge import (
+    MAX_PROPOSAL_BODY_BYTES,
+    BridgeHttpError,
+)
 
 
 class AttendanceBridgeController(http.Controller):
@@ -50,8 +53,22 @@ class AttendanceBridgeController(http.Controller):
             )
         return env(user=claims["odoo_uid"])
 
-    def _body(self):
+    def _body(self, max_bytes=None):
+        if max_bytes is not None:
+            declared = request.httprequest.content_length
+            if declared is not None and declared > max_bytes:
+                raise BridgeHttpError(
+                    413,
+                    "payload_too_large",
+                    f"Request body is too large (max {max_bytes} bytes).",
+                )
         raw = request.httprequest.get_data(as_text=True)
+        if max_bytes is not None and len(raw.encode("utf-8")) > max_bytes:
+            raise BridgeHttpError(
+                413,
+                "payload_too_large",
+                f"Request body is too large (max {max_bytes} bytes).",
+            )
         if not raw:
             return {}
         try:
@@ -254,7 +271,7 @@ class AttendanceBridgeController(http.Controller):
     def create_proposal(self, **kwargs):
         def work():
             env = self._auth()
-            body = self._body()
+            body = self._body(max_bytes=MAX_PROPOSAL_BODY_BYTES)
             return self._json(env["hr.attendance.bridge"].create_proposal(body))
 
         return self._run(work)

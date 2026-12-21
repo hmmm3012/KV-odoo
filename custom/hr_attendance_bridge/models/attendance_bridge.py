@@ -16,9 +16,23 @@ from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.osv import expression
 from odoo.tools import float_compare
 
+from odoo.addons.hr_attendance_offsystem.models.offsystem_close import (
+    EVIDENCE_ATTACHMENT_DESCRIPTION,
+)
+
 PORTAL_TZ = pytz.timezone("Asia/Ho_Chi_Minh")
 ICP_JWT_SECRET = "hr_attendance_bridge.jwt_secret"
 PROPOSAL_TTL_MINUTES = 30
+MAX_PROPOSAL_BODY_BYTES = 21 * 1024 * 1024
+MAX_EVIDENCE_IMAGES = 3
+MAX_EVIDENCE_BYTES = 5 * 1024 * 1024
+EVIDENCE_NOTE_MAX_LENGTH = 2000
+EVIDENCE_MIME_TYPES = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/webp": "webp",
+}
+EVIDENCE_ITEM_FIELDS = {"file_name", "mime_type", "content_base64"}
 
 ACTION_METHODS = {
     "attendance.set_recognized_hours": "action_set_recognized_hours",
@@ -973,6 +987,9 @@ class HrAttendanceBridge(models.AbstractModel):
                     "check_in": self._format_dt(record.check_in),
                     "check_out": self._format_dt(record.check_out),
                     "session_state": record.session_state or "",
+                    "evidence_note": record.evidence_note or "",
+                    "attachment_count": len(record.attachment_ids),
+                    "attachment_names": sorted(record.attachment_ids.mapped("name")),
                 }
             )
         return {"closes": closes}
@@ -1119,6 +1136,147 @@ class HrAttendanceBridge(models.AbstractModel):
         return key.strip()
 
     @api.model
+    def _validate_evidence(self, evidence, action_type):
+        if evidence is None:
+            return []
+        if action_type != "attendance.offsystem_close":
+            raise BridgeHttpError(
+                400,
+                "invalid_input",
+                "evidence is only supported for attendance.offsystem_close.",
+            )
+        if not isinstance(evidence, list):
+            raise BridgeHttpError(
+                400, "invalid_input", "evidence must be a list of 1 to 3 images."
+            )
+        if not 1 <= len(evidence) <= MAX_EVIDENCE_IMAGES:
+            raise BridgeHttpError(
+                400, "invalid_input", "evidence must contain 1 to 3 images."
+            )
+        items = []
+        for index, item in enumerate(evidence):
+            label = f"evidence[{index}]"
+            if not isinstance(item, dict):
+                raise BridgeHttpError(
+                    400, "invalid_input", f"{label} must be an object."
+                )
+            unknown = sorted(set(item) - EVIDENCE_ITEM_FIELDS)
+            if unknown:
+                raise BridgeHttpError(
+                    400,
+                    "invalid_input",
+                    f"{label} has unsupported field(s): {', '.join(unknown)}.",
+                )
+            file_name = item.get("file_name")
+            if file_name is not None:
+                if not isinstance(file_name, str) or not file_name.strip():
+                    raise BridgeHttpError(
+                        400, "invalid_input", f"{label}.file_name must be a non-empty string."
+                    )
+                file_name = file_name.strip()
+                if (
+                    len(file_name) > 255
+                    or file_name in (".", "..")
+                    or re.search(r"[/\\\x00-\x1f\x7f]", file_name)
+                ):
+                    raise BridgeHttpError(
+                        400, "invalid_input", f"{label}.file_name is not safe."
+                    )
+            mime_type = item.get("mime_type")
+            if not isinstance(mime_type, str):
+                raise BridgeHttpError(
+                    400,
+                    "invalid_input",
+                    f"{label}.mime_type must be image/jpeg, image/png or image/webp.",
+                )
+            mime_type = mime_type.strip().lower()
+            if mime_type not in EVIDENCE_MIME_TYPES:
+                raise BridgeHttpError(
+                    400,
+                    "invalid_input",
+                    f"{label}.mime_type must be image/jpeg, image/png or image/webp.",
+                )
+            content = item.get("content_base64")
+            if not isinstance(content, str) or not content:
+                raise BridgeHttpError(
+                    400, "invalid_input", f"{label}.content_base64 is required."
+                )
+            try:
+                raw = base64.b64decode(content.encode("ascii"), validate=True)
+            except Exception:
+                raise BridgeHttpError(
+                    400, "invalid_input", f"{label}.content_base64 is not valid base64."
+                ) from None
+            if not raw:
+                raise BridgeHttpError(
+                    400, "invalid_input", f"{label} image is empty."
+                )
+            if len(raw) > MAX_EVIDENCE_BYTES:
+                raise BridgeHttpError(
+                    400,
+                    "invalid_input",
+                    f"{label} image exceeds the 5 MB limit.",
+                )
+            if not self._matches_evidence_mime(raw, mime_type):
+                raise BridgeHttpError(
+                    400,
+                    "invalid_input",
+                    f"{label} content does not match mime_type {mime_type}.",
+                )
+            items.append({
+                "mime_type": mime_type,
+                "raw": raw,
+                "extension": EVIDENCE_MIME_TYPES[mime_type],
+            })
+        return items
+
+    @api.model
+    def _matches_evidence_mime(self, raw, mime_type):
+        if mime_type == "image/jpeg":
+            return raw.startswith(b"\xff\xd8\xff")
+        if mime_type == "image/png":
+            return raw.startswith(b"\x89PNG\r\n\x1a\n")
+        if mime_type == "image/webp":
+            return (
+                len(raw) >= 12
+                and raw[:4] == b"RIFF"
+                and raw[8:12] == b"WEBP"
+            )
+        return False
+
+    @api.model
+    def _create_proposal_evidence(self, proposal, evidence_items):
+        Attachment = self.env["ir.attachment"]
+        for index, item in enumerate(evidence_items, start=1):
+            Attachment.create({
+                "name": f"evidence-{index}.{item['extension']}",
+                "description": EVIDENCE_ATTACHMENT_DESCRIPTION,
+                "type": "binary",
+                "datas": base64.b64encode(item["raw"]),
+                "mimetype": item["mime_type"],
+                "res_model": proposal._name,
+                "res_id": proposal.id,
+                "public": False,
+            })
+
+    @api.model
+    def _proposal_evidence_attachments(self, proposal_ids):
+        ids = [proposal_ids] if isinstance(proposal_ids, int) else list(proposal_ids)
+        if not ids:
+            return self.env["ir.attachment"]
+        return self.env["ir.attachment"].sudo().search([
+            ("res_model", "=", "hr.attendance.bridge.proposal"),
+            ("res_id", "in", ids),
+            ("res_field", "=", False),
+        ])
+
+    @api.model
+    def _delete_proposal_evidence(self, proposal_ids):
+        attachments = self._proposal_evidence_attachments(proposal_ids)
+        if attachments:
+            attachments.sudo().unlink()
+
+    @api.model
     def _expire_own(self):
         now = fields.Datetime.now()
         stale = self.env["hr.attendance.bridge.proposal"].search(
@@ -1130,6 +1288,7 @@ class HrAttendanceBridge(models.AbstractModel):
         )
         if stale:
             stale.sudo().write({"state": "expired"})
+            self._delete_proposal_evidence(stale.ids)
         return now
 
     @api.model
@@ -1349,6 +1508,22 @@ class HrAttendanceBridge(models.AbstractModel):
                     raise UserError(
                         self.env._("Không được chọn thời gian trong tương lai.")
                     )
+                evidence_note = args.get("evidence_note")
+                if evidence_note is None:
+                    evidence_note = ""
+                elif not isinstance(evidence_note, str):
+                    raise UserError(
+                        self.env._("evidence_note must be a string.")
+                    )
+                else:
+                    evidence_note = evidence_note.strip()
+                    if len(evidence_note) > EVIDENCE_NOTE_MAX_LENGTH:
+                        raise UserError(
+                            self.env._(
+                                "evidence_note is too long (max %(max)s characters).",
+                                max=EVIDENCE_NOTE_MAX_LENGTH,
+                            )
+                        )
                 stored_args = {
                     "employee_id": employee.id,
                     "department_id": department.id,
@@ -1356,6 +1531,8 @@ class HrAttendanceBridge(models.AbstractModel):
                     "check_out": fields.Datetime.to_string(check_out),
                     "reason": reason,
                 }
+                if evidence_note:
+                    stored_args["evidence_note"] = evidence_note
                 proposal_reason = reason
             else:
                 day = self._parse_date(args.get("date"))
@@ -1500,9 +1677,35 @@ class HrAttendanceBridge(models.AbstractModel):
         args = payload.get("arguments")
         if not isinstance(args, dict):
             raise BridgeHttpError(400, "invalid_input", "arguments must be an object.")
-
+        if "attachment_ids" in payload or "attachments" in payload:
+            raise BridgeHttpError(
+                400,
+                "invalid_input",
+                "Client attachment IDs are not accepted; send image bytes via evidence.",
+            )
+        raw_items = args.get("items")
+        argument_maps = [args] + (
+            [item for item in raw_items if isinstance(item, dict)]
+            if isinstance(raw_items, list)
+            else []
+        )
+        if any(
+            "attachment_ids" in item or "attachments" in item or "evidence" in item
+            for item in argument_maps
+        ):
+            raise BridgeHttpError(
+                400,
+                "invalid_input",
+                "Pass evidence only as top-level evidence, not inside arguments.",
+            )
+        evidence_items = self._validate_evidence(payload.get("evidence"), action_type)
+        if evidence_items and isinstance(raw_items, list):
+            raise BridgeHttpError(
+                400,
+                "invalid_input",
+                "evidence is only supported for a single attendance.offsystem_close proposal, not a batch.",
+            )
         try:
-            raw_items = args.get("items")
             batch_items = [item for item in raw_items if isinstance(item, dict)] if isinstance(raw_items, list) else []
             if len(batch_items) > 1:
                 stored_items = []
@@ -1533,27 +1736,38 @@ class HrAttendanceBridge(models.AbstractModel):
         except (UserError, ValidationError, ValueError, TypeError) as exc:
             raise BridgeHttpError(400, "invalid_input", str(exc)) from exc
 
+        if evidence_items:
+            stored_args["evidence_count"] = len(evidence_items)
         expires = fields.Datetime.now() + timedelta(minutes=PROPOSAL_TTL_MINUTES)
-        record = self.env["hr.attendance.bridge.proposal"].create(
-            {
-                "user_id": self.env.uid,
-                "attendance_id": attendance.id if attendance else False,
-                "action_type": action_type,
-                "method": method,
-                "arguments_json": json.dumps(stored_args, ensure_ascii=False),
-                "reason": proposal_reason,
-                "summary_vi": summary,
-                "expires_at": expires,
-                "task_id": payload.get("task_id") if isinstance(payload.get("task_id"), str) else False,
-                "request_id": payload.get("request_id") if isinstance(payload.get("request_id"), str) else False,
-            }
-        )
+        try:
+            with self.env.cr.savepoint():
+                record = self.env["hr.attendance.bridge.proposal"].create(
+                    {
+                        "user_id": self.env.uid,
+                        "attendance_id": attendance.id if attendance else False,
+                        "action_type": action_type,
+                        "method": method,
+                        "arguments_json": json.dumps(stored_args, ensure_ascii=False),
+                        "reason": proposal_reason,
+                        "summary_vi": summary,
+                        "expires_at": expires,
+                        "task_id": payload.get("task_id") if isinstance(payload.get("task_id"), str) else False,
+                        "request_id": payload.get("request_id") if isinstance(payload.get("request_id"), str) else False,
+                    }
+                )
+                if evidence_items:
+                    self._create_proposal_evidence(record, evidence_items)
+        except (BridgeHttpError, AccessError):
+            raise
+        except (UserError, ValidationError, ValueError, TypeError) as exc:
+            raise BridgeHttpError(400, "invalid_input", str(exc)) from exc
         return {
             "id": str(record.id),
             "action_type": record.action_type,
             "summary": record.summary_vi,
             "status": record.state,
             "expires_at": record.expires_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "evidence_count": len(evidence_items),
         }
 
     @api.model
@@ -1579,12 +1793,14 @@ class HrAttendanceBridge(models.AbstractModel):
         if method and self._canonical_method(method) != method_name:
             raise BridgeHttpError(400, "invalid_input", "Method does not match proposal.")
         if state == "expired":
+            self._delete_proposal_evidence(pid)
             raise BridgeHttpError(409, "expired", "Proposal has expired.")
         if state == "pending" and expires_at < now:
             self.env.cr.execute(
                 "UPDATE hr_attendance_bridge_proposal SET state = 'expired' WHERE id = %s",
                 (pid,),
             )
+            self._delete_proposal_evidence(pid)
             raise BridgeHttpError(409, "expired", "Proposal has expired.")
         if state == "processing" and claim_key == key:
             return {"status": "processing", "method": method_name}
@@ -1603,7 +1819,7 @@ class HrAttendanceBridge(models.AbstractModel):
         return {"status": "processing", "method": method_name}
 
     @api.model
-    def _apply_stored_write(self, action_type, args, attendance):
+    def _apply_stored_write(self, action_type, args, attendance, proposal=None):
         if not isinstance(args, dict):
             raise UserError(self.env._("Invalid proposal arguments."))
         reason = (args.get("reason") or "").strip()
@@ -1661,17 +1877,25 @@ class HrAttendanceBridge(models.AbstractModel):
                 raise UserError(self.env._("Invalid off-system close target."))
             check_in = self._parse_datetime(args.get("check_in"), "check_in")
             check_out = self._parse_datetime(args.get("check_out"), "check_out")
+            evidence_note = args.get("evidence_note")
+            if evidence_note is not None and not isinstance(evidence_note, str):
+                raise UserError(self.env._("Invalid evidence_note."))
+            close_vals = {
+                "employee_id": employee.id,
+                "department_id": department.id,
+                "check_in": check_in,
+                "check_out": check_out,
+                "reason": reason,
+            }
+            if evidence_note and evidence_note.strip():
+                close_vals["evidence_note"] = evidence_note.strip()
+            if proposal:
+                attachment_ids = proposal._evidence_attachments().ids
+                if attachment_ids:
+                    close_vals["attachment_ids"] = [(6, 0, attachment_ids)]
             self.env["hr.attendance.offsystem.close"].with_context(
                 tz="Asia/Ho_Chi_Minh"
-            ).create(
-                {
-                    "employee_id": employee.id,
-                    "department_id": department.id,
-                    "check_in": check_in,
-                    "check_out": check_out,
-                    "reason": reason,
-                }
-            )
+            ).create(close_vals)
         elif action_type == "attendance.allowance_set":
             employee = self.env["hr.employee"].browse(
                 int(args.get("employee_id") or 0)
@@ -1802,6 +2026,7 @@ class HrAttendanceBridge(models.AbstractModel):
                 400, "invalid_input", "Proposal has already been confirmed."
             )
         if state == "expired":
+            self._delete_proposal_evidence(pid)
             raise BridgeHttpError(409, "expired", "Proposal has expired.")
         if state == "pending":
             if expires_at < now:
@@ -1809,6 +2034,7 @@ class HrAttendanceBridge(models.AbstractModel):
                     "UPDATE hr_attendance_bridge_proposal SET state = 'expired' WHERE id = %s",
                     (pid,),
                 )
+                self._delete_proposal_evidence(pid)
                 raise BridgeHttpError(409, "expired", "Proposal has expired.")
             raise BridgeHttpError(
                 400, "invalid_input", "Proposal has not been claimed."
@@ -1822,6 +2048,7 @@ class HrAttendanceBridge(models.AbstractModel):
                 "UPDATE hr_attendance_bridge_proposal SET state = 'expired' WHERE id = %s",
                 (pid,),
             )
+            self._delete_proposal_evidence(pid)
             raise BridgeHttpError(409, "expired", "Proposal has expired.")
         if claim_key and claim_key != key:
             raise BridgeHttpError(
@@ -1877,7 +2104,7 @@ class HrAttendanceBridge(models.AbstractModel):
                     attendance = proposal.attendance_id if action_type in SESSION_ACTIONS else False
                     if action_type in SESSION_ACTIONS and not attendance:
                         raise UserError(self.env._("Invalid proposal target."))
-                    self._apply_stored_write(action_type, args, attendance)
+                    self._apply_stored_write(action_type, args, attendance, proposal=proposal)
         except AccessError as exc:
             proposal.sudo().write(
                 {
@@ -1928,12 +2155,14 @@ class HrAttendanceBridge(models.AbstractModel):
             raise BridgeHttpError(400, "invalid_input", "Unknown proposal.")
         state, expires_at = row
         if state == "expired":
+            self._delete_proposal_evidence(pid)
             raise BridgeHttpError(409, "expired", "Proposal has expired.")
         if state == "pending" and expires_at < now:
             self.env.cr.execute(
                 "UPDATE hr_attendance_bridge_proposal SET state = 'expired' WHERE id = %s",
                 (pid,),
             )
+            self._delete_proposal_evidence(pid)
             raise BridgeHttpError(409, "expired", "Proposal has expired.")
         if state != "pending":
             raise BridgeHttpError(
@@ -1943,4 +2172,5 @@ class HrAttendanceBridge(models.AbstractModel):
             "UPDATE hr_attendance_bridge_proposal SET state = 'dismissed' WHERE id = %s",
             (pid,),
         )
+        self._delete_proposal_evidence(pid)
         return {"status": "dismissed"}

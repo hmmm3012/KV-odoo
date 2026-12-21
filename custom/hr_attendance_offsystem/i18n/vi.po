@@ -30,3 +30,11 @@ msgstr "Chốt công ngoài"
 #: model:ir.model.fields,field_description:hr_attendance_offsystem.field_hr_attendance_offsystem_close__reason
 msgid "Lý do"
 msgstr "Lý do"
+
+#. module: hr_attendance_offsystem
+msgid "Có file đính kèm"
+msgstr "Có file đính kèm"
+
+#. module: hr_attendance_offsystem
+msgid "%(count)d ảnh minh chứng: %(names)s"
+msgstr "%(count)d ảnh minh chứng: %(names)s"
