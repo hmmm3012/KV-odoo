@@ -146,6 +146,22 @@ class AttendanceBridgeController(http.Controller):
         return self._run(work)
 
     @http.route(
+        "/attendance/timesheet-export",
+        type="http",
+        auth="public",
+        methods=["GET"],
+        csrf=False,
+        save_session=False,
+    )
+    def timesheet_export(self, **kwargs):
+        def work():
+            env = self._auth()
+            args = request.httprequest.args
+            return self._json(env["hr.attendance.bridge"].export_timesheet(args))
+
+        return self._run(work)
+
+    @http.route(
         "/attendance/offsystem-closes",
         type="http",
         auth="public",

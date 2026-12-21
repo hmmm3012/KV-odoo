@@ -816,7 +816,29 @@ class HrAttendanceBridge(models.AbstractModel):
         }
 
     @api.model
-    def lookup_timesheet(self, args):
+    def _serialize_timesheet(self, department, yard, date_from, date_to, payload):
+        blocks = []
+        for section_id, label in TIMESHEET_SECTIONS:
+            rows = payload.get(section_id) or []
+            blocks.append(
+                {
+                    "id": section_id,
+                    "label": label,
+                    "rows": [self._serialize_timesheet_row(row) for row in rows],
+                }
+            )
+        return {
+            "yard": department.name or yard,
+            "date_from": fields.Date.to_string(date_from),
+            "date_to": fields.Date.to_string(date_to),
+            "dates": [
+                fields.Date.to_string(day) for day in payload.get("dates") or []
+            ],
+            "blocks": blocks,
+        }
+
+    @api.model
+    def _timesheet_request(self, args):
         yard = (args.get("yard") or "").strip()
         if not yard:
             raise BridgeHttpError(400, "invalid_input", "yard is required.")
@@ -827,6 +849,11 @@ class HrAttendanceBridge(models.AbstractModel):
                 400, "invalid_input", "date_to is before date_from."
             )
         department = self._department(self.env, yard)
+        return yard, date_from, date_to, department
+
+    @api.model
+    def lookup_timesheet(self, args):
+        yard, date_from, date_to, department = self._timesheet_request(args)
         wizard = None
         try:
             wizard = self.env["hr.attendance.timesheet.wizard"].create(
@@ -837,28 +864,54 @@ class HrAttendanceBridge(models.AbstractModel):
                 }
             )
             payload = wizard._prepare_timesheet()
-            blocks = []
-            for section_id, label in TIMESHEET_SECTIONS:
-                rows = payload.get(section_id) or []
-                blocks.append(
-                    {
-                        "id": section_id,
-                        "label": label,
-                        "rows": [
-                            self._serialize_timesheet_row(row) for row in rows
-                        ],
-                    }
-                )
             return {
-                "timesheet": {
-                    "yard": department.name or yard,
-                    "date_from": fields.Date.to_string(date_from),
-                    "date_to": fields.Date.to_string(date_to),
-                    "dates": [
-                        fields.Date.to_string(day) for day in payload.get("dates") or []
-                    ],
-                    "blocks": blocks,
+                "timesheet": self._serialize_timesheet(
+                    department, yard, date_from, date_to, payload
+                )
+            }
+        except AccessError as exc:
+            raise BridgeHttpError(403, "forbidden", str(exc)) from exc
+        except (UserError, ValidationError, ValueError, TypeError) as exc:
+            raise BridgeHttpError(400, "invalid_input", str(exc)) from exc
+        finally:
+            if wizard:
+                wizard.sudo().unlink()
+
+    @api.model
+    def export_timesheet(self, args):
+        """Run the same export as the web button "Xuất bảng công" under env.user.
+
+        The wizard's action_export() and _render_xlsx() are the exact code the
+        button and /hr_attendance_portal/timesheet/<id> call, so permissions,
+        date limits, workbook contents and formatting stay identical.
+        """
+        yard, date_from, date_to, department = self._timesheet_request(args)
+        wizard = None
+        try:
+            wizard = self.env["hr.attendance.timesheet.wizard"].create(
+                {
+                    "department_id": department.id,
+                    "date_from": date_from,
+                    "date_to": date_to,
                 }
+            )
+            wizard.action_export()
+            content = wizard._render_xlsx()
+            file_name = wizard._filename()
+            payload = wizard._prepare_timesheet()
+            return {
+                "file": {
+                    "file_name": file_name,
+                    "mime_type": (
+                        "application/vnd.openxmlformats-officedocument."
+                        "spreadsheetml.sheet"
+                    ),
+                    "content_base64": base64.b64encode(content).decode("ascii"),
+                    "size": len(content),
+                },
+                "timesheet": self._serialize_timesheet(
+                    department, yard, date_from, date_to, payload
+                ),
             }
         except AccessError as exc:
             raise BridgeHttpError(403, "forbidden", str(exc)) from exc
