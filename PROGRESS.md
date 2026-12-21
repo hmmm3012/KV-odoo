@@ -10,6 +10,13 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 ## Nhật ký phiên
 
+### 2026-12-21 — Xuất bảng công giống nút web (`hr_attendance_bridge` 19.0.1.6.0)
+
+- Thêm `GET /attendance/timesheet-export`: tạo `hr.attendance.timesheet.wizard` theo user trong token, gọi `action_export()` rồi `_render_xlsx()` và `_filename()` (đúng code nút «Xuất bảng công» và controller `/hr_attendance_portal/timesheet/<id>`), trả file base64 + metadata + sáu mục bảng công. Không tự dựng lại workbook; kiểm tra quyền bãi/ngày/62 ngày do wizard lo.
+- Manifest `19.0.1.5.1` → `19.0.1.6.0`. Test `custom/hr_attendance_bridge/tests/test_timesheet_export.py`: so khớp workbook/file name với `_render_xlsx()`/`_filename()` của wizard, tháng đủ dùng `BCC T9.2026 ...`, captain bị 403 ở bãi khác, khoảng đảo/quá 62 ngày bị 400, officer xuất được mọi bãi.
+- Feature `bridge-timesheet-export` để `not_started` vì `attendance-chatbot-19` đang `in_progress`. Kiểm chứng local: ruff, compileall, invariants, i18n PASS; `--skip-runtime` chỉ thiếu xpath_check vì sparse checkout không có Odoo source/đủ module (CI self-hosted chạy đủ). Không deploy staging/production.
+- So sánh staging read-only (AEONBT 14/12–20/12/2026): file qua agent `exportAttendanceTimesheet` (proxy gọi đúng wizard method trên staging, rollback transaction) và file nút web cùng `action_export()`/`_render_xlsx()`: `xl/worksheets/sheet1.xml`, `xl/styles.xml`, `sharedStrings.xml`, `workbook.xml` giống từng byte; chỉ `docProps/core.xml` khác timestamp tạo file (xlsxwriter ghi giờ hiện tại). File name web `BCC 14122026-20122026 AEONBT.xlsx` được agent đổi sang `BCC-14122026-20122026-AEONBT.xlsx` cho hợp đồng attachment ASCII; nội dung workbook giống hệt.
+
 ### 2026-12-21 — Lý do khóa ca rõ ràng + mã lý do trên bridge
 
 - `hr.attendance.bridge._edit_block_details` tách `edit_block_code` (`closed`, `denied`, `outside_edit_window`, `other_yard`, `no_permission`, hoặc rỗng) và `edit_block_reason` tiếng Việt rõ ràng; bỏ câu «ngoài bãi hoặc cửa sổ sửa».

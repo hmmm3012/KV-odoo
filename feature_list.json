@@ -626,6 +626,22 @@
       ],
       "evidence": [],
       "notes": "Owner shift-answer feedback 2026-12-21. odoo-agent maps edit_block_code and legacy wording to clear Vietnamese. Left not_started because attendance-chatbot-19 is already in_progress (WIP=1)."
+    },
+    {
+      "id": "bridge-timesheet-export",
+      "priority": 22,
+      "area": "hr_attendance_bridge",
+      "phase": 5,
+      "title": "Timesheet export endpoint matches the Xuất bảng công web button",
+      "user_visible_behavior": "GET /attendance/timesheet-export?yard=&date_from=&date_to= creates hr.attendance.timesheet.wizard as the delegated user, calls the same action_export() and _render_xlsx() code as the web button Xuất bảng công, and returns {file:{file_name,mime_type,content_base64,size},timesheet}. A user who cannot press the button gets 403; inverted or over-62-day ranges get 400.",
+      "status": "not_started",
+      "passes": false,
+      "verification": [
+        "./scripts/agent-verify.sh hr_attendance_bridge --skip-runtime",
+        "./scripts/agent-verify.sh hr_attendance_bridge"
+      ],
+      "evidence": [],
+      "notes": "Owner feedback on odoo-agent #25: reuse the button export. Left not_started because attendance-chatbot-19 is in_progress (WIP=1)."
     }
   ]
 }
