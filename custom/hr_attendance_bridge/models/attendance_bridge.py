@@ -311,14 +311,36 @@ class HrAttendanceBridge(models.AbstractModel):
         return self.env["hr.attendance"]._local_day(start)
 
     @api.model
-    def _edit_block_reason(self, attendance):
+    def _edit_block_details(self, attendance):
         if attendance.session_state == "closed":
-            return "Ca đã đóng."
+            return "closed", "Ca đã đóng."
         if attendance.session_state == "denied":
-            return "Ca đã bị từ chối."
-        if not attendance.can_decide_session:
-            return "Bạn không được sửa ca này (ngoài bãi hoặc cửa sổ sửa)."
-        return ""
+            return "denied", "Ca đã bị từ chối."
+        if attendance.can_decide_session:
+            return "", ""
+        user = self.env.user
+        is_hr = user.has_group("hr_attendance.group_hr_attendance_officer")
+        is_captain = user.has_group("hr_attendance_portal.group_hr_attendance_site_captain")
+        if not is_hr and not is_captain:
+            return "no_permission", "Bạn không có quyền sửa ca này."
+        if not attendance._user_owns_validating_lot():
+            return "other_yard", "Ca thuộc bãi khác, bạn không có quyền sửa."
+        if not attendance._captain_edit_window_open():
+            company = attendance.employee_id.company_id or self.env.company
+            days = max(0, company.attendance_captain_edit_days or 0)
+            return (
+                "outside_edit_window",
+                f"Đã quá hạn sửa (chỉ sửa được trong {days} ngày).",
+            )
+        return "no_permission", "Bạn không có quyền sửa ca này."
+
+    @api.model
+    def _edit_block_reason(self, attendance):
+        return self._edit_block_details(attendance)[1]
+
+    @api.model
+    def _edit_block_code(self, attendance):
+        return self._edit_block_details(attendance)[0]
 
     @api.model
     def _serialize_attendance(self, env, attendance):
@@ -355,6 +377,7 @@ class HrAttendanceBridge(models.AbstractModel):
             "effective_check_out": self._format_dt(
                 attendance.effective_check_out or attendance.check_out
             ),
+            "edit_block_code": self._edit_block_code(attendance),
             "edit_block_reason": self._edit_block_reason(attendance),
             "can_decide_session": bool(attendance.can_decide_session),
             "can_review_overtime": bool(attendance.can_review_overtime),
