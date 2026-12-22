@@ -7,6 +7,8 @@ PROFILE_KEYS = {
     "name",
     "emp_code",
     "job",
+    "login",
+    "email",
     "roles",
     "yards",
     "yards_unrestricted",
@@ -27,6 +29,7 @@ class TestAttendanceBridgeWhoami(TransactionCase):
             cls.env,
             login="whoami_bridge_captain",
             name="Captain Login",
+            email="captain@example.com",
             groups="hr_attendance_portal.group_hr_attendance_site_captain",
         )
         cls.captain.sudo().write({
@@ -43,6 +46,7 @@ class TestAttendanceBridgeWhoami(TransactionCase):
             cls.env,
             login="whoami_bridge_officer",
             name="Officer Login",
+            email="officer@example.com",
             groups="hr_attendance.group_hr_attendance_officer,hr.group_hr_user",
         )
         cls.officer.sudo().write({
@@ -52,12 +56,14 @@ class TestAttendanceBridgeWhoami(TransactionCase):
             cls.env,
             login="whoami_bridge_plain",
             name="Tran Thi B",
+            email="plain@example.com",
             groups="base.group_user",
         )
         cls.admin_user = new_test_user(
             cls.env,
             login="whoami_bridge_admin",
             name="Settings User",
+            email="admin@example.com",
             groups="base.group_system",
         )
 
@@ -76,6 +82,8 @@ class TestAttendanceBridgeWhoami(TransactionCase):
             "name": "Nguyen Van A",
             "emp_code": "NV001",
             "job": "Đội trưởng",
+            "login": "whoami_bridge_captain",
+            "email": "captain@example.com",
             "roles": ["site_captain"],
             "yards": ["AEONBT"],
             "yards_unrestricted": False,
@@ -89,6 +97,8 @@ class TestAttendanceBridgeWhoami(TransactionCase):
         self.assertEqual(set(profile), PROFILE_KEYS)
         self.assertEqual(profile["odoo_uid"], self.officer.id)
         self.assertEqual(profile["name"], "Officer Login")
+        self.assertEqual(profile["login"], "whoami_bridge_officer")
+        self.assertEqual(profile["email"], "officer@example.com")
         self.assertEqual(profile["roles"], ["hr_officer"])
         self.assertEqual(profile["yards"], [])
         self.assertTrue(profile["yards_unrestricted"])
@@ -102,6 +112,8 @@ class TestAttendanceBridgeWhoami(TransactionCase):
         self.assertEqual(set(profile), PROFILE_KEYS)
         self.assertEqual(profile["odoo_uid"], self.plain.id)
         self.assertEqual(profile["name"], "Tran Thi B")
+        self.assertEqual(profile["login"], "whoami_bridge_plain")
+        self.assertEqual(profile["email"], "plain@example.com")
         self.assertEqual(profile["emp_code"], "")
         self.assertEqual(profile["job"], "")
         self.assertEqual(profile["roles"], [])
@@ -119,3 +131,5 @@ class TestAttendanceBridgeWhoami(TransactionCase):
         self.assertTrue(profile["can_read_kpi"])
         self.assertEqual(profile["odoo_uid"], self.admin_user.id)
         self.assertEqual(profile["name"], "Settings User")
+        self.assertEqual(profile["login"], "whoami_bridge_admin")
+        self.assertEqual(profile["email"], "admin@example.com")

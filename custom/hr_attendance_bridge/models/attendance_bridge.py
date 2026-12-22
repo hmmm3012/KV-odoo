@@ -438,6 +438,7 @@ class HrAttendanceBridge(models.AbstractModel):
         """
         user = self.env.user
         name, emp_code, job = self._whoami_identity(user)
+        login, email = self._whoami_contact(user)
         is_officer = user.has_group(
             "hr_attendance.group_hr_attendance_officer"
         ) or user.has_group("base.group_system")
@@ -457,6 +458,8 @@ class HrAttendanceBridge(models.AbstractModel):
             "name": name,
             "emp_code": emp_code,
             "job": job,
+            "login": login,
+            "email": email,
             "roles": roles,
             "yards": yards,
             "yards_unrestricted": bool(is_officer),
@@ -523,6 +526,26 @@ class HrAttendanceBridge(models.AbstractModel):
             job = safe.job_id
             job_name = (job.name or "") if job else ""
             return safe.name or "", safe.emp_code or "", job_name
+
+    @api.model
+    def _whoami_contact(self, user):
+        """Login and email of the token user, best effort.
+
+        Additive identity fields so the Platform admin console can label an
+        Odoo identity with a human name/email instead of only the raw uid.
+        Both fields are self-readable on res.users; a missing or unreadable
+        field degrades to an empty string and is never logged.
+        """
+
+        def read(field_name):
+            if field_name not in user._fields:
+                return ""
+            try:
+                return user[field_name] or ""
+            except (AccessError, KeyError):
+                return ""
+
+        return read("login"), read("email")
 
     @api.model
     def _whoami_yard_names(self, user):
