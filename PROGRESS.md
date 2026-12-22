@@ -10,6 +10,11 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 ## Nhật ký phiên
 
+### 2026-12-22 — Tìm user Odoo cho admin console Platform (`hr_attendance_bridge` 19.0.1.9.0)
+
+- Thêm `POST /platform/users/lookup` (token riêng `aud=odoo-bridge`, `scope=odoo.users.lookup`), chỉ trả user nội bộ đang hoạt động. Chi tiết ở `docs/ARCHITECTURE.md`.
+- Chạy test runtime trên Docker local (image `odoo:19`, DB trắng): 39 test, 10 test mới đều đạt; 5 test cũ lỗi giống hệt trên `19.0-upgrade` chưa sửa. DB trắng phải bỏ record `menu_hr_overtime_to_approve` của `hr_attendance_portal` mới cài được. Chưa chạy `agent-verify.sh` trên server công ty; bắt buộc trước khi deploy.
+
 ### 2026-12-22 — PR chỉ còn check tĩnh
 
 - Job `odoo-tests` (self-hosted) rời khỏi PR và push, chuyển sang `.github/workflows/odoo19-runtime.yml` chạy tay. Chưa có runner nên job này chỉ xếp hàng 24 giờ rồi bị hủy; câu «CI self-hosted chạy đủ» trong các mục cũ không còn đúng.

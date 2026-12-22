@@ -8,10 +8,11 @@ import math
 import os
 import re
 import time
+import unicodedata
 from datetime import datetime, timedelta
 
 import pytz
-from odoo import api, fields, models
+from odoo import SUPERUSER_ID, api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.osv import expression
 from odoo.tools import float_compare
@@ -22,6 +23,16 @@ from odoo.addons.hr_attendance_offsystem.models.offsystem_close import (
 
 PORTAL_TZ = pytz.timezone("Asia/Ho_Chi_Minh")
 ICP_JWT_SECRET = "hr_attendance_bridge.jwt_secret"
+# Platform admin directory lookup. Its own aud + scope keep these tokens and the
+# per-user delegation tokens (aud odoo-agent) from ever standing in for each other.
+PLATFORM_TOKEN_ISSUER = "platform"
+PLATFORM_TOKEN_AUDIENCE = "odoo-bridge"
+USER_LOOKUP_SCOPE = "odoo.users.lookup"
+PLATFORM_TOKEN_MAX_TTL_SECONDS = 65  # 60 s plus clock skew
+USER_LOOKUP_DEFAULT_LIMIT = 20
+USER_LOOKUP_MAX_LIMIT = 50
+USER_LOOKUP_MAX_QUERY = 100
+MAX_USER_LOOKUP_BODY_BYTES = 4 * 1024
 PROPOSAL_TTL_MINUTES = 30
 MAX_PROPOSAL_BODY_BYTES = 21 * 1024 * 1024
 MAX_EVIDENCE_IMAGES = 3
@@ -103,7 +114,11 @@ class HrAttendanceBridge(models.AbstractModel):
         return secret
 
     @api.model
-    def verify_token(self, raw):
+    def _verified_payload(self, raw):
+        """Payload of an unexpired HS256 token signed with our secret, or None.
+
+        Callers must still check aud and the claims they rely on.
+        """
         secret = self._secret()
         if not secret or not isinstance(raw, str):
             return None
@@ -143,8 +158,14 @@ class HrAttendanceBridge(models.AbstractModel):
             return None
         if not math.isfinite(exp) or exp <= time.time():
             return None
-        if payload.get("aud") != "odoo-agent":
+        return payload
+
+    @api.model
+    def verify_token(self, raw):
+        payload = self._verified_payload(raw)
+        if payload is None or payload.get("aud") != "odoo-agent":
             return None
+        exp = payload["exp"]
         sub = payload.get("sub")
         if not isinstance(sub, str) or not sub.strip():
             return None
@@ -152,6 +173,21 @@ class HrAttendanceBridge(models.AbstractModel):
         if isinstance(uid, bool) or not isinstance(uid, int) or uid <= 0:
             return None
         return {"sub": sub, "aud": "odoo-agent", "exp": exp, "odoo_uid": uid}
+
+    @api.model
+    def _verify_platform_token(self, raw, scope):
+        """True for a short-lived token Platform signed for itself with `scope`.
+
+        It names no Odoo user, so it is accepted only by routes that ask for it.
+        """
+        payload = self._verified_payload(raw)
+        return bool(
+            payload is not None
+            and payload.get("iss") == PLATFORM_TOKEN_ISSUER
+            and payload.get("aud") == PLATFORM_TOKEN_AUDIENCE
+            and payload.get("scope") == scope
+            and payload["exp"] <= time.time() + PLATFORM_TOKEN_MAX_TTL_SECONDS
+        )
 
     # -- parsing / scope ------------------------------------------------
     @api.model
@@ -562,6 +598,90 @@ class HrAttendanceBridge(models.AbstractModel):
         except AccessError:
             visible = departments.sudo().exists()
             return [department.name or "" for department in visible]
+
+    @api.model
+    def _fold_text(self, value):
+        """Lowercase without Vietnamese accents, so "nguyen" finds "Nguyễn"."""
+        text = unicodedata.normalize("NFD", str(value or "").lower())
+        text = "".join(char for char in text if not unicodedata.combining(char))
+        return " ".join(text.replace("đ", "d").split())
+
+    @api.model
+    def _lookup_platform_users(self, payload):
+        """Active internal users for the Platform admin console.
+
+        {"q": text, "limit": n} searches name, login and email; {"odoo_uid": n}
+        reads one user. The route has checked the Platform token. Only the
+        identifying fields below leave Odoo. Portal/public users, archived users
+        and OdooBot are never returned, so they cannot be linked.
+
+        Keep the leading underscore: this reads with sudo, and a public method
+        would let any logged-in user call it over RPC.
+        """
+        unknown = set(payload) - {"q", "limit", "odoo_uid"}
+        if unknown:
+            raise BridgeHttpError(
+                400, "invalid_input", f"{sorted(unknown)[0]} is not allowed."
+            )
+        domain = [
+            ("active", "=", True),
+            ("share", "=", False),
+            ("id", "!=", SUPERUSER_ID),
+        ]
+        words = []
+        limit = USER_LOOKUP_DEFAULT_LIMIT
+        if "odoo_uid" in payload:
+            if len(payload) > 1:
+                raise BridgeHttpError(
+                    400, "invalid_input", "odoo_uid cannot be combined with q or limit."
+                )
+            uid = payload["odoo_uid"]
+            if isinstance(uid, bool) or not isinstance(uid, int) or not 0 < uid < 2**31:
+                raise BridgeHttpError(
+                    400, "invalid_input", "odoo_uid must be a positive integer."
+                )
+            domain.append(("id", "=", uid))
+        else:
+            query = payload.get("q", "")
+            if not isinstance(query, str) or len(query) > USER_LOOKUP_MAX_QUERY:
+                raise BridgeHttpError(
+                    400,
+                    "invalid_input",
+                    f"q must be text of at most {USER_LOOKUP_MAX_QUERY} characters.",
+                )
+            words = self._fold_text(query).split()
+            limit = payload.get("limit", USER_LOOKUP_DEFAULT_LIMIT)
+            if (
+                isinstance(limit, bool)
+                or not isinstance(limit, int)
+                or not 1 <= limit <= USER_LOOKUP_MAX_LIMIT
+            ):
+                raise BridgeHttpError(
+                    400,
+                    "invalid_input",
+                    f"limit must be between 1 and {USER_LOOKUP_MAX_LIMIT}.",
+                )
+        # Matched here rather than with ilike: the database has no unaccent, and
+        # most names carry accents. The internal user list is small.
+        rows = [
+            {
+                "odoo_uid": user.id,
+                "name": user.name or "",
+                "login": user.login or "",
+                "email": user.email or "",
+            }
+            for user in self.env["res.users"].sudo().search(domain, order="name, id")
+        ]
+        if words:
+            rows = [
+                row
+                for row in rows
+                if all(
+                    word in self._fold_text(f"{row['name']} {row['login']} {row['email']}")
+                    for word in words
+                )
+            ]
+        return {"users": rows[:limit], "has_more": len(rows) > limit}
 
     @api.model
     def lookup_employees(self, args):

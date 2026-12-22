@@ -9,6 +9,8 @@ from odoo.http import request
 
 from odoo.addons.hr_attendance_bridge.models.attendance_bridge import (
     MAX_PROPOSAL_BODY_BYTES,
+    MAX_USER_LOOKUP_BODY_BYTES,
+    USER_LOOKUP_SCOPE,
     BridgeHttpError,
 )
 
@@ -33,15 +35,22 @@ class AttendanceBridgeController(http.Controller):
                 {"error": "invalid_input", "message": str(exc)}, status=400
             )
 
-    def _auth(self):
+    def _bearer(self):
         header = request.httprequest.headers.get("Authorization") or ""
         match = re.match(r"^Bearer\s+(\S+)$", header.strip(), re.I)
-        if not match:
+        return match.group(1) if match else None
+
+    def _auth_platform(self, scope):
+        if not request.env["hr.attendance.bridge"]._verify_platform_token(
+            self._bearer(), scope
+        ):
             raise BridgeHttpError(
-                401, "unauthenticated", "Delegation token is missing or invalid."
+                401, "unauthenticated", "Platform token is missing or invalid."
             )
+
+    def _auth(self):
         env = request.env
-        claims = env["hr.attendance.bridge"].verify_token(match.group(1))
+        claims = env["hr.attendance.bridge"].verify_token(self._bearer())
         if not claims:
             raise BridgeHttpError(
                 401, "unauthenticated", "Delegation token is missing or invalid."
@@ -95,6 +104,25 @@ class AttendanceBridgeController(http.Controller):
         def work():
             env = self._auth()
             return self._json(env["hr.attendance.bridge"].whoami_profile())
+
+        return self._run(work)
+
+    # POST keeps the searched name or email out of access logs.
+    @http.route(
+        "/platform/users/lookup",
+        type="http",
+        auth="public",
+        methods=["POST"],
+        csrf=False,
+        save_session=False,
+    )
+    def platform_users_lookup(self, **kwargs):
+        def work():
+            self._auth_platform(USER_LOOKUP_SCOPE)
+            body = self._body(max_bytes=MAX_USER_LOOKUP_BODY_BYTES)
+            return self._json(
+                request.env["hr.attendance.bridge"]._lookup_platform_users(body)
+            )
 
         return self._run(work)
 

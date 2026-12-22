@@ -6,3 +6,4 @@ from . import test_offsystem_evidence
 from . import test_whoami
 from . import test_yard_queue
 from . import test_timesheet_export
+from . import test_platform_user_lookup
