@@ -17,11 +17,13 @@
 
 ### Cursor team (GitHub Actions self-hosted)
 
+Chỉ áp dụng cho workflow chạy tay `.github/workflows/odoo19-runtime.yml`; hiện chưa có runner nên chưa dùng được. PR không chạy các bước này.
+
 Trong repo **Settings → Secrets and variables → Actions** (runner `kv-odoo19`):
 
 1. **Secret** `STAGING_HARNESS_LOGIN` = `user:password`
 2. **Secret** (nếu curl qua `odoo.psm.im`) `STAGING_BASIC_AUTH_USER`, `STAGING_BASIC_AUTH_PASSWORD`
-3. **Variable** `STAGING_HARNESS_WEB` = `1` khi muốn job CI chạy Tier 2 sau merge (cần Chromium trên runner)
+3. **Variable** `STAGING_HARNESS_WEB` = `1` khi muốn lần chạy tay có Tier 2 (cần Chromium trên runner)
 
 ### Debian deploy (`/home/debian1/kv-odoo-19-upgrade`)
 

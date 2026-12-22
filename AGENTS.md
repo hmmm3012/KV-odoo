@@ -42,6 +42,10 @@ Không sửa core `odoo/` hay `addons/`.
 ## Kiểm chứng
 
 - Khởi động / kiểm tra nền: `./init.sh`
+- **Check trên PR chỉ là kiểm tra tĩnh** (job `static` trong `.github/workflows/odoo19-ci.yml`). PR xanh **không** có nghĩa là test Odoo đã chạy.
+- **Bắt buộc trước mọi lần deploy (staging và production):** chạy test runtime trên server công ty, đúng commit sắp deploy: `./scripts/agent-verify.sh <ten_module>` cho từng module thay đổi, hoặc `--all`. Chưa chạy hoặc còn đỏ thì không deploy. Không có job tự động nào làm thay bước này.
+- `./scripts/agent-verify.sh --skip-runtime <ten_module>` chỉ chạy cổng tĩnh (không cần Docker), **không thay thế** test runtime.
+- **GitHub:** đọc check của PR đúng một lần, không `--watch`, `sleep` hay hỏi lặp lại; kiểm chứng local là cổng chặn. Không chờ "no checks reported", job self-hosted đang xếp hàng, hay check bị chặn vì billing.
 - Kiểm chứng đầy đủ theo module trên DB tạm: `./scripts/agent-verify.sh <ten_module>`; tất cả module: `--all`
 - Tạo/xóa DB tạm, làm mới template: `./scripts/agent-reset-testdb.sh --create` / `--drop <name>` / `--refresh-template`
 - Template có tươi không: `./scripts/check-template-freshness.sh`
@@ -68,4 +72,4 @@ Không sửa core `odoo/` hay `addons/`.
 - `scripts/agent-verify.sh`, `scripts/agent-reset-testdb.sh` — kiểm chứng đầy đủ trên DB tạm
 - `docs/QUALITY.md`, `docs/clean-state-checklist.md`, `docs/PR-REVIEW-PRODUCTION.md`, `session-handoff.md`
 - `scripts/cleanup.sh`, `scripts/check-i18n-vi.py`, `scripts/check-doc-drift.py`
-- `.github/workflows/odoo19-ci.yml` — job static chạy được trên GitHub-hosted; job unit test cần self-hosted + image `kv-odoo:19` (hiện bị skip)
+- `.github/workflows/odoo19-ci.yml` — check tĩnh trên PR (GitHub-hosted); `.github/workflows/odoo19-runtime.yml` — test runtime chạy tay, hiện chưa dùng được vì chưa có runner
