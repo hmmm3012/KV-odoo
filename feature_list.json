@@ -642,6 +642,22 @@
       ],
       "evidence": [],
       "notes": "Owner feedback on odoo-agent #25: reuse the button export. Left not_started because attendance-chatbot-19 is in_progress (WIP=1)."
+    },
+    {
+      "id": "bridge-units-shift-target",
+      "priority": 23,
+      "area": "hr_attendance_bridge",
+      "phase": 5,
+      "title": "Resolve lots and departments, and target exactly one shift",
+      "user_visible_behavior": "yard accepts approximate lot or department names among units the delegated user may see; an unused same-name unit in another company no longer hides the real one; several matches return 400 unit_ambiguous with options. GET /attendance/units lists the units. Session proposals and shift-detail accept attendance_id, shift_start, shift_end; the shift is checked again on confirm.",
+      "status": "not_started",
+      "passes": false,
+      "verification": [
+        "./scripts/agent-verify.sh hr_attendance_bridge --skip-runtime",
+        "./scripts/agent-verify.sh hr_attendance_bridge"
+      ],
+      "evidence": [],
+      "notes": "Pairs with odoo-agent O44. Runtime tests ran on a local Odoo 19 container, not yet on the kv-odoo-19-test stack. Left not_started because of WIP=1."
     }
   ]
 }

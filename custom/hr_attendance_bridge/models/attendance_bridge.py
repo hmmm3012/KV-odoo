@@ -92,11 +92,12 @@ TIMESHEET_SECTIONS = (
 
 
 class BridgeHttpError(Exception):
-    def __init__(self, status, code, message):
+    def __init__(self, status, code, message, extra=None):
         super().__init__(message)
         self.status = status
         self.code = code
         self.message = message
+        self.extra = extra or {}
 
 
 class HrAttendanceBridge(models.AbstractModel):
@@ -249,50 +250,6 @@ class HrAttendanceBridge(models.AbstractModel):
         return env["hr.employee"].search(domain, limit=50)
 
     @api.model
-    def _check_department_access(self, env, department):
-        user = env.user
-        if user.has_group("hr_attendance.group_hr_attendance_officer") or user.has_group(
-            "base.group_system"
-        ):
-            return
-        if user.has_group("hr_attendance_portal.group_hr_attendance_site_captain"):
-            allowed = set(user._hr_site_captain_department_ids())
-            if department.id not in allowed:
-                raise BridgeHttpError(
-                    403, "forbidden", "Bãi ngoài quyền của user."
-                )
-            return
-        raise BridgeHttpError(403, "forbidden", "User không có quyền đọc chấm công.")
-
-    @api.model
-    def _department(self, env, yard):
-        if not yard or not str(yard).strip():
-            return env["hr.department"].browse()
-        yard = str(yard).strip()
-        Dept = env["hr.department"].sudo()
-        company_ids = list(env.companies.ids or [env.company.id])
-        company_filter = [("company_id", "in", company_ids + [False])]
-
-        def find(domain):
-            return Dept.search(domain + company_filter, limit=1)
-
-        department = find([("name", "=ilike", yard)])
-        if not department:
-            department = find([("attendance_location_id.name", "=ilike", yard)])
-        if not department:
-            department = find(
-                [
-                    "|",
-                    ("name", "ilike", yard),
-                    ("attendance_location_id.name", "ilike", yard),
-                ]
-            )
-        if not department:
-            raise BridgeHttpError(400, "invalid_input", "Không tìm thấy bãi (yard).")
-        self._check_department_access(env, department)
-        return department
-
-    @api.model
     def _department_attendance_domain(self, env, department):
         dept_ids = (
             env["hr.department"].sudo().search([("id", "child_of", department.id)]).ids
@@ -300,7 +257,19 @@ class HrAttendanceBridge(models.AbstractModel):
         locations = env["hr.department"].sudo().browse(dept_ids).mapped(
             "attendance_location_id"
         )
-        location_ids = locations.ids
+        # An office shared by several departments does not say whose shift it is.
+        shared = (
+            env["hr.department"]
+            .sudo()
+            .search(
+                [
+                    ("attendance_location_id", "in", locations.ids),
+                    ("id", "not in", dept_ids),
+                ]
+            )
+            .attendance_location_id
+        )
+        location_ids = (locations - shared).ids
         clauses = [
             [("validating_department_id", "in", dept_ids)],
             [("in_department_id", "in", dept_ids)],
@@ -434,6 +403,80 @@ class HrAttendanceBridge(models.AbstractModel):
         }
 
     @api.model
+    def _shift_bounds(self, attendance):
+        """Start and end as stored now, for comparing a shift with itself later."""
+        start = attendance.effective_check_in or attendance.check_in
+        end = attendance.effective_check_out or attendance.check_out
+        return [
+            fields.Datetime.to_string(start) if start else "",
+            fields.Datetime.to_string(end) if end else "",
+        ]
+
+    @api.model
+    def _shift_label(self, attendance):
+        def clock(value):
+            return pytz.UTC.localize(value).astimezone(PORTAL_TZ)
+
+        start = clock(attendance.effective_check_in or attendance.check_in)
+        end = attendance.effective_check_out or attendance.check_out
+        if not end:
+            return f"{start:%H:%M %d/%m} – chưa có giờ ra"
+        end = clock(end)
+        if end.date() == start.date():
+            return f"{start:%H:%M}–{end:%H:%M} {start:%d/%m}"
+        return f"{start:%H:%M %d/%m} – {end:%H:%M %d/%m}"
+
+    @api.model
+    def _shift_clock_matches(self, value, moments, label):
+        """value is HH:MM or YYYY-MM-DD HH:MM in Vietnam time."""
+        text = str(value).strip().replace("T", " ")
+        if not re.match(r"^(\d{4}-\d{2}-\d{2} )?\d{1,2}:\d{2}$", text):
+            raise BridgeHttpError(
+                400, "invalid_input", f"{label} must be HH:MM or YYYY-MM-DD HH:MM."
+            )
+        day, _sep, clock = text.rpartition(" ")
+        clock = clock.zfill(5)
+        for moment in moments:
+            if not moment:
+                continue
+            local = pytz.UTC.localize(moment).astimezone(PORTAL_TZ)
+            if local.strftime("%H:%M") == clock and (
+                not day or local.strftime("%Y-%m-%d") == day
+            ):
+                return True
+        return False
+
+    @api.model
+    def _pick_shifts(self, records, args):
+        """Keep the shifts the caller described by id, start or end."""
+        for key in ("shift_start", "shift_end"):
+            if args.get(key):
+                self._shift_clock_matches(args[key], (), key)  # format check
+        raw_id = args.get("attendance_id")
+        if raw_id not in (None, "", False):
+            if isinstance(raw_id, bool) or not re.match(r"^[0-9]{1,18}$", str(raw_id).strip()):
+                raise BridgeHttpError(400, "invalid_input", "Invalid attendance_id.")
+            wanted = int(str(raw_id).strip())
+            records = records.filtered(lambda record: record.id == wanted)
+        if args.get("shift_start"):
+            records = records.filtered(
+                lambda record: self._shift_clock_matches(
+                    args["shift_start"],
+                    (record.effective_check_in, record.check_in),
+                    "shift_start",
+                )
+            )
+        if args.get("shift_end"):
+            records = records.filtered(
+                lambda record: self._shift_clock_matches(
+                    args["shift_end"],
+                    (record.effective_check_out, record.check_out),
+                    "shift_end",
+                )
+            )
+        return records
+
+    @api.model
     def _resolve_one_attendance(self, env, args):
         emp_code = (args.get("emp_code") or "").strip()
         name = (args.get("name") or "").strip()
@@ -445,22 +488,39 @@ class HrAttendanceBridge(models.AbstractModel):
         employees = self._employees(env, args)
         if not employees:
             raise BridgeHttpError(400, "invalid_input", "Không tìm thấy nhân viên.")
-        department = self._department(env, args.get("yard"))
+        department = self._department(env, args.get("yard"), employees if len(employees) == 1 else None)
         domain = self._attendance_domain(
             env, day, employees, department, args.get("queue")
         )
-        records = env["hr.attendance"].search(
-            domain, limit=25, order="check_in desc, id desc"
+        candidates = env["hr.attendance"].search(
+            domain, limit=25, order="check_in, id"
         )
-        if not records:
+        if not candidates:
             raise BridgeHttpError(400, "invalid_input", "Không tìm thấy ca chấm công.")
-        if len(records) > 1:
+        records = self._pick_shifts(candidates, args)
+        if len(records) == 1:
+            return records
+        people = candidates.employee_id
+        options = [
+            f"{record.employee_id.name}: {self._shift_label(record)}"
+            if len(people) > 1
+            else self._shift_label(record)
+            for record in (records or candidates)
+        ]
+        if not records:
             raise BridgeHttpError(
                 400,
-                "invalid_input",
-                "Có nhiều ca khớp; cần lọc thêm theo bãi hoặc ngày.",
+                "shift_not_found",
+                "Không có ca khớp giờ đã nêu. Các ca trong ngày: "
+                f"{'; '.join(options)}.",
+                {"options": options},
             )
-        return records
+        raise BridgeHttpError(
+            400,
+            "shift_ambiguous",
+            f"Có nhiều ca khớp: {'; '.join(options)}. Cần chọn đúng một ca theo giờ vào, giờ ra.",
+            {"options": options},
+        )
 
     # -- read endpoints -------------------------------------------------
     @api.model
@@ -942,6 +1002,7 @@ class HrAttendanceBridge(models.AbstractModel):
         records = records[:limit]
         return {
             "yard": department.sudo().name or yard,
+            "unit": self._unit_payload(self.env, department, yard),
             "date": fields.Date.to_string(day),
             "filter": filter_name,
             "truncated": truncated,
@@ -1024,7 +1085,8 @@ class HrAttendanceBridge(models.AbstractModel):
             return {
                 "timesheet": self._serialize_timesheet(
                     department, yard, date_from, date_to, payload
-                )
+                ),
+                "unit": self._unit_payload(self.env, department, yard),
             }
         except AccessError as exc:
             raise BridgeHttpError(403, "forbidden", str(exc)) from exc
@@ -1069,6 +1131,7 @@ class HrAttendanceBridge(models.AbstractModel):
                 "timesheet": self._serialize_timesheet(
                     department, yard, date_from, date_to, payload
                 ),
+                "unit": self._unit_payload(self.env, department, yard),
             }
         except AccessError as exc:
             raise BridgeHttpError(403, "forbidden", str(exc)) from exc
@@ -1637,7 +1700,7 @@ class HrAttendanceBridge(models.AbstractModel):
         }:
             employee = self._resolve_employee(self.env, args)
             yard = self._text_of(args, "yard", "yard")
-            department = self._department(self.env, yard)
+            department = self._department(self.env, yard, employee, for_write=True)
             if not department:
                 raise UserError(self.env._("yard is required."))
             if action_type == "attendance.offsystem_close":
@@ -1699,7 +1762,7 @@ class HrAttendanceBridge(models.AbstractModel):
             day = self._parse_date(args.get("date"))
             yard = (args.get("yard") or "").strip()
             if yard:
-                department = self._department(self.env, yard)
+                department = self._department(self.env, yard, employee, for_write=True)
             else:
                 department = employee.sudo().department_id
                 if not department:
@@ -1780,7 +1843,7 @@ class HrAttendanceBridge(models.AbstractModel):
             employee = self._resolve_employee(self.env, args)
             yard = (args.get("yard") or "").strip()
             if yard:
-                department = self._department(self.env, yard)
+                department = self._department(self.env, yard, employee, for_write=True)
                 dept_ids = (
                     self.env["hr.department"]
                     .sudo()
@@ -1799,7 +1862,27 @@ class HrAttendanceBridge(models.AbstractModel):
                 "version_id": version.id,
             }
             proposal_reason = summary
+        if attendance:
+            stored_args["expected_shift"] = self._shift_bounds(attendance)
         return attendance, stored_args, proposal_reason
+
+    @api.model
+    def _check_same_shift(self, attendance, args):
+        """The shift confirmed must still be the one the user was shown."""
+        expected = args.get("expected_shift")
+        if not expected:
+            return  # stored before this check existed
+        # Searched, not browsed, so the user's record rules apply again.
+        current = self.env["hr.attendance"].search([("id", "=", attendance.id)])
+        if not current:
+            raise AccessError(self.env._("Bạn không còn quyền với ca này."))
+        if self._shift_bounds(current) != expected:
+            raise UserError(
+                self.env._(
+                    "Giờ của ca đã thay đổi sau khi lập đề xuất. "
+                    "Hãy xem lại ca và gửi yêu cầu mới."
+                )
+            )
 
     @api.model
     def create_proposal(self, payload):
@@ -1909,6 +1992,9 @@ class HrAttendanceBridge(models.AbstractModel):
             "action_type": record.action_type,
             "summary": record.summary_vi,
             "status": record.state,
+            "shift": self._shift_label(attendance)
+            if attendance and "items" not in stored_args
+            else "",
             "expires_at": record.expires_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
             "evidence_count": len(evidence_items),
         }
@@ -1977,6 +2063,8 @@ class HrAttendanceBridge(models.AbstractModel):
             hours = self._coerce_hours(args.get("hours"))
         if action_type in SESSION_ACTIONS and not attendance:
             raise UserError(self.env._("Invalid proposal target."))
+        if action_type in SESSION_ACTIONS:
+            self._check_same_shift(attendance, args)
         if action_type == "attendance.set_recognized_hours":
             attendance.action_set_recognized_hours(hours, reason)
         elif action_type == "attendance.captain_overtime":

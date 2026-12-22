@@ -24,7 +24,8 @@ class AttendanceBridgeController(http.Controller):
             return handler()
         except BridgeHttpError as exc:
             return self._json(
-                {"error": exc.code, "message": exc.message}, status=exc.status
+                {**exc.extra, "error": exc.code, "message": exc.message},
+                status=exc.status,
             )
         except AccessError as exc:
             return self._json(
@@ -155,6 +156,22 @@ class AttendanceBridgeController(http.Controller):
             env = self._auth()
             args = request.httprequest.args
             return self._json(env["hr.attendance.bridge"].lookup_yard_queue(args))
+
+        return self._run(work)
+
+    @http.route(
+        "/attendance/units",
+        type="http",
+        auth="public",
+        methods=["GET"],
+        csrf=False,
+        save_session=False,
+    )
+    def units(self, **kwargs):
+        def work():
+            env = self._auth()
+            args = request.httprequest.args
+            return self._json(env["hr.attendance.bridge"].lookup_units(args))
 
         return self._run(work)
 
