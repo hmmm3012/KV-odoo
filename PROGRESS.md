@@ -10,6 +10,11 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 ## Nhật ký phiên
 
+### 2026-12-23 — Bridge tắt JIT của PostgreSQL cho từng request (`hr_attendance_bridge` 19.0.1.11.1)
+
+- Trên staging, tra một nhân viên bằng tài khoản đội trưởng mất khoảng 4,8 giây với 19/27 đội trưởng, odoo-agent chỉ chờ 5 giây nên báo «Odoo đang chậm». Gần hết thời gian là PostgreSQL biên dịch (JIT) câu lệnh của record rule; tắt JIT còn 0,03 giây, cùng số dòng.
+- `SET LOCAL jit = off` trong `_auth`, chỉ có hiệu lực trong transaction của request. Không đổi quyền, không đổi schema.
+
 ### 2026-12-23 — Đọc ca theo khoảng ngày cho báo cáo đi trễ, về sớm (`hr_attendance_bridge` 19.0.1.11.0)
 
 - Thêm `GET /attendance/punch-range`, chỉ đọc, không đổi schema. Chi tiết ở `docs/ARCHITECTURE.md`.
