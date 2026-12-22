@@ -1107,7 +1107,10 @@ class HrAttendanceBridge(models.AbstractModel):
         yard, date_from, date_to, department = self._timesheet_request(args)
         wizard = None
         try:
-            wizard = self.env["hr.attendance.timesheet.wizard"].create(
+            # The request has no session, so without this the file has US dates.
+            wizard = self.env["hr.attendance.timesheet.wizard"].with_context(
+                lang=self.env.user.lang
+            ).create(
                 {
                     "department_id": department.id,
                     "date_from": date_from,

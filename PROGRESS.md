@@ -14,6 +14,7 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 - Trên staging, tra một nhân viên bằng tài khoản đội trưởng mất khoảng 4,8 giây với 19/27 đội trưởng, odoo-agent chỉ chờ 5 giây nên báo «Odoo đang chậm». Gần hết thời gian là PostgreSQL biên dịch (JIT) câu lệnh của record rule; tắt JIT còn 0,03 giây, cùng số dòng.
 - `SET LOCAL jit = off` trong `_auth`, chỉ có hiệu lực trong transaction của request. Không đổi quyền, không đổi schema.
+- File bảng công xuất qua bridge dùng ngôn ngữ của user. Trước đó tiêu đề ghi ngày kiểu Mỹ (`12/01/2026` thay cho `01/12/2026`).
 
 ### 2026-12-23 — Đọc ca theo khoảng ngày cho báo cáo đi trễ, về sớm (`hr_attendance_bridge` 19.0.1.11.0)
 
