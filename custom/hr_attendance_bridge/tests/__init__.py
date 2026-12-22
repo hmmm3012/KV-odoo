@@ -8,3 +8,5 @@ from . import test_yard_queue
 from . import test_timesheet_export
 from . import test_platform_user_lookup
 from . import test_punch_range
+from . import test_shift_target
+from . import test_units

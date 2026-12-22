@@ -5,6 +5,7 @@ from datetime import timedelta
 import pytz
 
 from odoo import api, models
+from odoo.fields import Domain
 from odoo.osv import expression
 
 from odoo.addons.hr_attendance_bridge.models.attendance_bridge import (
@@ -85,6 +86,24 @@ class HrAttendanceBridgePunchRange(models.AbstractModel):
         )
 
     @api.model
+    def _unit_staff(self, department_ids):
+        """Active staff of a unit the user was already allowed to choose.
+
+        The user's record rules still apply. Not a plain search as the user:
+        like departments, employees are closed to the attendance officer group
+        alone, and that group may read the unit's timesheet.
+        """
+        rules = (
+            self.env["ir.rule"]
+            .with_user(self.env.user)
+            ._compute_domain("hr.employee", "read")
+        )
+        staff = self.env["hr.employee"].sudo().search(
+            Domain(rules) & Domain("department_id", "in", department_ids)
+        )
+        return staff.sudo(False)
+
+    @api.model
     def _fully_readable_ids(self, employees):
         """Employees whose every shift the record rules let this user read.
 
@@ -125,11 +144,15 @@ class HrAttendanceBridgePunchRange(models.AbstractModel):
             (args.get("emp_code") or "").strip() or (args.get("name") or "").strip()
         )
         yard = (args.get("yard") or "").strip()
+        matched = self._employees(self.env, args)
+        if by_person and not matched:
+            raise BridgeHttpError(400, "invalid_input", "Không tìm thấy nhân viên.")
+        # One person's own department settles a name that several units share.
+        person = matched if len(matched) == 1 else None
         department = self.env["hr.department"].browse()
         if yard or not by_person:
-            department = self._department(
-                self.env, self._default_yard_name(self.env, yard)
-            )
+            yard = self._default_yard_name(self.env, yard)
+            department = self._department(self.env, yard, person)
 
         Employee = self.env["hr.employee"]
         department_ids = (
@@ -137,16 +160,9 @@ class HrAttendanceBridgePunchRange(models.AbstractModel):
             if department
             else []
         )
-        roster = (
-            Employee.search([("department_id", "in", department_ids)])
-            if department
-            else Employee.browse()
-        )
+        roster = self._unit_staff(department_ids) if department else Employee.browse()
         domain = [self._punch_range_time_domain(date_from, date_to)]
         if by_person:
-            matched = self._employees(self.env, args)
-            if not matched:
-                raise BridgeHttpError(400, "invalid_input", "Không tìm thấy nhân viên.")
             domain.append([("employee_id", "in", matched.ids)])
             roster = matched & roster if department else matched
         if department:
@@ -182,7 +198,13 @@ class HrAttendanceBridgePunchRange(models.AbstractModel):
             )
         }
         roster_ids = self._fully_readable_ids(roster.sudo().filtered("active"))
+        unit = (
+            {"unit": self._unit_payload(self.env, department, yard, person)}
+            if department
+            else {}
+        )
         return {
+            **unit,
             "yard": department.sudo().name if department else "",
             "date_from": args.get("date_from"),
             "date_to": args.get("date_to"),
