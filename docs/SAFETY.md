@@ -19,6 +19,7 @@ Không gây downtime server công ty từ 16:00 UTC+7 (giờ nhân sự chấm c
 
 ## Deploy và rollback
 
+- **Trước mọi lần deploy (staging và production):** chạy `./scripts/agent-verify.sh <module>` (từng module thay đổi) hoặc `--all` trên server công ty, đúng commit sắp deploy. Check trên PR chỉ là kiểm tra tĩnh; chưa chạy test runtime hoặc còn đỏ thì không deploy.
 - Build artifact từ commit: `./scripts/release-build.sh <git-sha> --migration-risk none|schema|data`.
 - Dry-run mặc định: `./scripts/release-deploy.sh staging|prod <release-id|sha>`.
 - Production chỉ chạy khi có `--apply --yes-prod`; script tự dump DB, giữ release cũ làm code rollback target, `-u` chỉ module thay đổi, và chỉ restart `kv-odoo19-prod-odoo-1`.

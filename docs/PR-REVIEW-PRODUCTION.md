@@ -2,7 +2,7 @@
 
 - [ ] Chỉ chứa thay đổi `custom/` / `scripts/` / harness; không có diff core `odoo/` `addons/`.
 - [ ] Không có secret, dump, PII, ảnh CCCD thật.
-- [ ] `./scripts/agent-verify.sh <module>` đã chạy trên DB tạm, evidence có trong PR / `feature_list.json`.
+- [ ] `./scripts/agent-verify.sh <module>` đã chạy **trên server công ty** (DB tạm, không `--skip-runtime`) với đúng commit sắp deploy, evidence có trong PR / `feature_list.json`. Check xanh trên PR chỉ là kiểm tra tĩnh, không thay thế bước này.
 - [ ] XPath đã kiểm trên stack 77 module (không inherit `hr_timesheet` / `account` / `stock` / `project`).
 - [ ] Quy ước Odoo 19: `hr.version`, `sex`, `models.Constraint`, `type=jsonrpc`.
 - [ ] Dịch tiếng Việt cho chuỗi UI mới.

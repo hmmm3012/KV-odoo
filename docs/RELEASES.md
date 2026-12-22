@@ -48,6 +48,19 @@ cd /home/debian1/kv-odoo-19-upgrade/KV-odoo
 - writes `release.tar.gz` + `release.sha256`
 - sets `migration_risk`: `none`, `schema`, `data`, or `unknown`
 
+## Before every deploy: runtime tests
+
+PR checks on GitHub are static only. They do not install modules or run any Odoo test, so a green PR is not proof that the code works.
+
+Before every deploy, to staging or production, run the runtime tests on the company server, on the exact commit being released:
+
+```bash
+./scripts/agent-verify.sh <module>   # each changed module
+./scripts/agent-verify.sh --all      # or every custom module
+```
+
+Do not deploy if this was not run or did not pass. `--skip-runtime` does not count. `release-deploy.sh` does not check this for you. Tests run on a temporary database, never on `odoo_19_test`.
+
 ## Deploy
 
 Dry-run first:
@@ -94,6 +107,7 @@ The rollback is **code-only** and refuses a production release whose current man
 
 ## Rules
 
+- Run `./scripts/agent-verify.sh` on the company server before every deploy; PR checks are static only.
 - Build only from a committed SHA; no working-tree or server-side edits.
 - Staging and production may point at different releases.
 - Promote the exact release ID that passed staging; do not rebuild for production.

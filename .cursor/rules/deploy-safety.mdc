@@ -10,4 +10,5 @@ alwaysApply: true
 - Chỉ làm việc với project Docker `kv-odoo-19-test`. Không làm bẩn DB `odoo_19_test` (DB test tay). Kiểm chứng đầy đủ trên DB tạm. Nếu buộc phải cập nhật `odoo_19_test`, chạy lại `/home/debian1/kv-odoo-19-upgrade/scripts/rehearsal-resanitize.sql`.
 - Không commit mật khẩu, API key, `.env`, dump DB, hay dữ liệu nhân sự / ảnh CCCD thật.
 - Không `git push` trừ khi được yêu cầu rõ. Nhánh làm việc: `19.0-upgrade`.
+- Trước mọi lần deploy (staging và production): chạy `./scripts/agent-verify.sh` trên server công ty cho đúng commit sắp deploy. Check trên PR chỉ là kiểm tra tĩnh.
 - Chi tiết: `docs/SAFETY.md`. Mỗi phiên bắt đầu bằng `./init.sh`.

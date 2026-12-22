@@ -1,8 +1,10 @@
 # CI for the Kiến Việt Odoo 19 custom tree (branch 19.0-upgrade / 19.0).
 #
-# job "static" can run on GitHub-hosted runners (no Docker image required).
-# job "odoo-tests" runs on the debian self-hosted runner (labels: self-hosted,
-# linux, kv-odoo19) with Docker image kv-odoo:19 and kv-odoo-19-test compose.
+# Static checks only, on GitHub-hosted runners (no Docker image required).
+# A green run does NOT mean the Odoo runtime tests passed. Those need image
+# kv-odoo:19 on the company server and must be run there before every deploy:
+#   ./scripts/agent-verify.sh --all        (or one <module> at a time)
+# Manual workflow for the same tests: odoo19-runtime.yml.
 name: odoo19-ci
 
 on:
@@ -39,33 +41,3 @@ jobs:
           python3 scripts/check-secrets.py
       - name: xpath_check on vendored Odoo 19 + custom
         run: python3 scripts/xpath_check.py --all-custom
-
-  odoo-tests:
-    name: Unit tests on image kv-odoo:19 (self-hosted)
-    runs-on: [self-hosted, linux, kv-odoo19]
-    steps:
-      - uses: actions/checkout@v4
-      # Host lxml => xpath_check uses this repo's addons/ + odoo/ (same as job "static").
-      # Without it, agent-verify falls back to /opt/odoo inside the container and false positives.
-      - name: Install lxml for xpath_check on host
-        run: python3 -m pip install --user "lxml>=5.0"
-      - name: Verify isolated environment
-        run: |
-          test -x ./scripts/agent-verify.sh
-          ./scripts/agent-reset-testdb.sh --print-status
-      - name: agent-verify all custom modules on temp DBs
-        run: ./scripts/agent-verify.sh --all --custom-root "$GITHUB_WORKSPACE/custom"
-      - name: Tier 1 HTTP harness self-test (mock)
-        run: ./scripts/test-http-harness-smoke.sh
-      - name: Optional staging web verify (Tier 1 + Tier 2 on live stack)
-        env:
-          STAGING_HARNESS_LOGIN: ${{ secrets.STAGING_HARNESS_LOGIN }}
-          STAGING_BASIC_AUTH_USER: ${{ secrets.STAGING_BASIC_AUTH_USER }}
-          STAGING_BASIC_AUTH_PASSWORD: ${{ secrets.STAGING_BASIC_AUTH_PASSWORD }}
-          STAGING_HARNESS_WEB: ${{ vars.STAGING_HARNESS_WEB }}
-        run: |
-          if [[ -z "${STAGING_HARNESS_LOGIN:-}" ]]; then
-            echo "SKIP (STAGING_HARNESS_LOGIN secret unset)"
-            exit 0
-          fi
-          ./scripts/staging-verify.sh --web

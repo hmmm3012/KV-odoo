@@ -10,6 +10,11 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 ## Nhật ký phiên
 
+### 2026-12-22 — PR chỉ còn check tĩnh
+
+- Job `odoo-tests` (self-hosted) rời khỏi PR và push, chuyển sang `.github/workflows/odoo19-runtime.yml` chạy tay. Chưa có runner nên job này chỉ xếp hàng 24 giờ rồi bị hủy; câu «CI self-hosted chạy đủ» trong các mục cũ không còn đúng.
+- Thay cho job đó: bắt buộc chạy `./scripts/agent-verify.sh` trên server công ty trước mọi lần deploy (`AGENTS.md`, `docs/RELEASES.md`, `docs/SAFETY.md`).
+
 ### 2026-12-21 — Xuất bảng công giống nút web (`hr_attendance_bridge` 19.0.1.6.0)
 
 - Thêm `GET /attendance/timesheet-export`: tạo `hr.attendance.timesheet.wizard` theo user trong token, gọi `action_export()` rồi `_render_xlsx()` và `_filename()` (đúng code nút «Xuất bảng công» và controller `/hr_attendance_portal/timesheet/<id>`), trả file base64 + metadata + sáu mục bảng công. Không tự dựng lại workbook; kiểm tra quyền bãi/ngày/62 ngày do wizard lo.

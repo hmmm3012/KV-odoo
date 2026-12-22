@@ -1,0 +1,47 @@
+# Manual run of the Odoo 19 runtime tests. Never triggered by a PR or a push.
+#
+# This is a separate file because a skipped job in odoo19-ci.yml would still be
+# listed on every PR.
+#
+# A manual run needs both of these, and neither is in place as of 2026-12-22:
+#   1. a self-hosted runner with labels self-hosted, linux, kv-odoo19 (otherwise
+#      the job queues until GitHub cancels it after 24 hours);
+#   2. this file on the repo's default branch (19.0), which GitHub requires for
+#      workflow_dispatch.
+# Until then, run ./scripts/agent-verify.sh on the company server before every
+# deploy. See docs/RELEASES.md.
+name: odoo19-runtime
+
+on:
+  workflow_dispatch:
+
+jobs:
+  odoo-tests:
+    name: Unit tests on image kv-odoo:19 (self-hosted)
+    runs-on: [self-hosted, linux, kv-odoo19]
+    steps:
+      - uses: actions/checkout@v4
+      # Host lxml => xpath_check uses this repo's addons/ + odoo/ (same as job "static").
+      # Without it, agent-verify falls back to /opt/odoo inside the container and false positives.
+      - name: Install lxml for xpath_check on host
+        run: python3 -m pip install --user "lxml>=5.0"
+      - name: Verify isolated environment
+        run: |
+          test -x ./scripts/agent-verify.sh
+          ./scripts/agent-reset-testdb.sh --print-status
+      - name: agent-verify all custom modules on temp DBs
+        run: ./scripts/agent-verify.sh --all --custom-root "$GITHUB_WORKSPACE/custom"
+      - name: Tier 1 HTTP harness self-test (mock)
+        run: ./scripts/test-http-harness-smoke.sh
+      - name: Optional staging web verify (Tier 1 + Tier 2 on live stack)
+        env:
+          STAGING_HARNESS_LOGIN: ${{ secrets.STAGING_HARNESS_LOGIN }}
+          STAGING_BASIC_AUTH_USER: ${{ secrets.STAGING_BASIC_AUTH_USER }}
+          STAGING_BASIC_AUTH_PASSWORD: ${{ secrets.STAGING_BASIC_AUTH_PASSWORD }}
+          STAGING_HARNESS_WEB: ${{ vars.STAGING_HARNESS_WEB }}
+        run: |
+          if [[ -z "${STAGING_HARNESS_LOGIN:-}" ]]; then
+            echo "SKIP (STAGING_HARNESS_LOGIN secret unset)"
+            exit 0
+          fi
+          ./scripts/staging-verify.sh --web
