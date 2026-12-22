@@ -293,10 +293,10 @@ class HrAttendanceBridgeUnits(models.AbstractModel):
         return department
 
     @api.model
-    def _unit_payload(self, env, department, yard):
+    def _unit_payload(self, env, department, yard, employee=None):
         """Which unit was read, and which same-name units were passed over."""
         labels = self._unit_labels(self._visible_units(env))
-        _chosen, others = self._find_units(env, yard)
+        _chosen, others = self._find_units(env, yard, employee)
         label = labels.get(department.id) or department.sudo().name or ""
         return {
             "label": label,

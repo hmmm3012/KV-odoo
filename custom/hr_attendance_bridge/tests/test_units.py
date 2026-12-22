@@ -234,3 +234,59 @@ class TestAttendanceBridgeUnits(TransactionCase):
             for row in block["rows"]
         ]
         self.assertEqual(codes, ["TST-U-005"])
+
+    def _range(self, user=None, **args):
+        day = fields.Date.to_string(self._bridge()._attendance_local_day(self.shift))
+        return self._bridge(user).lookup_punch_range(
+            {"date_from": day, "date_to": day, **args}
+        )
+
+    def _range_codes(self, payload):
+        codes = {row["employee_id"]: row["emp_code"] for row in payload["people"]}
+        return sorted(codes[row["employee_id"]] for row in payload["shifts"])
+
+    def test_punch_range_reads_lots_and_departments_by_any_name(self):
+        for text, label, codes in (
+            ("bãi qtt", "QTT (Công ty Sao Mai)", ["TST-U-001"]),
+            ("quang truong tim", "QTT (Công ty Sao Mai)", ["TST-U-001"]),
+            ("phòng nhân sự", "Phòng HCNS", ["TST-U-002"]),
+            ("phcns", "Phòng HCNS", ["TST-U-002"]),
+        ):
+            payload = self._range(yard=text)
+            self.assertEqual(payload["unit"]["label"], label, text)
+            self.assertEqual(self._range_codes(payload), codes, text)
+        self.assertEqual(
+            self._range(yard="QTT")["unit"]["skipped_without_shifts"],
+            ["qtt (Công ty Bình Minh)"],
+        )
+
+    def test_punch_range_offers_units_with_one_name(self):
+        with self.assertRaises(BridgeHttpError) as caught:
+            self._range(yard="phòng kế toán")
+        self.assertEqual(caught.exception.code, "unit_ambiguous")
+        codes = [
+            self._range_codes(self._range(yard=option))
+            for option in caught.exception.extra["options"]
+        ]
+        self.assertEqual(sorted(codes), [["TST-U-003"], ["TST-U-004"]])
+        # A person's own department settles it.
+        payload = self._range(yard="phòng kế toán", emp_code="TST-U-004")
+        self.assertEqual(payload["unit"]["label"], "Phòng Kế toán (Công ty Bình Minh)")
+        self.assertEqual(self._range_codes(payload), ["TST-U-004"])
+
+    def test_punch_range_follows_department_rules(self):
+        self.assertEqual(self._range(self.captain)["unit"]["label"], "QTT")
+        for user, yard in (
+            (self.captain, "AEONXY"),
+            (self.captain, "Phòng HCNS"),
+            (self.limited_officer, "QTT"),
+        ):
+            with self.assertRaises(BridgeHttpError) as caught:
+                self._range(user, yard=yard)
+            self.assertEqual(caught.exception.status, 403)
+        payload = self._range(self.limited_officer, yard="AEONXY")
+        self.assertEqual(payload["unit"]["label"], "AEONXY")
+        self.assertEqual(payload["shifts"], [])
+        with self.assertRaises(BridgeHttpError) as caught:
+            self._range(yard="Khu Không Có")
+        self.assertEqual(caught.exception.code, "unit_not_found")

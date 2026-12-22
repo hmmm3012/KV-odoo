@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     "name": "HR Attendance Bridge",
-    "version": "19.0.1.10.0",
+    "version": "19.0.1.11.0",
     "category": "Human Resources/Attendances",
     "summary": "HTTP bridge for the Odoo attendance agent (Bearer JWT, proposals on Odoo)",
     "description": """

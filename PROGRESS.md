@@ -10,6 +10,11 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 ## Nhật ký phiên
 
+### 2026-12-23 — Đọc ca theo khoảng ngày cho báo cáo đi trễ, về sớm (`hr_attendance_bridge` 19.0.1.11.0)
+
+- Thêm `GET /attendance/punch-range`, chỉ đọc, không đổi schema. Chi tiết ở `docs/ARCHITECTURE.md`.
+- Test runtime trên Docker local (image `odoo:19`): 13 test mới đều đạt; 5 test cũ của module lỗi giống hệt trên `19.0-upgrade` chưa sửa. Chưa chạy `agent-verify.sh` trên server công ty; bắt buộc trước khi deploy.
+
 ### 2026-12-22 — Tìm user Odoo cho admin console Platform (`hr_attendance_bridge` 19.0.1.9.0)
 
 - Thêm `POST /platform/users/lookup` (token riêng `aud=odoo-bridge`, `scope=odoo.users.lookup`), chỉ trả user nội bộ đang hoạt động. Chi tiết ở `docs/ARCHITECTURE.md`.
