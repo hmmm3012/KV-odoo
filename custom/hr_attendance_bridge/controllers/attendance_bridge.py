@@ -61,6 +61,9 @@ class AttendanceBridgeController(http.Controller):
             raise BridgeHttpError(
                 401, "unauthenticated", "Delegation token user is invalid."
             )
+        # A captain's record rules are cheap to run but have a huge planner cost,
+        # so PostgreSQL spends about 5 s compiling the query. For this request only.
+        env.cr.execute("SET LOCAL jit = off")
         return env(user=claims["odoo_uid"])
 
     def _body(self, max_bytes=None):

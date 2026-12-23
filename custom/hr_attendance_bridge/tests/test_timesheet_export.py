@@ -111,7 +111,9 @@ class TestAttendanceBridgeTimesheetExport(TransactionCase):
         self.assertEqual(file_data["size"], len(content))
         self.assertGreater(len(content), 1000)
 
-        wizard = self.env["hr.attendance.timesheet.wizard"].with_user(self.captain).create({
+        wizard = self.env["hr.attendance.timesheet.wizard"].with_user(
+            self.captain
+        ).with_context(lang=self.captain.lang).create({
             "department_id": self.yard.id,
             "date_from": fields.Date.to_date("2026-09-01"),
             "date_to": fields.Date.to_date("2026-09-02"),
@@ -133,6 +135,18 @@ class TestAttendanceBridgeTimesheetExport(TransactionCase):
         self.assertEqual(payload["timesheet"]["yard"], "Export Lot")
         self.assertEqual(payload["timesheet"]["date_from"], "2026-09-01")
         self.assertEqual(len(payload["timesheet"]["blocks"]), 6)
+
+    def test_export_uses_the_language_of_the_user(self):
+        self.env["res.lang"]._activate_lang("vi_VN")
+        self.captain.lang = "vi_VN"
+        payload = self._bridge().with_context(lang="en_US").export_timesheet({
+            "yard": "Export Lot",
+            "date_from": "2026-09-01",
+            "date_to": "2026-09-02",
+        })
+        content = base64.b64decode(payload["file"]["content_base64"])
+        _sheet, rows = self._sheet_values(self._workbook(content))
+        self.assertIn("( Từ Ngày 01/09/2026 đến 02/09/2026 )", rows[1])
 
     def test_export_full_month_uses_button_month_filename(self):
         payload = self._bridge().export_timesheet({

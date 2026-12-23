@@ -248,6 +248,10 @@ class TestAttendanceBridgePunchRange(HttpCase):
         })
         signature = hmac.new(secret.encode(), head.encode(), hashlib.sha256).digest()
         token = f"{head}.{base64.urlsafe_b64encode(signature).rstrip(b'=').decode()}"
+        self.env.cr.execute("SET LOCAL jit = on")
         response = self.url_open(url, headers={"Authorization": f"Bearer {token}"})
         self.assertEqual(response.status_code, 200)
+        # Compiling a captain's record rules takes longer than odoo-agent waits.
+        self.env.cr.execute("SHOW jit")
+        self.assertEqual(self.env.cr.fetchone()[0], "off")
         self.assertEqual(response.json()["shifts"][0]["check_in"], "2026-09-01T07:12")
