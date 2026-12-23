@@ -78,7 +78,8 @@ class TestAttendanceBridgeEditReason(TransactionCase):
             "out_department_id": self.yard.id,
         })
         old.with_context(attendance_original_punch=True).write({"check_out": old_end})
-        old_row = bridge._serialize_attendance(bridge.env, old)
+        # As the routes do: the row belongs to the captain, not to the superuser.
+        old_row = bridge._serialize_attendance(bridge.env, old.with_user(self.captain))
         self.assertEqual(old_row["edit_block_code"], "outside_edit_window")
         self.assertEqual(
             old_row["edit_block_reason"],
@@ -91,7 +92,7 @@ class TestAttendanceBridgeEditReason(TransactionCase):
             "check_in": fields.Datetime.now() - timedelta(hours=2),
             "in_department_id": self.other_yard.id,
         })
-        other_row = bridge._serialize_attendance(bridge.env, other)
+        other_row = bridge._serialize_attendance(bridge.env, other.with_user(self.captain))
         self.assertEqual(other_row["edit_block_code"], "other_yard")
         self.assertEqual(
             other_row["edit_block_reason"],

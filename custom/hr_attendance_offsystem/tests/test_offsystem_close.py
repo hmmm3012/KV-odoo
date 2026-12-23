@@ -48,6 +48,7 @@ class TestHrAttendanceOffsystem(TransactionCase):
         cls.other_employee = cls.env["hr.employee"].create({
             "name": "Other Worker",
             "department_id": cls.other_department.id,
+            "emp_code": "KV-OFF-002",
         })
         # Use the previous month so the day-10 fixture is always in the past;
         # offsystem closes reject future timestamps.
@@ -60,6 +61,11 @@ class TestHrAttendanceOffsystem(TransactionCase):
         cls.captain.sudo().write({
             "hr_authorized_department_ids": [(6, 0, [cls.department.id])],
         })
+        cls.attendance_manager = new_test_user(
+            cls.env,
+            login="offsystem_attendance_manager",
+            groups="hr.group_hr_user,hr_attendance.group_hr_attendance_manager",
+        )
         cls.hr_user = new_test_user(
             cls.env,
             login="offsystem_hr",
@@ -307,7 +313,14 @@ class TestHrAttendanceOffsystem(TransactionCase):
             self._close_vals(attachment_ids=[(6, 0, [attachment.id])])
         )
         attachment_id = attachment.id
-        close.with_user(self.hr_user).unlink()
+        # Start like a real request, with nothing read before.
+        self.env.flush_all()
+        self.env.invalidate_all()
+        # An HR role alone is refused; it takes an Attendance role.
+        with self.assertRaises(AccessError):
+            close.with_user(self.hr_user).unlink()
+        self.assertTrue(attachment.exists())
+        close.with_user(self.attendance_manager).unlink()
         self.assertFalse(
             self.env["ir.attachment"].sudo().browse(attachment_id).exists()
         )

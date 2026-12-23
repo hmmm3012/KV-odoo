@@ -10,6 +10,13 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 ## Nhật ký phiên
 
+### 2026-12-23 — 5 test cũ của bridge hết đỏ; xóa được chốt công ngoài có ảnh (`hr_attendance_offsystem` 19.0.1.1.1)
+
+- Bốn test sai ở chính test: đọc ca bằng superuser, `assertRaises` hoàn tác việc hết hạn, kiểm tra một recordset luôn rỗng, và chờ 10 giờ công khi 2 giờ tăng ca chưa duyệt.
+- Test thứ năm chỉ ra lỗi thật: xóa một chốt công ngoài có ảnh luôn báo lỗi vì ảnh bị xóa hai lần. Đã sửa.
+- Chủ dự án quyết định: phải có quyền Chấm công mới xóa được chốt công ngoài. Người chỉ có quyền Nhân sự bị từ chối với thông báo rõ ràng.
+- Test runtime trên Docker local (image `odoo:19`, DB trắng). Chưa chạy `agent-verify.sh` trên server công ty; bắt buộc trước khi deploy.
+
 ### 2026-12-23 — Hàng chờ theo bãi trả đủ mọi ca (`hr_attendance_bridge` 19.0.1.12.0)
 
 - Chatbot chỉ liệt kê được 9 trong hơn 24 người đang làm ở một bãi. `GET /attendance/yard-queue` mặc định trả 25 dòng, tối đa 50 và không có cách đọc tiếp. Nay tối đa 200 dòng, có `offset` và `next_offset`. Mặc định vẫn 25 dòng.

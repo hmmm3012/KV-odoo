@@ -281,8 +281,17 @@ class HrAttendanceOffsystemClose(models.Model):
         return super().write(vals)
 
     def unlink(self):
-        if not self._user_is_hr():
-            raise AccessError(self.env._("Chỉ nhân sự được xóa bản ghi chốt công ngoài."))
+        # Deleting a close also deletes its shift, so an HR role alone is not enough.
+        # Record rules on the shift still limit an officer to the employees they manage.
+        user = self.env.user
+        if not (
+            self.env.su
+            or user.has_group("hr_attendance.group_hr_attendance_officer")
+            or user.has_group("base.group_system")
+        ):
+            raise AccessError(self.env._(
+                "Chỉ người có quyền Chấm công được xóa bản ghi chốt công ngoài."
+            ))
         attachments = self.env["ir.attachment"].sudo().search([
             ("res_model", "=", self._name),
             ("res_id", "in", self.ids),
@@ -292,8 +301,8 @@ class HrAttendanceOffsystemClose(models.Model):
             if attendance and attendance.session_state != "closed":
                 attendance.sudo().unlink()
         result = super().unlink()
-        if attachments:
-            attachments.sudo().unlink()
+        # Odoo already deletes files attached to a deleted record; only the others are left.
+        attachments.sudo().exists().unlink()
         return result
 
     def _evidence_display(self):
