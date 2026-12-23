@@ -292,8 +292,8 @@ class HrAttendanceOffsystemClose(models.Model):
             if attendance and attendance.session_state != "closed":
                 attendance.sudo().unlink()
         result = super().unlink()
-        if attachments:
-            attachments.sudo().unlink()
+        # Odoo already deletes files attached to a deleted record; only the others are left.
+        attachments.sudo().exists().unlink()
         return result
 
     def _evidence_display(self):

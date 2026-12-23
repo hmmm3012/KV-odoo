@@ -90,6 +90,11 @@ class TestOffsystemEvidenceBridge(TransactionCase):
                 "hr_attendance.group_hr_attendance_officer"
             ),
         )
+        cls.hr_manager = new_test_user(
+            cls.env,
+            login="evidence_hr_manager",
+            groups="hr.group_hr_user,hr_attendance.group_hr_attendance_manager",
+        )
         cls.work_day = fields.Date.today() - timedelta(days=2)
 
     def _bridge(self, user=None):
@@ -282,10 +287,15 @@ class TestOffsystemEvidenceBridge(TransactionCase):
         direct_proposal.write({
             "expires_at": fields.Datetime.now() - timedelta(minutes=5),
         })
-        with self.assertRaises(BridgeHttpError) as caught:
+        # Not assertRaises: it rolls the expiry back. The controller answers 409 and commits it.
+        error = None
+        try:
             bridge.claim_proposal(direct_proposal_id, {"idempotency_key": "expired-key"})
-        self.assertEqual(caught.exception.status, 409)
-        self.assertEqual(caught.exception.code, "expired")
+        except BridgeHttpError as exc:
+            error = exc
+        self.assertTrue(error, "an expired proposal must not be claimed")
+        self.assertEqual(error.status, 409)
+        self.assertEqual(error.code, "expired")
         direct_proposal.invalidate_recordset()
         self.assertEqual(direct_proposal.state, "expired")
         self.assertFalse(direct_attachments.exists())
@@ -299,7 +309,7 @@ class TestOffsystemEvidenceBridge(TransactionCase):
         self.assertEqual(len(attachments), 1)
         with self.assertRaises(AccessError):
             close.with_user(self.captain).unlink()
-        close.with_user(self.hr_officer).unlink()
+        close.with_user(self.hr_manager).unlink()
         self.assertFalse(attachments.exists())
 
     def test_cron_cleanup_deletes_old_expired_evidence_only(self):
@@ -354,7 +364,7 @@ class TestOffsystemEvidenceBridge(TransactionCase):
         with self.assertRaises(AccessError):
             attachments.with_user(self.other_captain).read(["name", "datas"])
 
-        pending_bridge, _result, pending = self._create_proposal([
+        _bridge, _result, pending = self._create_proposal([
             self._evidence_item("image/png", PNG_BYTES, "pending.png"),
         ])
         other_bridge = self._bridge(self.other_captain)
@@ -375,7 +385,7 @@ class TestOffsystemEvidenceBridge(TransactionCase):
             })
         self.assertEqual(close.evidence_note, "Ảnh chụp bàn giao ca")
         self.assertEqual(set(close.attachment_ids.ids), set(attachments.ids))
-        self.assertTrue(pending_bridge)
+        self.assertEqual(pending.state, "pending")
 
     def test_invalid_evidence_is_rejected_without_creating_anything(self):
         bridge = self._bridge()

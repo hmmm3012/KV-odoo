@@ -130,8 +130,10 @@ class TestAttendanceBridgeTimesheetExport(TransactionCase):
         self.assertIn("Tổng cả bãi", flat)
         self.assertIn("Export Employee", flat)
         self.assertIn("KV-EXP-001", flat)
-        self.assertIn(8, flat)
-        self.assertIn(10, flat)
+        # The 10-hour shift counts 8 until its overtime is approved: 8 + 8 = 16.
+        person = next(row for row in bridge_rows if "KV-EXP-001" in row)
+        numbers = person[person.index("KV-EXP-001") + 1:]
+        self.assertEqual([value for value in numbers if value is not None][:3], [8, 8, 16])
         self.assertEqual(payload["timesheet"]["yard"], "Export Lot")
         self.assertEqual(payload["timesheet"]["date_from"], "2026-09-01")
         self.assertEqual(len(payload["timesheet"]["blocks"]), 6)
