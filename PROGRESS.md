@@ -14,7 +14,7 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 - Bốn test sai ở chính test: đọc ca bằng superuser, `assertRaises` hoàn tác việc hết hạn, kiểm tra một recordset luôn rỗng, và chờ 10 giờ công khi 2 giờ tăng ca chưa duyệt.
 - Test thứ năm chỉ ra lỗi thật: xóa một chốt công ngoài có ảnh luôn báo lỗi vì ảnh bị xóa hai lần. Đã sửa.
-- Còn mở, cần chủ dự án quyết định: người chỉ có quyền Nhân sự (không có quyền quản trị Chấm công) vẫn bị từ chối khi xóa chốt công ngoài, vì `unlink` đọc ca bằng quyền của họ.
+- Chủ dự án quyết định: phải có quyền Chấm công mới xóa được chốt công ngoài. Người chỉ có quyền Nhân sự bị từ chối với thông báo rõ ràng.
 - Test runtime trên Docker local (image `odoo:19`, DB trắng). Chưa chạy `agent-verify.sh` trên server công ty; bắt buộc trước khi deploy.
 
 ### 2026-12-23 — Hàng chờ theo bãi trả đủ mọi ca (`hr_attendance_bridge` 19.0.1.12.0)

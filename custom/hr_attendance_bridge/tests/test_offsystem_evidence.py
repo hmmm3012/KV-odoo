@@ -95,6 +95,9 @@ class TestOffsystemEvidenceBridge(TransactionCase):
             login="evidence_hr_manager",
             groups="hr.group_hr_user,hr_attendance.group_hr_attendance_manager",
         )
+        cls.hr_only = new_test_user(
+            cls.env, login="evidence_hr_only", groups="hr.group_hr_user"
+        )
         cls.work_day = fields.Date.today() - timedelta(days=2)
 
     def _bridge(self, user=None):
@@ -309,6 +312,9 @@ class TestOffsystemEvidenceBridge(TransactionCase):
         self.assertEqual(len(attachments), 1)
         with self.assertRaises(AccessError):
             close.with_user(self.captain).unlink()
+        with self.assertRaisesRegex(AccessError, "quyền Chấm công"):
+            close.with_user(self.hr_only).unlink()
+        self.assertTrue(close.exists())
         close.with_user(self.hr_manager).unlink()
         self.assertFalse(attachments.exists())
 
