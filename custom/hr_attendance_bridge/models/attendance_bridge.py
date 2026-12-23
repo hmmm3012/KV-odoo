@@ -33,6 +33,8 @@ USER_LOOKUP_DEFAULT_LIMIT = 20
 USER_LOOKUP_MAX_LIMIT = 50
 USER_LOOKUP_MAX_QUERY = 100
 MAX_USER_LOOKUP_BODY_BYTES = 4 * 1024
+YARD_QUEUE_MAX_LIMIT = 200  # odoo-agent reads the rest with offset
+WORKING_WINDOW_HOURS = 24
 PROPOSAL_TTL_MINUTES = 30
 MAX_PROPOSAL_BODY_BYTES = 21 * 1024 * 1024
 MAX_EVIDENCE_IMAGES = 3
@@ -919,12 +921,12 @@ class HrAttendanceBridge(models.AbstractModel):
     @api.model
     def _yard_queue_filter(self, value):
         name = (value or "needs_action").strip() or "needs_action"
-        allowed = {"needs_action", "missing_checkout", "overtime_pending", "all"}
+        allowed = {"needs_action", "missing_checkout", "overtime_pending", "working", "all"}
         if name not in allowed:
             raise BridgeHttpError(
                 400,
                 "invalid_input",
-                "filter must be needs_action, missing_checkout, overtime_pending, or all.",
+                "filter must be needs_action, missing_checkout, overtime_pending, working, or all.",
             )
         return name
 
@@ -938,7 +940,19 @@ class HrAttendanceBridge(models.AbstractModel):
             raise BridgeHttpError(400, "invalid_input", "limit must be an integer.") from None
         if limit < 1:
             raise BridgeHttpError(400, "invalid_input", "limit must be at least 1.")
-        return min(limit, 50)
+        return min(limit, YARD_QUEUE_MAX_LIMIT)
+
+    @api.model
+    def _yard_queue_offset(self, value):
+        if value in (None, ""):
+            return 0
+        try:
+            offset = int(value)
+        except (TypeError, ValueError):
+            raise BridgeHttpError(400, "invalid_input", "offset must be an integer.") from None
+        if offset < 0:
+            raise BridgeHttpError(400, "invalid_input", "offset must be 0 or more.")
+        return offset
 
     @api.model
     def _default_yard_name(self, env, yard):
@@ -963,6 +977,13 @@ class HrAttendanceBridge(models.AbstractModel):
             ]
         if filter_name == "overtime_pending":
             return [("overtime_state", "=", "pending_captain")]
+        if filter_name == "working":
+            # The same rule as work_status "at_work", which is not stored.
+            return [
+                ("check_out", "=", False),
+                ("effective_check_out", "=", False),
+                ("session_state", "!=", "denied"),
+            ]
         return [
             "|",
             "|",
@@ -972,6 +993,20 @@ class HrAttendanceBridge(models.AbstractModel):
             ("check_out", "=", False),
             ("overtime_state", "=", "pending_captain"),
         ]
+
+    @api.model
+    def _yard_queue_base_domain(self, day, department, filter_name):
+        now = fields.Datetime.now()
+        if filter_name != "working" or day != self.env["hr.attendance"]._local_day(now):
+            return self._attendance_domain(self.env, day, None, department, None)
+        # Who is at work now includes a night shift that started yesterday. An
+        # older open punch is a forgotten check-out, not somebody at work.
+        return expression.AND(
+            [
+                [("check_in", ">=", now - timedelta(hours=WORKING_WINDOW_HOURS))],
+                self._department_attendance_domain(self.env, department),
+            ]
+        )
 
     @api.model
     def _serialize_yard_queue_row(self, env, attendance):
@@ -989,14 +1024,15 @@ class HrAttendanceBridge(models.AbstractModel):
             raise BridgeHttpError(400, "invalid_input", "yard is required.")
         filter_name = self._yard_queue_filter(args.get("filter"))
         limit = self._yard_queue_limit(args.get("limit"))
+        offset = self._yard_queue_offset(args.get("offset"))
         domain = expression.AND(
             [
-                self._attendance_domain(self.env, day, None, department, None),
+                self._yard_queue_base_domain(day, department, filter_name),
                 self._yard_queue_domain(filter_name),
             ]
         )
         records = self.env["hr.attendance"].search(
-            domain, limit=limit + 1, order="check_in desc, id desc"
+            domain, limit=limit + 1, offset=offset, order="check_in desc, id desc"
         )
         truncated = len(records) > limit
         records = records[:limit]
@@ -1006,6 +1042,8 @@ class HrAttendanceBridge(models.AbstractModel):
             "date": fields.Date.to_string(day),
             "filter": filter_name,
             "truncated": truncated,
+            "offset": offset,
+            "next_offset": offset + limit if truncated else None,
             "shifts": [
                 self._serialize_yard_queue_row(self.env, record) for record in records
             ],
