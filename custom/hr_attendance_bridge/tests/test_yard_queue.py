@@ -137,3 +137,94 @@ class TestAttendanceBridgeYardQueue(TransactionCase):
         })
         self.assertTrue(payload["shifts"])
         self.assertNotIn("emp_code or name is required.", str(payload))
+
+    def _crowd(self, count):
+        employees = self.env["hr.employee"].create([
+            {
+                "name": f"Crowd {index:03d}",
+                "emp_code": f"KV-CROWD-{index:03d}",
+                "company_id": self.company.id,
+                "department_id": self.yard.id,
+            }
+            for index in range(count)
+        ])
+        start = fields.Datetime.now() - timedelta(minutes=10)
+        self.env["hr.attendance"].create([
+            {
+                "employee_id": employee.id,
+                "check_in": start,
+                "in_department_id": self.yard.id,
+                "in_location_id": self.location.id,
+            }
+            for employee in employees
+        ])
+        return set(employees.mapped("emp_code"))
+
+    def _working_today(self, **extra):
+        today = self.env["hr.attendance"]._local_day(fields.Datetime.now())
+        return self._bridge().lookup_yard_queue({
+            "date": fields.Date.to_string(today),
+            "filter": "working",
+            **extra,
+        })
+
+    def test_pages_return_every_shift_once(self):
+        expected = self._crowd(60)
+        one = self._working_today(limit="200")
+        self.assertFalse(one["truncated"])
+        self.assertIsNone(one["next_offset"])
+        self.assertEqual({row["emp_code"] for row in one["shifts"]}, expected)
+
+        seen = []
+        offset = 0
+        while offset is not None:
+            page = self._working_today(limit="25", offset=str(offset))
+            self.assertEqual(page["offset"], offset)
+            self.assertEqual(page["truncated"], page["next_offset"] is not None)
+            seen += [row["emp_code"] for row in page["shifts"]]
+            offset = page["next_offset"]
+        self.assertEqual(len(seen), 60)
+        self.assertEqual(set(seen), expected)
+
+    def test_default_limit_is_unchanged(self):
+        self._crowd(30)
+        payload = self._working_today()
+        self.assertEqual(len(payload["shifts"]), 25)
+        self.assertTrue(payload["truncated"])
+        self.assertEqual(payload["next_offset"], 25)
+
+    def test_bad_offset_is_rejected(self):
+        for value in ("-1", "abc"):
+            with self.assertRaises(BridgeHttpError) as caught:
+                self._working_today(offset=value)
+            self.assertEqual(caught.exception.status, 400)
+
+    def _worker(self, code):
+        return self.env["hr.employee"].create({
+            "name": code,
+            "emp_code": code,
+            "company_id": self.company.id,
+            "department_id": self.yard.id,
+        })
+
+    def test_working_is_checked_in_and_not_checked_out(self):
+        self._open_shift(self.employee, self.yard, self.location)
+        # Started up to 20 hours ago, so on the previous day for most run times.
+        self._open_shift(self._worker("KV-QUEUE-011"), self.yard, self.location, hours_ago=20)
+        self._open_shift(self._worker("KV-QUEUE-012"), self.yard, self.location, hours_ago=30)
+        self._closed_shift(self._worker("KV-QUEUE-013"), self.yard, self.location)
+        self._open_shift(self.other_employee, self.other_yard, self.other_location)
+        payload = self._working_today()
+        self.assertEqual(
+            {row["emp_code"] for row in payload["shifts"]},
+            {"KV-QUEUE-001", "KV-QUEUE-011"},
+        )
+
+    def test_working_on_a_past_day_reads_that_day_only(self):
+        self._open_shift(self.employee, self.yard, self.location, hours_ago=0)
+        shift = self._open_shift(self._worker("KV-QUEUE-014"), self.yard, self.location, hours_ago=72)
+        payload = self._bridge().lookup_yard_queue({
+            "date": self._today(shift),
+            "filter": "working",
+        })
+        self.assertEqual([row["emp_code"] for row in payload["shifts"]], ["KV-QUEUE-014"])

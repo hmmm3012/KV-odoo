@@ -10,6 +10,12 @@ Nhật ký tiến độ giữa các phiên. Đây là nguồn sự thật cùng 
 
 ## Nhật ký phiên
 
+### 2026-12-23 — Hàng chờ theo bãi trả đủ mọi ca (`hr_attendance_bridge` 19.0.1.12.0)
+
+- Chatbot chỉ liệt kê được 9 trong hơn 24 người đang làm ở một bãi. `GET /attendance/yard-queue` mặc định trả 25 dòng, tối đa 50 và không có cách đọc tiếp. Nay tối đa 200 dòng, có `offset` và `next_offset`. Mặc định vẫn 25 dòng.
+- Thêm `filter=working`: đã chấm vào và chưa chấm ra, gồm ca đêm vào từ hôm qua (24 giờ gần nhất). Không đổi quyền, không đổi schema.
+- Test runtime trên Docker local (image `odoo:19`, DB trắng): 81 test, 5 test mới đều đạt; 5 test cũ lỗi giống hệt trên `19.0-upgrade` chưa sửa. 200 dòng mất khoảng 0,1 giây. Chưa chạy `agent-verify.sh` trên server công ty; bắt buộc trước khi deploy. Deploy trước odoo-agent.
+
 ### 2026-12-23 — Bridge tắt JIT của PostgreSQL cho từng request (`hr_attendance_bridge` 19.0.1.11.1)
 
 - Trên staging, tra một nhân viên bằng tài khoản đội trưởng mất khoảng 4,8 giây với 19/27 đội trưởng, odoo-agent chỉ chờ 5 giây nên báo «Odoo đang chậm». Gần hết thời gian là PostgreSQL biên dịch (JIT) câu lệnh của record rule; tắt JIT còn 0,03 giây, cùng số dòng.
