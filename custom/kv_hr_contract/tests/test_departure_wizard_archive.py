@@ -9,6 +9,13 @@ from odoo.tests.common import TransactionCase, tagged
 
 @tagged("post_install", "-at_install")
 class TestDepartureWizardArchive(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # Not about attendance: with the portal installed, a new employee would need a
+        # code for an attendance PIN.
+        cls.env = cls.env(context=dict(cls.env.context, skip_auto_attendance=True))
+
     def _wizard_view_arch(self):
         return self.env.ref("hr.hr_departure_wizard_view_form").get_combined_arch()
 

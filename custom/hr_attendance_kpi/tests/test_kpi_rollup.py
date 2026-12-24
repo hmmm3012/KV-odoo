@@ -29,6 +29,7 @@ class TestHrAttendanceKpi(TransactionCase):
         })
         cls.employee = cls.env["hr.employee"].create({
             "name": "KPI Worker",
+            "emp_code": "KV-KPI-001",
             "department_id": cls.department.id,
         })
         cls.month = Date.today().replace(day=1)
@@ -390,6 +391,7 @@ class TestHrAttendanceKpi(TransactionCase):
     def test_hub_monthly_domain_hides_zero_deduction(self):
         other_emp = self.env["hr.employee"].create({
             "name": "No KPI worker",
+            "emp_code": "KV-KPI-002",
             "department_id": self.department.id,
         })
         self.sheet._ensure_employee_lines()
@@ -407,6 +409,7 @@ class TestHrAttendanceKpi(TransactionCase):
     def test_hub_sheet_deduction_employees_subset(self):
         other_emp = self.env["hr.employee"].create({
             "name": "Clean roster worker",
+            "emp_code": "KV-KPI-003",
             "department_id": self.department.id,
         })
         self.sheet._ensure_employee_lines()

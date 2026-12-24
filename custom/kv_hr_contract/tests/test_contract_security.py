@@ -8,6 +8,13 @@ from odoo.tests.common import TransactionCase, new_test_user, tagged
 
 @tagged("post_install", "-at_install")
 class TestContractSecurity(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # Not about attendance: with the portal installed, a new employee would need a
+        # code for an attendance PIN.
+        cls.env = cls.env(context=dict(cls.env.context, skip_auto_attendance=True))
+
     def test_hr_manager_can_set_contract_and_print(self):
         manager = new_test_user(
             self.env,

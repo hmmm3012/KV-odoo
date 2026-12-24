@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 
 import base64
+import itertools
 from datetime import date
 from io import BytesIO
 
@@ -40,9 +41,12 @@ class TestDepartmentStructure(TransactionCase):
         cls.manager_job = cls.env["hr.job"].create({"name": "Lot Manager", "structure_role": "qlbx"})
         cls.staff_job = cls.env["hr.job"].create({"name": "Lot Staff"})
 
+        codes = itertools.count(1)
+
         def employee(name, shift=None, job=None, department=None):
             values = {
                 "name": name,
+                "emp_code": f"KV-STR-{next(codes):03}",
                 "company_id": cls.company.id,
                 "department_id": (department or cls.department).id,
                 "job_id": (job or cls.staff_job).id,

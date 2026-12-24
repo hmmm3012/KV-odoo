@@ -10,6 +10,9 @@ class TestHrDepartmentAccess(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # Not about attendance: with the portal installed, a new employee would need a
+        # code for an attendance PIN.
+        cls.env = cls.env(context=dict(cls.env.context, skip_auto_attendance=True))
         cls.site = cls.env["hr.department"].create({"name": "Site A"})
         cls.team = cls.env["hr.department"].create({
             "name": "Site A Team",
@@ -31,7 +34,7 @@ class TestHrDepartmentAccess(TransactionCase):
         cls.hr_user = new_test_user(
             cls.env,
             login="dept_hr_site_a",
-            groups="hr.group_hr_manager,hr.group_hr_contract_manager,hr_attendance.group_hr_attendance_manager",
+            groups="hr.group_hr_manager,hr_attendance.group_hr_attendance_manager",
         )
         cls.hr_user.sudo().write({
             "hr_authorized_department_ids": [(6, 0, [cls.site.id])],
@@ -93,7 +96,8 @@ class TestHrDepartmentAccess(TransactionCase):
                 "name": "Outside contract",
                 "employee_id": self.outside.id,
                 "wage": 1,
-                "date_version": Date.today(),
+                # Not today: the employee already has a version of today.
+                "date_version": Date.add(Date.today(), days=1),
                 "contract_date_start": Date.today(),
             })
         contract = self.env["hr.version"].with_user(self.hr_user).create({

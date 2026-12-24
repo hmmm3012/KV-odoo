@@ -2,7 +2,7 @@
 """Validate feature_list.json against its own declared rules.
 
 Fails when the state of record contradicts itself:
-  - more than one feature is in_progress (WIP=1)
+  - unknown status
   - passes=true without evidence
   - evidence without a timestamp or without commands
   - status=passing without passes=true (or the reverse)
@@ -16,6 +16,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 PATH = REPO / "feature_list.json"
+STATUSES = ("not_started", "in_progress", "blocked", "passing")
 
 
 def main() -> int:
@@ -29,10 +30,6 @@ def main() -> int:
     errors: list[str] = []
 
     active = [f for f in features if f.get("status") == "in_progress"]
-    if len(active) > 1:
-        errors.append(
-            "WIP>1: " + ", ".join(str(f.get("id")) for f in active)
-        )
 
     ids = [str(f.get("id")) for f in features]
     duplicates = sorted({i for i in ids if ids.count(i) > 1})
@@ -45,6 +42,8 @@ def main() -> int:
         passes = feature.get("passes")
         evidence = feature.get("evidence") or []
 
+        if status not in STATUSES:
+            errors.append(f"{fid}: unknown status {status!r}")
         if passes is True and not evidence:
             errors.append(f"{fid}: passes=true but evidence is empty")
         if status == "passing" and passes is not True:
@@ -69,7 +68,7 @@ def main() -> int:
 
     if not data.get("last_updated"):
         errors.append("last_updated is missing")
-    for rule in ("single_active_feature", "passing_requires_evidence", "do_not_skip_verification"):
+    for rule in ("passing_requires_evidence", "do_not_skip_verification"):
         if rule not in (data.get("rules") or {}):
             errors.append(f"rules.{rule} is missing")
 

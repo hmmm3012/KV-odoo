@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail if AGENTS.md / docs / Cursor rules point at missing repo paths."""
+"""Fail if AGENTS.md, docs, Cursor rules or the open work list point at missing repo paths."""
 from __future__ import annotations
 
 import re
@@ -12,13 +12,19 @@ BACKTICK = re.compile(r"`([^`]+)`")
 SOURCES = [
     REPO / "AGENTS.md",
     *(REPO / ".cursor/rules").glob("*.mdc"),
-    *(REPO / "docs").glob("*.md"),
+    *(REPO / "docs").glob("*.md"),  # not docs/archive: it describes the past
+    REPO / "PROGRESS.md",
+    REPO / "session-handoff.md",
+    *(REPO / "custom").glob("*/AGENTS.md"),
 ]
 
 # Paths that are allowed to be mentioned as future or external.
 SKIP_EXACT = {
     "pyproject.toml",  # actually exists after phase 2
 }
+
+
+PLAN = re.compile(r"\bplans/[\w./-]+\.md\b")
 
 
 def looks_like_repo_path(s: str) -> bool:
@@ -52,8 +58,16 @@ def main():
             if s.startswith(("/", "~", "$", "http://", "https://")):
                 continue
             checked += 1
-            if not (REPO / s).exists():
+            # A module's AGENTS.md names files relative to the module.
+            if not (REPO / s).exists() and not (src.parent / s).exists():
                 missing.append(f"{src.relative_to(REPO)}: {s}")
+    # The work list is JSON without backticks; its plan files are what gets lost.
+    for plan in PLAN.findall((REPO / "feature_list.json").read_text(encoding="utf-8")):
+        checked += 1
+        if not (REPO / plan).exists():
+            missing.append(f"feature_list.json: {plan}")
+    if not checked:
+        missing.append("no paths found to check")
     print(f"check-doc-drift: checked {checked} paths")
     if missing:
         print("MISSING:")

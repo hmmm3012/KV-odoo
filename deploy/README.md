@@ -1,5 +1,7 @@
 # KV Odoo — Docker deployment
 
+> **Odoo 18, not in use.** Staging and production run immutable releases, see `docs/RELEASES.md`; their compose files are on the server only. For tests on your own computer use `scripts/local-verify.sh`.
+
 This folder packages **Odoo 18** from the repository root (`addons/`, `custom/`, `odoo/`, `odoo-bin`) with **PostgreSQL 17** for local or server deployment (matches typical host `pg_dump` format).
 
 ## Architecture

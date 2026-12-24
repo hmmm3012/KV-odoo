@@ -14,21 +14,21 @@
 ## View, menu, assets
 
 - Inherit view bằng XPath rõ ràng, không copy cả form gốc.
-- Mọi view kế thừa phải chạy `scripts/xpath_check.py` (Giai đoạn 2) trên đúng stack 77 module đang cài, gồm cả `hr_holidays`, `calendar`, `hr_skills`, `contacts`, `mail`, `web`. Không giả định còn `hr_timesheet` (xpath nút Timesheet đã gây lỗi khi gỡ module — đã vá trong `fcc68a87e0a`).
+- Mọi view kế thừa phải chạy `scripts/xpath_check.py` trên đúng stack 77 module đang cài, gồm cả `hr_holidays`, `calendar`, `hr_skills`, `contacts`, `mail`, `web`. Không giả định còn `hr_timesheet` (xpath nút Timesheet đã gây lỗi khi gỡ module — đã vá trong `fcc68a87e0a`).
 - Menu gốc Thảo luận và Lịch đang ẩn trong `custom/hr_employee_kv/views/hide_unused_menus.xml`.
 - OWL/JS backend đăng ký trong manifest (ví dụ `custom/hr_employee_kv/__manifest__.py`) → `web.assets_backend`. Widget CCCD: `kv_id_card_autofill`.
 
 ## Dịch thuật
 
-- File dịch hiện có: `custom/hr_attendance_portal/i18n/vi.po`, `custom/hr_employee_kv/i18n/vi.po`. Hai module kia chưa có thư mục i18n.
+- File dịch hiện có: `custom/<module>/i18n/vi.po` của mọi module, trừ `kv_locale` (chỉ định dạng ngày) và `hr_attendance_kpi` (chuỗi gốc đã là tiếng Việt). `scripts/check-i18n-vi.py` kiểm việc này.
 - Odoo 19 lưu bản dịch field trên cột `jsonb` (ví dụ `res_groups.name`), không còn bảng `ir_translation`.
 - Chuỗi UI mới phải có bản tiếng Việt. Không commit dữ liệu nhân sự thật vào file dịch hay test.
 
 ## Test
 
 - Unit test Odoo: `TransactionCase` / `HttpCase` trong thư mục `tests/` của module (ví dụ `custom/hr_employee_kv/tests/`).
-- `kv_hr_contract` hiện chưa có test trong repo — xem `feature_list.json` mục `contract-001`.
-- Không chạy `--test-enable -u` trên DB `odoo_19_test` (DB tay của anh Minh). Dùng DB tạm (Giai đoạn 2).
+- Chạy test trên máy cá nhân: `./scripts/local-verify.sh <module>`. Cài được trên DB trắng là một phần của test, nên test không dựa vào dữ liệu hay nhóm quyền còn lại từ Odoo 18.
+- Không chạy `--test-enable -u` trên DB `odoo_19_test` (DB tay của anh Minh). Dùng DB tạm.
 
 ## Lệnh nhớ
 
@@ -36,5 +36,9 @@
 # Nền (không nâng cấp, không đụng production)
 ./init.sh
 
-# Đầy đủ theo module, trên DB tạm: đóng gói ở Giai đoạn 2
+# Test một module trên máy cá nhân (Docker)
+./scripts/local-verify.sh <module>
+
+# Đầy đủ theo module, trên DB tạm ở server công ty
+./scripts/agent-verify.sh <module>
 ```

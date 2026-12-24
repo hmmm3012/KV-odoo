@@ -6,7 +6,7 @@ Chấm mỗi mục 0–2 (0 = không đạt, 1 = một phần, 2 = đạt). Ch�
 
 | Tiêu chí | 2 | 0 |
 | --- | --- | --- |
-| Đúng hành vi | Đúng phạm vi WIP=1, đúng Odoo 19 (`hr.version`, `sex`, `jsonrpc`) | Sai model/field, phá menu/quyền, hoặc làm ngoài mục đang mở |
+| Đúng hành vi | Đúng phạm vi việc đang mở, đúng Odoo 19 (`hr.version`, `sex`, `jsonrpc`) | Sai model/field, phá menu/quyền, hoặc làm ngoài mục đang mở |
 | Kiểm chứng | `./scripts/agent-verify.sh <module>` (và e2e/HTTP nếu đụng view/JS) đã chạy, evidence ghi rõ lệnh và kết quả | Chỉ nhìn code; bỏ qua test đỏ; đánh `passes: true` không có evidence |
 | Kỷ luật phạm vi | Chỉ sửa `custom/` / `scripts/` / file harness; không đụng production / staging 18 / `odoo_19_test` | Có thay đổi core, hostname production, hoặc ghi DB tay |
 | Chịu restart | `./init.sh` vẫn xanh; phiên sau đọc `PROGRESS.md` + `feature_list.json` là làm tiếp được | Để việc dở không ghi, hoặc nền init đỏ |

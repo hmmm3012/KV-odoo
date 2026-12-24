@@ -1,6 +1,6 @@
 # An toàn môi trường — Odoo 19 Kiến Việt
 
-Bất biến này phải được tôn trọng bằng hành động, không chỉ bằng lời nhắc. Linter (Giai đoạn 2) sẽ bắt hostname production và sửa ngoài `custom/` / `scripts/`.
+Bất biến này phải được tôn trọng bằng hành động, không chỉ bằng lời nhắc. Linter `scripts/check-odoo19-invariants.py` bắt hostname production và sửa ngoài `custom/` / `scripts/`.
 
 ## Môi trường (không được nhầm)
 
@@ -29,7 +29,7 @@ Không gây downtime server công ty từ 16:00 UTC+7 (giờ nhân sự chấm c
 ## Bảo vệ `odoo_19_test`
 
 - Đây là DB anh Minh dùng để test tay trên `odoo.psm.im`.
-- Không chạy `-u`, `--test-enable`, uninstall, hay script ghi vào `odoo_19_test` trừ khi anh Minh yêu cầu rõ. Kiểm chứng đầy đủ dùng DB tạm clone từ template (Giai đoạn 2).
+- Không chạy `-u`, `--test-enable`, uninstall, hay script ghi vào `odoo_19_test` trừ khi anh Minh yêu cầu rõ. Kiểm chứng đầy đủ dùng DB tạm clone từ template.
 - Nếu buộc phải cập nhật `odoo_19_test` (ví dụ nâng cấp module theo yêu cầu), chạy lại `/home/debian1/kv-odoo-19-upgrade/scripts/rehearsal-resanitize.sql` để tắt cron, mail server, fetchmail và giữ `web.base.url=https://odoo.psm.im`.
 - Stack test đã đặt `ODOO_MAX_CRON_THREADS=0`.
 

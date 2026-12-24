@@ -1,3 +1,5 @@
+> **Kiến Việt HR on Odoo 19.** This repository is Odoo plus our modules in `custom/`. Start with [AGENTS.md](AGENTS.md); the working branch is `19.0-upgrade`. The text below is the original Odoo README.
+
 # Odoo
 
 [![Build Status](https://runbot.odoo.com/runbot/badge/flat/1/master.svg)](https://runbot.odoo.com/runbot)
