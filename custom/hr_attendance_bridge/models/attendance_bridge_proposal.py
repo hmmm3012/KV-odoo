@@ -4,6 +4,7 @@ import json
 from datetime import timedelta
 
 from odoo import api, fields, models
+from odoo.exceptions import AccessError
 
 
 EVIDENCE_CLEANUP_GRACE_MINUTES = 5
@@ -95,6 +96,21 @@ class HrAttendanceBridgeProposal(models.Model):
     error_message = fields.Text(readonly=True)
     task_id = fields.Char(index=True)
     request_id = fields.Char(index=True)
+
+    # The bridge saves proposals. The write permission in the ACL is for
+    # evidence files: Odoo asks for it on the record they are attached to.
+    @api.model_create_multi
+    def create(self, vals_list):
+        self._check_server_write()
+        return super().create(vals_list)
+
+    def write(self, vals):
+        self._check_server_write()
+        return super().write(vals)
+
+    def _check_server_write(self):
+        if not self.env.su:
+            raise AccessError(self.env._("Proposals are saved by the attendance bridge only."))
 
     def get_arguments(self):
         self.ensure_one()

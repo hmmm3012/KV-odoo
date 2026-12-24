@@ -47,3 +47,9 @@ msgstr "Minh chứng (mô tả) quá dài (tối đa %(max)s ký tự)."
 #. module: hr_attendance_bridge
 msgid "Invalid evidence_note."
 msgstr "Minh chứng (mô tả) không hợp lệ."
+
+#. module: hr_attendance_bridge
+#. odoo-python
+#: code:addons/hr_attendance_bridge/models/attendance_bridge_proposal.py:0
+msgid "Proposals are saved by the attendance bridge only."
+msgstr "Đề xuất chỉ được lưu qua cầu nối chấm công."
