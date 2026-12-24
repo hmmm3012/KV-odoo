@@ -64,19 +64,25 @@ else
 fi
 
 if [[ -f scripts/xpath_check.py ]]; then
-  xpath_ok=0
+  xpath_rc=1
   if python3 -c "from lxml import etree" >/dev/null 2>&1; then
-    python3 scripts/xpath_check.py --all-custom && xpath_ok=1
+    xpath_rc=0
+    python3 scripts/xpath_check.py --all-custom || xpath_rc=$?
   elif docker ps --format "{{.Names}}" </dev/null | grep -qx "kv-odoo-19-test-odoo-1"; then
-    docker exec kv-odoo-19-test-odoo-1 mkdir -p /tmp/kv-harness-scripts </dev/null
+    # Kiểm custom/ của checkout này, không phải bản release đang chạy trong container.
+    docker exec kv-odoo-19-test-odoo-1 sh -c 'rm -rf /tmp/kv-harness-custom && mkdir -p /tmp/kv-harness-scripts /tmp/kv-harness-custom' </dev/null
+    docker cp custom/. kv-odoo-19-test-odoo-1:/tmp/kv-harness-custom/
     docker cp scripts/xpath_check.py kv-odoo-19-test-odoo-1:/tmp/kv-harness-scripts/xpath_check.py
     docker cp scripts/installed-modules-19.txt kv-odoo-19-test-odoo-1:/tmp/kv-harness-scripts/installed-modules-19.txt
-    docker exec kv-odoo-19-test-odoo-1 python3 /tmp/kv-harness-scripts/xpath_check.py --addons-root /opt/odoo --custom-root /opt/odoo-release/envs/staging/current/custom --all-custom </dev/null && xpath_ok=1
+    docker exec kv-odoo-19-test-odoo-1 python3 /tmp/kv-harness-scripts/xpath_check.py --addons-root /opt/odoo --custom-root /tmp/kv-harness-custom --all-custom </dev/null && xpath_rc=0 || xpath_rc=$?
   else
+    xpath_rc=3
     echo "    (không có lxml trên host và container test không chạy)"
   fi
-  if [[ "$xpath_ok" -eq 1 ]]; then
+  if [[ "$xpath_rc" -eq 0 ]]; then
     ok "scripts/xpath_check.py --all-custom"
+  elif [[ "$xpath_rc" -eq 3 ]]; then
+    note "xpath_check.py: CHƯA kiểm tra được trên máy này"
   else
     bad "xpath_check.py thất bại"
   fi
@@ -143,11 +149,9 @@ feats = data.get("features") or []
 print("    project: %s  last_updated: %s" % (data.get("project"), data.get("last_updated")))
 print("    rules: %s" % (data.get("rules"),))
 active = [f for f in feats if f.get("status") == "in_progress"]
-if len(active) > 1:
-    print("    WARNING: WIP>1, đang in_progress: %s" % [f.get("id") for f in active])
-elif len(active) == 1:
-    print("    in_progress (WIP=1): %s — %s" % (active[0].get("id"), active[0].get("title")))
-else:
+for f in active:
+    print("    in_progress: %s — %s" % (f.get("id"), f.get("title")))
+if not active:
     print("    in_progress: (không có)")
 for f in feats:
     flag = "PASS" if f.get("passes") else "...."
@@ -163,8 +167,7 @@ fi
 
 if [[ -f PROGRESS.md ]]; then
   ok "có PROGRESS.md"
-  echo "    --- 12 dòng cuối PROGRESS.md ---"
-  tail -n 12 PROGRESS.md | sed "s/^/    /"
+  sed -n '/^## Trạng thái hiện tại/,/^## Nhật ký/p' PROGRESS.md | sed '$d; s/^/    /'
 else
   bad "thiếu PROGRESS.md"
 fi
@@ -175,6 +178,9 @@ if [[ "${INIT_SKIP_DOCKER:-}" == "1" ]]; then
 else
   if ! command -v docker >/dev/null 2>&1; then
     note "không có docker trên PATH — bỏ qua kiểm tra container/HTTP"
+  elif [[ "$(uname -s)" != Linux ]]; then
+    # Stack test chỉ có trên server công ty. Trên Linux, thiếu container vẫn là lỗi.
+    note "không phải server công ty — bỏ qua container, HTTP và template. Test trên máy này: ./scripts/local-verify.sh <ten_module>"
   else
     # Chỉ đọc trạng thái project test. Không restart, không compose lên kv-odoo / kv-odoo-staging.
     if docker ps --format "{{.Names}} {{.Status}}" | grep -q "^kv-odoo-19-test-db-1 "; then
@@ -208,8 +214,12 @@ else
       fi
     fi
     if [[ -x scripts/check-release-state.sh ]]; then
-      if scripts/check-release-state.sh; then
+      state_rc=0
+      scripts/check-release-state.sh || state_rc=$?
+      if [[ "$state_rc" -eq 0 ]]; then
         ok "release store staging/production pointers"
+      elif [[ "$state_rc" -eq 3 ]]; then
+        note "release store: không có trên máy này, chưa kiểm tra"
       else
         bad "release store pointers are invalid (xem scripts/check-release-state.sh)"
       fi
@@ -219,7 +229,8 @@ fi
 
 hdr "Lệnh kiểm chứng đầy đủ (chạy sau khi sửa, trên DB tạm — không phải bước của init.sh)"
 if [[ -x scripts/agent-verify.sh ]]; then
-  echo "    ./scripts/agent-verify.sh <ten_module>"
+  echo "    ./scripts/agent-verify.sh <ten_module>   (server công ty, bắt buộc trước deploy)"
+  echo "    ./scripts/local-verify.sh <ten_module>   (máy cá nhân có Docker)"
 else
   echo "    ./scripts/agent-verify.sh <ten_module>  (sẽ có từ Giai đoạn 2)"
 fi
