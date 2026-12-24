@@ -21,6 +21,9 @@ class TestEmployeeBadge(TransactionCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # Not about attendance: with the portal installed, a new employee would need a
+        # code for an attendance PIN.
+        cls.env = cls.env(context=dict(cls.env.context, skip_auto_attendance=True))
         department = cls.env["hr.department"].create({"name": "Phòng Nghiệp vụ và đào tạo"})
         job = cls.env["hr.job"].create({"name": "Nhân viên nghiệp vụ"})
         cls.employees = cls.env["hr.employee"].create(

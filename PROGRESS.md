@@ -16,6 +16,8 @@ Mỗi thay đổi ghi một mục ngắn: đổi gì, test nào đã chạy và 
 ### 2026-12-24 — Chạy test trên máy cá nhân, sửa trạng thái và tài liệu
 
 - `scripts/local-verify.sh`: một container có Odoo 19 và PostgreSQL, DB mẫu được giữ lại, tự dọn khi xong, khi lỗi và khi bị kill.
+- Mặc định cài đủ mọi module như production, có tiếng Việt và font. Cả 10 module đều xanh trên máy cá nhân: 551 test, khoảng 5 phút (gồm 28 test bridge và 14 test IP công cộng ở hai PR cùng ngày).
+- Sửa một số test dựa vào dữ liệu cũ hoặc tạo nhân viên không có mã. Không đổi code sản phẩm ngoài menu ở dưới.
 - `hr_attendance_portal` 19.0.1.3.65 cài được trên DB trắng: tạo menu ẩn cũ nếu chưa có, menu đã có thì không đổi.
 - `feature_list.json` chỉ còn việc đang mở. Bỏ quy tắc chỉ một việc `in_progress`, vì nhiều worktree làm song song.
 

@@ -13,6 +13,13 @@ HD = re.compile(r"^HD\.\d+\.\d+$")
 
 @tagged("post_install", "-at_install")
 class TestContractAutonumber(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # Not about attendance: with the portal installed, a new employee would need a
+        # code for an attendance PIN.
+        cls.env = cls.env(context=dict(cls.env.context, skip_auto_attendance=True))
+
     def test_new_employee_without_contract_start_has_no_hd_number(self):
         employee = self.env["hr.employee"].create({"name": "KV TEST AUTONUMBER A"})
         self.assertFalse(HD.match(employee.version_id.name or ""))

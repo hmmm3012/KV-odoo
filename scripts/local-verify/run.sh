@@ -2,7 +2,7 @@
 # Runs inside the container started by scripts/local-verify.sh. Not for direct use.
 # Everything it writes, except the cached template, is in the container and goes with it.
 set -euo pipefail
-: "${MODULE:?}" "${CORE_DEPS:?}" "${CACHE_KEY:?}" "${TEST_TAGS:?}" "${TIME_LIMIT:?}"
+: "${INSTALL:?}" "${CORE_DEPS:?}" "${CACHE_KEY:?}" "${TEST_TAGS:?}" "${TIME_LIMIT:?}"
 
 # stdin stays open for as long as local-verify.sh lives. When it ends, however it
 # ends (also kill -9), stop everything here, so that no container is left behind.
@@ -37,7 +37,9 @@ else
   initdb -U odoo -A trust -E UTF8 --locale=C.UTF-8 >/dev/null
   start_db
   createdb test
-  run_odoo -i "$CORE_DEPS" --log-level=warn
+  run_odoo -i "$CORE_DEPS" --load-language=en_US,vi_VN --log-level=warn
+  # As in production: Odoo formats dates in the language of the company.
+  psql -q -d test -c "UPDATE res_partner SET lang = 'vi_VN' WHERE id IN (SELECT partner_id FROM res_company)"
   pg_ctl stop -s -w -m fast
   # Named last, so that an interrupted build never leaves a half template.
   tar -cf "$TEMPLATE.$$.tmp" -C /tmp state
@@ -49,6 +51,6 @@ fi
 touch "$TEMPLATE"
 start_db
 
-echo "local-verify: installing $MODULE from the checkout and running $TEST_TAGS"
-run_odoo -i "$MODULE" --test-enable --test-tags="$TEST_TAGS" --log-level=test \
+echo "local-verify: installing $INSTALL from the checkout and running $TEST_TAGS"
+run_odoo -i "$INSTALL" --test-enable --test-tags="$TEST_TAGS" --log-level=test \
   --addons-path="$(python3 -c 'import odoo.addons.base as b, os; print(os.path.dirname(os.path.dirname(b.__file__)))'),/mnt/custom"

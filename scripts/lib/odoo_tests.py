@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Small helpers shared by agent-verify.sh and local-verify.sh.
 
-  odoo_tests.py deps <custom-root> <module>       module + its custom dependencies, comma separated
-  odoo_tests.py core-deps <custom-root> <module>  the Odoo modules those depend on, comma separated
+  odoo_tests.py deps <custom-root> <modules>      modules + their custom dependencies, comma separated
+  odoo_tests.py core-deps <custom-root> <modules> the Odoo modules those depend on, comma separated
+  odoo_tests.py all <custom-root>                 every custom module, dependencies first
   odoo_tests.py result <log>                      print the test totals; exit 1 unless tests ran and passed
 """
 from __future__ import annotations
@@ -16,7 +17,7 @@ RESULT = re.compile(r"odoo\.tests\.result: (\d+) failed, (\d+) error\(s\) of (\d
 FAILURE = re.compile(r"odoo\.addons\.\S*: (?:FAIL|ERROR): ")
 
 
-def split_deps(root: Path, module: str) -> tuple[list[str], list[str]]:
+def split_deps(root: Path, modules: str) -> tuple[list[str], list[str]]:
     custom: list[str] = []
     core: set[str] = set()
 
@@ -32,9 +33,10 @@ def split_deps(root: Path, module: str) -> tuple[list[str], list[str]]:
         if name not in custom:
             custom.append(name)  # after its own dependencies
 
-    if not (root / module / "__manifest__.py").is_file():
-        raise SystemExit(f"no module {module} in {root}")
-    visit(module)
+    for module in modules.split(","):
+        if not (root / module / "__manifest__.py").is_file():
+            raise SystemExit(f"no module {module} in {root}")
+        visit(module)
     return custom, sorted(core)
 
 
@@ -55,6 +57,13 @@ def main(argv: list[str]) -> int:
     if len(argv) == 3 and argv[0] in ("deps", "core-deps"):
         custom, core = split_deps(Path(argv[1]), argv[2])
         print(",".join(custom if argv[0] == "deps" else core))
+        return 0
+    if len(argv) == 2 and argv[0] == "all":
+        root = Path(argv[1])
+        names: list[str] = []
+        for manifest in sorted(root.glob("*/__manifest__.py")):
+            names += [name for name in split_deps(root, manifest.parent.name)[0] if name not in names]
+        print(",".join(names))
         return 0
     if len(argv) == 2 and argv[0] == "result":
         ok, summary = check_result(Path(argv[1]).read_text(encoding="utf-8", errors="replace"))

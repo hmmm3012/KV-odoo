@@ -189,6 +189,7 @@ class TestFacePipeline(TransactionCase):
         """
         employee = self.env["hr.employee"].create({
             "name": "Face Enroll Gate Regression",
+            "emp_code": "KV-FACE-001",
             "company_id": self.env.company.id,
         })
         # Image fields expect base64 on write; the enrollment path unwraps it.
@@ -202,6 +203,7 @@ class TestFacePipeline(TransactionCase):
         """Regression: gate_config cosine keys must not break punch analysis."""
         employee = self.env["hr.employee"].create({
             "name": "Face Gate Regression",
+            "emp_code": "KV-FACE-002",
             "company_id": self.env.company.id,
         })
         photo = base64.b64decode(TINY_JPEG_B64)
@@ -399,6 +401,7 @@ class TestFacePipeline(TransactionCase):
         portal = self.env["hr.attendance.portal"]
         employee = self.env["hr.employee"].create({
             "name": "Face Framing Employee",
+            "emp_code": "KV-FACE-003",
             "company_id": self.env.company.id,
         })
         photo = self._blank_jpeg_bytes()

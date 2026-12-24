@@ -9,7 +9,7 @@ Repo rất lớn. Clone nhanh:
 
 ```bash
 git clone --filter=blob:none --sparse --single-branch -b 19.0-upgrade git@github.com:hmmm3012/KV-odoo.git
-cd KV-odoo && git sparse-checkout set .cursor .github config custom deploy docs plans scripts
+cd KV-odoo && git sparse-checkout set .cursor .github config custom deploy docs plans scripts utils
 ```
 
 Chỉ làm việc trong `custom/`, `scripts/` và các file harness ở gốc repo.
@@ -51,7 +51,7 @@ Không sửa core `odoo/` hay `addons/`.
 ## Kiểm chứng
 
 - Khởi động / kiểm tra nền: `./init.sh`. Ngoài server công ty, script tự bỏ qua phần container và HTTP.
-- **Test trên máy cá nhân:** `./scripts/local-verify.sh <ten_module>` (`--tags /<module>:<TestClass>` để chạy một lớp). Cần Docker; không dùng server, không để lại container. DB trắng, nên không thay thế `agent-verify.sh`.
+- **Test trên máy cá nhân:** `./scripts/local-verify.sh <ten_module>` (`--tags /<module>:<TestClass>` để chạy một lớp). Cần Docker; không dùng server, không để lại container. DB trắng với đủ mọi module, nên không thay thế `agent-verify.sh`.
 - **Check trên PR chỉ là kiểm tra tĩnh** (job `static` trong `.github/workflows/odoo19-ci.yml`). PR xanh **không** có nghĩa là test Odoo đã chạy.
 - **Bắt buộc trước mọi lần deploy (staging và production):** chạy test runtime trên server công ty, đúng commit sắp deploy: `./scripts/agent-verify.sh <ten_module>` cho từng module thay đổi, hoặc `--all`. Chưa chạy hoặc còn đỏ thì không deploy. Không có job tự động nào làm thay bước này.
 - `./scripts/agent-verify.sh --skip-runtime <ten_module>` chỉ chạy cổng tĩnh (không cần Docker), **không thay thế** test runtime.

@@ -8,6 +8,13 @@ from odoo.tests.common import TransactionCase, tagged
 
 @tagged("post_install", "-at_install")
 class TestContractHubListColumns(TransactionCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        # Not about attendance: with the portal installed, a new employee would need a
+        # code for an attendance PIN.
+        cls.env = cls.env(context=dict(cls.env.context, skip_auto_attendance=True))
+
     def _hub_list_arch(self):
         return self.env.ref(
             "kv_hr_contract.kv_hr_version_list_view_contract_hub"
