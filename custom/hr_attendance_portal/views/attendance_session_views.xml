@@ -465,6 +465,13 @@
         sequence="9"
         groups="group_hr_attendance_site_captain,hr_attendance.group_hr_attendance_officer"/>
 
+    <!-- Old menu, only kept hidden. noupdate: created on a blank database, and an
+         existing one is not touched here. -->
+    <data noupdate="1">
+        <record id="menu_hr_overtime_to_approve" model="ir.ui.menu">
+            <field name="name">Overtime to Approve</field>
+        </record>
+    </data>
     <record id="menu_hr_overtime_to_approve" model="ir.ui.menu">
         <field name="active" eval="False"/>
     </record>
