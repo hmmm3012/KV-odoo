@@ -10,3 +10,5 @@ from . import test_platform_user_lookup
 from . import test_punch_range
 from . import test_shift_target
 from . import test_units
+from . import test_proposal_writes
+from . import test_lookups
