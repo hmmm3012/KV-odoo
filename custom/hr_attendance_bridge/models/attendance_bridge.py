@@ -1911,13 +1911,11 @@ class HrAttendanceBridge(models.AbstractModel):
     def _check_same_shift(self, attendance, args):
         """The shift confirmed must still be the one the user was shown."""
         expected = args.get("expected_shift")
-        if not expected:
-            return  # stored before this check existed
         # Searched, not browsed, so the user's record rules apply again.
         current = self.env["hr.attendance"].search([("id", "=", attendance.id)])
         if not current:
             raise AccessError(self.env._("Bạn không còn quyền với ca này."))
-        if self._shift_bounds(current) != expected:
+        if not expected or self._shift_bounds(current) != expected:
             raise UserError(
                 self.env._(
                     "Giờ của ca đã thay đổi sau khi lập đề xuất. "
@@ -2008,7 +2006,7 @@ class HrAttendanceBridge(models.AbstractModel):
         expires = fields.Datetime.now() + timedelta(minutes=PROPOSAL_TTL_MINUTES)
         try:
             with self.env.cr.savepoint():
-                record = self.env["hr.attendance.bridge.proposal"].create(
+                record = self.env["hr.attendance.bridge.proposal"].sudo().create(
                     {
                         "user_id": self.env.uid,
                         "attendance_id": attendance.id if attendance else False,
@@ -2135,9 +2133,7 @@ class HrAttendanceBridge(models.AbstractModel):
         elif action_type == "attendance.correct_boundary":
             correction_type = args.get("correction_type")
             proposed = self._parse_datetime(args.get("proposed"), "proposed")
-            self.env["hr.attendance.correction"].sudo().submit_for(
-                attendance, correction_type, proposed, reason
-            )
+            attendance.action_request_correction(correction_type, proposed, reason)
         elif action_type == "attendance.offsystem_close":
             employee = self.env["hr.employee"].browse(
                 int(args.get("employee_id") or 0)
