@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Read-only gate for the immutable release store.
+# Exit 0: valid. 1: broken. 3: no release store on this machine, so nothing was checked.
 set -euo pipefail
 
 RUNTIME_ROOT="${KV_RELEASE_ROOT:-/home/debian1/kv-odoo-releases}/runtime"
 if [[ ! -d "$RUNTIME_ROOT" ]]; then
-  echo "check-release-state: no release store at $RUNTIME_ROOT (skip)"
-  exit 0
+  echo "check-release-state: NOT CHECKED: no release store on this machine"
+  exit 3
 fi
 
 fail=0

@@ -64,19 +64,25 @@ else
 fi
 
 if [[ -f scripts/xpath_check.py ]]; then
-  xpath_ok=0
+  xpath_rc=1
   if python3 -c "from lxml import etree" >/dev/null 2>&1; then
-    python3 scripts/xpath_check.py --all-custom && xpath_ok=1
+    xpath_rc=0
+    python3 scripts/xpath_check.py --all-custom || xpath_rc=$?
   elif docker ps --format "{{.Names}}" </dev/null | grep -qx "kv-odoo-19-test-odoo-1"; then
-    docker exec kv-odoo-19-test-odoo-1 mkdir -p /tmp/kv-harness-scripts </dev/null
+    # Kiểm custom/ của checkout này, không phải bản release đang chạy trong container.
+    docker exec kv-odoo-19-test-odoo-1 sh -c 'rm -rf /tmp/kv-harness-custom && mkdir -p /tmp/kv-harness-scripts /tmp/kv-harness-custom' </dev/null
+    docker cp custom/. kv-odoo-19-test-odoo-1:/tmp/kv-harness-custom/
     docker cp scripts/xpath_check.py kv-odoo-19-test-odoo-1:/tmp/kv-harness-scripts/xpath_check.py
     docker cp scripts/installed-modules-19.txt kv-odoo-19-test-odoo-1:/tmp/kv-harness-scripts/installed-modules-19.txt
-    docker exec kv-odoo-19-test-odoo-1 python3 /tmp/kv-harness-scripts/xpath_check.py --addons-root /opt/odoo --custom-root /opt/odoo-release/envs/staging/current/custom --all-custom </dev/null && xpath_ok=1
+    docker exec kv-odoo-19-test-odoo-1 python3 /tmp/kv-harness-scripts/xpath_check.py --addons-root /opt/odoo --custom-root /tmp/kv-harness-custom --all-custom </dev/null && xpath_rc=0 || xpath_rc=$?
   else
+    xpath_rc=3
     echo "    (không có lxml trên host và container test không chạy)"
   fi
-  if [[ "$xpath_ok" -eq 1 ]]; then
+  if [[ "$xpath_rc" -eq 0 ]]; then
     ok "scripts/xpath_check.py --all-custom"
+  elif [[ "$xpath_rc" -eq 3 ]]; then
+    note "xpath_check.py: CHƯA kiểm tra được trên máy này"
   else
     bad "xpath_check.py thất bại"
   fi
@@ -208,8 +214,12 @@ else
       fi
     fi
     if [[ -x scripts/check-release-state.sh ]]; then
-      if scripts/check-release-state.sh; then
+      state_rc=0
+      scripts/check-release-state.sh || state_rc=$?
+      if [[ "$state_rc" -eq 0 ]]; then
         ok "release store staging/production pointers"
+      elif [[ "$state_rc" -eq 3 ]]; then
+        note "release store: không có trên máy này, chưa kiểm tra"
       else
         bad "release store pointers are invalid (xem scripts/check-release-state.sh)"
       fi

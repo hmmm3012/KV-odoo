@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Definition of done for one custom module (or --all).
-# Runs static gates then upgrades + unit tests on a disposable DB.
+# Runs static gates, then upgrades + unit tests on a disposable DB.
+# The code tested is the checkout (--custom-root, default this repo's custom/),
+# mounted over the release the test stack normally runs. The commit is printed.
 # Never writes to odoo_19_test, production, or Odoo 18 staging.
 set -euo pipefail
 
@@ -26,18 +28,22 @@ declare -a GATE_RESULTS=()
 TMPDB=""
 FILESTORE=""
 LOG=""
+# Exit code of a check that could not check anything.
+NOT_CHECKED=3
+CHECKOUT_MOUNT=/mnt/kv-checkout
 
 usage() {
   cat <<'EOF'
 Usage: scripts/agent-verify.sh <module> | --all
   --skip-runtime       only static gates (ruff, compile, XML, xpath, invariants)
   --keep-db            do not drop the temp database after a failed or successful run
-  --custom-root PATH   custom addons directory for xpath_check (default: <repo>/custom)
+  --custom-root PATH   custom addons directory to check and test (default: <repo>/custom)
 EOF
 }
 
 ok()  { printf '%sPASS%s  %s\n' "$GRN" "$RST" "$*"; }
 bad() { printf '%sFAIL%s  %s\n' "$RED" "$RST" "$*"; }
+skip() { printf '%sNOT CHECKED%s  %s\n' "$YLW" "$RST" "$*"; }
 hdr() { printf '\n%s==> %s%s\n' "$BLD" "$*" "$RST"; }
 
 record() {
@@ -86,6 +92,15 @@ if [[ ! -d "$CUSTOM_ROOT" ]]; then
   exit 2
 fi
 
+CUSTOM_ROOT="$(cd "$CUSTOM_ROOT" && pwd -P)"
+
+COMMIT="$(git -C "$CUSTOM_ROOT" rev-parse HEAD 2>/dev/null || true)"
+if [[ -z "$COMMIT" ]]; then
+  COMMIT="unknown (not a git checkout)"
+elif [[ -n "$(git -C "$CUSTOM_ROOT" status --porcelain -- . 2>/dev/null)" ]]; then
+  COMMIT="$COMMIT + uncommitted changes"
+fi
+
 if [[ "$ALL" -eq 1 ]]; then
   rc=0
   modules=()
@@ -102,7 +117,7 @@ if [[ "$ALL" -eq 1 ]]; then
   [[ "$KEEP_DB" -eq 1 ]] && extra+=(--keep-db)
   for m in "${modules[@]}"; do
     echo "========== $m =========="
-    if ! "$0" "$m" --custom-root "$CUSTOM_ROOT" "${extra[@]}"; then
+    if ! "$0" "$m" --custom-root "$CUSTOM_ROOT" ${extra[@]+"${extra[@]}"}; then
       rc=1
     fi
   done
@@ -118,11 +133,16 @@ if [[ ! -d "$CUSTOM_ROOT/$MODULE" ]]; then
 fi
 
 run_gate() {
-  local name="$1"; shift
+  local name="$1" rc=0; shift
   hdr "$name"
-  if "$@"; then
+  "$@" || rc=$?
+  if [[ "$rc" -eq 0 ]]; then
     ok "$name"
     record "$name" "PASS"
+    return 0
+  elif [[ "$rc" -eq "$NOT_CHECKED" ]]; then
+    skip "$name"
+    record "$name" "SKIP"
     return 0
   else
     bad "$name"
@@ -132,28 +152,25 @@ run_gate() {
 }
 
 STATIC_FAIL=0
+echo "agent-verify: $MODULE from $CUSTOM_ROOT"
+echo "agent-verify: commit $COMMIT"
 
 # --- ruff ---
 if command -v ruff >/dev/null 2>&1; then
-  if [[ -f "$REPO/pyproject.toml" ]]; then
-    run_gate "ruff check custom/$MODULE" ruff check "custom/$MODULE" || STATIC_FAIL=1
-  else
-    run_gate "ruff check custom/$MODULE" ruff check "custom/$MODULE" || STATIC_FAIL=1
-  fi
+  run_gate "ruff check $MODULE" ruff check --config "$REPO/pyproject.toml" "$CUSTOM_ROOT/$MODULE" || STATIC_FAIL=1
 else
-  printf '%sSKIP%s  ruff not on PATH (install standalone binary to ~/.local/bin)\n' "$YLW" "$RST"
+  skip "ruff is not on PATH (install the standalone binary to ~/.local/bin)"
   record "ruff check" "SKIP"
 fi
 
 # --- compile ---
-run_gate "py_compile custom/$MODULE" python3 -m compileall -q "custom/$MODULE" || STATIC_FAIL=1
+run_gate "py_compile $MODULE" python3 -m compileall -q "$CUSTOM_ROOT/$MODULE" || STATIC_FAIL=1
 
 # --- XML well-formed ---
 xml_parse() {
-  python3 - "$MODULE" <<'PY'
+  python3 - "$CUSTOM_ROOT/$MODULE" <<'PY'
 import sys, pathlib, xml.etree.ElementTree as ET
-mod = sys.argv[1]
-root = pathlib.Path("custom") / mod
+root = pathlib.Path(sys.argv[1])
 errors = 0
 files = list(root.rglob("*.xml"))
 for p in files:
@@ -166,7 +183,10 @@ print(f"parsed {len(files)} XML files, {errors} error(s)")
 sys.exit(1 if errors else 0)
 PY
 }
-run_gate "XML parse custom/$MODULE" xml_parse || STATIC_FAIL=1
+run_gate "XML parse $MODULE" xml_parse || STATIC_FAIL=1
+
+# --- every test file is loaded by Odoo ---
+run_gate "test files are imported" python3 "$REPO/scripts/check-test-imports.py" --custom-root "$CUSTOM_ROOT" || STATIC_FAIL=1
 
 # --- invariants ---
 run_gate "Odoo 19 invariants" python3 "$REPO/scripts/check-odoo19-invariants.py" --repo "$REPO" || STATIC_FAIL=1
@@ -186,7 +206,7 @@ xpath_check() {
   fi
   # Copy script+module list and checkout custom tree into the container without restarting it,
   # then run read-only (no database flag).
-  docker exec kv-odoo-19-test-odoo-1 mkdir -p /tmp/kv-harness-scripts "$xpath_custom_mount"
+  docker exec kv-odoo-19-test-odoo-1 sh -c "rm -rf '$xpath_custom_mount' && mkdir -p /tmp/kv-harness-scripts '$xpath_custom_mount'"
   docker cp "$REPO/scripts/xpath_check.py" kv-odoo-19-test-odoo-1:/tmp/kv-harness-scripts/xpath_check.py
   docker cp "$REPO/scripts/installed-modules-19.txt" kv-odoo-19-test-odoo-1:/tmp/kv-harness-scripts/installed-modules-19.txt
   docker cp "$CUSTOM_ROOT/." kv-odoo-19-test-odoo-1:"$xpath_custom_mount/"
@@ -211,20 +231,43 @@ else
       exit 2
     fi
     FILESTORE="$(mktemp -d /tmp/kv-odoo-agent-fs-XXXX)"
-    LOG="$(mktemp /tmp/kv-odoo-agent-log-XXXX)"
-    hdr "odoo-bin -u $MODULE --test-enable on $TMPDB"
+    LOG="$(mktemp "${TMPDIR:-/tmp}/kv-odoo-agent-log-XXXX")"
+    # The template still has the schema of the release on the test stack, so upgrade
+    # the custom modules this one depends on too. Only this module's tests run.
+    UPDATE="$(python3 "$REPO/scripts/lib/odoo_tests.py" deps "$CUSTOM_ROOT" "$MODULE")"
+    hdr "odoo-bin -u $UPDATE --test-tags=/$MODULE on $TMPDB"
+    # Same addons path as the test stack, with the release's custom/ replaced by the
+    # checkout. Taken from the config so that the core directories stay the same.
+    # shellcheck disable=SC2016
+    IN_CONTAINER='
+      conf=/etc/odoo/odoo.conf
+      addons="$(python3 - "$conf" "$1" <<"PY"
+import configparser, sys
+parser = configparser.RawConfigParser(strict=False)
+parser.read(sys.argv[1])
+paths = [p.strip() for p in parser.get("options", "addons_path", fallback="").split(",") if p.strip()]
+core = [p for p in paths if not p.startswith(("/opt/odoo-release", "/opt/odoo-custom", "/opt/odoo/custom"))]
+if not core or len(core) == len(paths):
+    sys.exit("cannot tell the custom directory from the core ones in addons_path: %s" % paths)
+print(",".join([*core, sys.argv[2]]))
+PY
+      )" || exit 1
+      shift
+      exec python3 /opt/odoo/odoo-bin -c "$conf" --addons-path="$addons" "$@"'
     set +e
     docker compose --project-directory "$UPGRADE_DIR" -p "$COMPOSE_PROJECT" \
       run --rm --no-deps --no-TTY --name "kv-odoo-19-agent-$$" \
       -v "$FILESTORE:/var/lib/odoo" \
+      -v "$CUSTOM_ROOT:$CHECKOUT_MOUNT:ro" \
+      -e PYTHONDONTWRITEBYTECODE=1 \
       -e ODOO_MAX_CRON_THREADS=0 \
-      odoo python3 /opt/odoo/odoo-bin -c /etc/odoo/odoo.conf \
+      odoo bash -c "$IN_CONTAINER" agent-verify "$CHECKOUT_MOUNT" \
         -d "$TMPDB" --db-filter="^${TMPDB}$" \
         --http-interface=127.0.0.1 --http-port=8069 \
         --max-cron-threads=0 --workers=0 \
         --limit-time-real=0 --limit-time-cpu=0 \
         --stop-after-init \
-        -u "$MODULE" --test-enable --test-tags="/$MODULE" \
+        -u "$UPDATE" --test-enable --test-tags="/$MODULE" \
         --log-level=test 2>&1 | tee "$LOG"
     rc=${PIPESTATUS[0]}
     set -e
@@ -247,19 +290,22 @@ else
     if [[ "$rc" -ne 0 ]]; then
       tests_ok=0
     fi
-    # Odoo prints "FAIL"/"ERROR: " on assertion failures even if we also check
-    # exit code. Match the test-results lines, not arbitrary words like the
-    # asset bundle "web.__assets_tests_call__".
-    if grep -qE 'odoo\.tests\.result: [1-9][0-9]* failed' "$LOG" \
-       || grep -qE 'odoo\.addons\..*\.tests\..*: (FAIL|ERROR): ' "$LOG"; then
+    # Zero tests is a failure: the module is not installed in the template, or its
+    # test files are not imported.
+    summary="$(python3 "$REPO/scripts/lib/odoo_tests.py" result "$LOG")" || tests_ok=0
+    echo "    tests: $summary"
+    # Odoo logs the addons it really uses. Require the checkout, and no release.
+    addons_line="$(grep -m1 'addons paths:' "$LOG" || true)"
+    if [[ "$addons_line" != *"$CHECKOUT_MOUNT"* || "$addons_line" == */opt/odoo-release* ]]; then
+      echo "    REFUSE: Odoo did not load custom modules from the checkout: ${addons_line:-no addons path in the log}"
       tests_ok=0
     fi
     if [[ "$tests_ok" -eq 1 ]]; then
       ok "upgrade + unit tests $MODULE on $TMPDB"
-      record "upgrade+tests $MODULE" "PASS"
+      record "upgrade+tests $MODULE ($summary)" "PASS"
     else
       bad "upgrade + unit tests $MODULE on $TMPDB (see log $LOG)"
-      record "upgrade+tests $MODULE" "FAIL"
+      record "upgrade+tests $MODULE ($summary)" "FAIL"
     fi
   fi
 fi
@@ -267,12 +313,14 @@ fi
 echo
 printf '%s==> Summary%s\n' "$BLD" "$RST"
 fail=0
+not_checked=()
 for i in "${!GATE_NAMES[@]}"; do
   r="${GATE_RESULTS[$i]}"
   if [[ "$r" == "PASS" ]]; then
     printf '  %sPASS%s  %s\n' "$GRN" "$RST" "${GATE_NAMES[$i]}"
   elif [[ "$r" == "SKIP" ]]; then
-    printf '  %sSKIP%s  %s\n' "$YLW" "$RST" "${GATE_NAMES[$i]}"
+    printf '  %sNOT CHECKED%s  %s\n' "$YLW" "$RST" "${GATE_NAMES[$i]}"
+    not_checked+=("${GATE_NAMES[$i]}")
   else
     printf '  %sFAIL%s  %s\n' "$RED" "$RST" "${GATE_NAMES[$i]}"
     fail=1
@@ -282,8 +330,13 @@ if [[ "$STATIC_FAIL" -ne 0 ]]; then
   fail=1
 fi
 if [[ "$fail" -ne 0 ]]; then
-  echo "agent-verify: FAIL"
+  echo "agent-verify: FAIL $MODULE at $COMMIT"
   exit 1
 fi
-echo "agent-verify: PASS"
+[[ "$SKIP_RUNTIME" -eq 0 ]] || not_checked+=("Odoo tests (--skip-runtime)")
+result="agent-verify: PASS $MODULE at $COMMIT"
+if [[ "${#not_checked[@]}" -gt 0 ]]; then
+  result+=", NOT CHECKED: $(printf '%s; ' "${not_checked[@]}" | sed 's/; $//')"
+fi
+echo "$result"
 exit 0

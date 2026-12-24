@@ -6,7 +6,8 @@ Usage:
   python3 scripts/xpath_check.py custom/hr_employee_kv/views/hr_employee_views.xml
   python3 scripts/xpath_check.py --addons-root /opt/odoo --custom-root /opt/odoo-custom --all-custom
 
-Exit 0 if every xpath/field inherit target exists on the combined parent arch.
+Exit 0 if every xpath/field inherit target exists on the combined parent arch,
+1 if one is missing, 2 without lxml, 3 if this Odoo source cannot be used to check.
 Prints a hint when a missing node looks like a removed Odoo 18 model (hr.contract, hr_timesheet, account, stock, project).
 """
 from __future__ import annotations
@@ -304,11 +305,11 @@ def main():
         hr_arch = hr_attendance_view.read_text(encoding="utf-8", errors="replace")
         if 'name="in_city"' in hr_arch and 'name="in_location"' not in hr_arch:
             print(
-                "xpath_check: SKIP vendored hr_attendance uses pre-19 geo fields "
+                "xpath_check: NOT CHECKED: vendored hr_attendance uses pre-19 geo fields "
                 "(in_city); custom inherits target in_location as on image kv-odoo:19. "
                 "Re-run on the company server or after refreshing vendored addons."
             )
-            sys.exit(0)
+            sys.exit(3)
 
     modules = load_module_list(script_dir)
     core = collect_core(odoo_root, addons, modules)
