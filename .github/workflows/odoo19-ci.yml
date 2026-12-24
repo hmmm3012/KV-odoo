@@ -39,5 +39,16 @@ jobs:
           python3 scripts/check-feature-state.py
           python3 scripts/check-module-map.py
           python3 scripts/check-secrets.py
+          python3 scripts/check-test-imports.py
+      - name: agent-verify self-test (stubbed Docker)
+        run: ./scripts/test-agent-verify.sh
+      # Exit code 3 means the vendored Odoo source is too old to check against.
       - name: xpath_check on vendored Odoo 19 + custom
-        run: python3 scripts/xpath_check.py --all-custom
+        run: |
+          rc=0
+          python3 scripts/xpath_check.py --all-custom || rc=$?
+          if [ "$rc" -eq 3 ]; then
+            echo "::warning title=XPath NOT CHECKED::The vendored Odoo source cannot be used. agent-verify.sh checks XPath on the server."
+          else
+            exit "$rc"
+          fi

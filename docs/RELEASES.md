@@ -59,6 +59,14 @@ Before every deploy, to staging or production, run the runtime tests on the comp
 ./scripts/agent-verify.sh --all      # or every custom module
 ```
 
+The script tests the checkout it is run from, not the release that staging runs: it mounts `custom/` (or `--custom-root PATH`) read-only over the release and upgrades the module and its custom dependencies on the temporary database. So check out the commit first, and compare it with the last line of the output:
+
+```text
+agent-verify: PASS <module> at <full commit>
+```
+
+It fails when no test ran, when Odoo did not load the checkout, or when a test file is not imported. `+ uncommitted changes` after the commit means the result is not for that commit. `NOT CHECKED: ...` names a check that could not run on this machine; decide whether that matters before you deploy.
+
 Do not deploy if this was not run or did not pass. `--skip-runtime` does not count. `release-deploy.sh` does not check this for you. Tests run on a temporary database, never on `odoo_19_test`.
 
 ## Deploy

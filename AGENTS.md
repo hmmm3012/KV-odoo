@@ -54,13 +54,14 @@ Không sửa core `odoo/` hay `addons/`.
 - **Test trên máy cá nhân:** `./scripts/local-verify.sh <ten_module>` (`--tags /<module>:<TestClass>` để chạy một lớp). Cần Docker; không dùng server, không để lại container. DB trắng với đủ mọi module, nên không thay thế `agent-verify.sh`.
 - **Check trên PR chỉ là kiểm tra tĩnh** (job `static` trong `.github/workflows/odoo19-ci.yml`). PR xanh **không** có nghĩa là test Odoo đã chạy.
 - **Bắt buộc trước mọi lần deploy (staging và production):** chạy test runtime trên server công ty, đúng commit sắp deploy: `./scripts/agent-verify.sh <ten_module>` cho từng module thay đổi, hoặc `--all`. Chưa chạy hoặc còn đỏ thì không deploy. Không có job tự động nào làm thay bước này.
+- `agent-verify.sh` test đúng checkout đang đứng (không phải release trên staging), in ra commit, và báo đỏ nếu không có test nào chạy. Dòng cuối có `NOT CHECKED` nghĩa là có bước chưa kiểm được.
 - `./scripts/agent-verify.sh --skip-runtime <ten_module>` chỉ chạy cổng tĩnh (không cần Docker), **không thay thế** test runtime.
 - **GitHub:** đọc check của PR đúng một lần, không `--watch`, `sleep` hay hỏi lặp lại; kiểm chứng local là cổng chặn. Không chờ "no checks reported", job self-hosted đang xếp hàng, hay check bị chặn vì billing.
 - Kiểm chứng đầy đủ theo module trên DB tạm: `./scripts/agent-verify.sh <ten_module>`; tất cả module: `--all`
 - Tạo/xóa DB tạm, làm mới template: `./scripts/agent-reset-testdb.sh --create` / `--drop <name>` / `--refresh-template`
 - Template có tươi không: `./scripts/check-template-freshness.sh`
 - Trạng thái backlog: `./scripts/check-feature-state.py`
-- Module map: `./scripts/check-module-map.py`
+- Module map: `./scripts/check-module-map.py`; test đã được import: `./scripts/check-test-imports.py`; tự kiểm `agent-verify.sh` không cần server: `./scripts/test-agent-verify.sh`
 - Quét secret: `./scripts/check-secrets.py`
 - So khớp staging/prod: `./scripts/check-env-parity.sh`
 - Build release: `./scripts/release-build.sh <git-sha> --migration-risk none|schema|data`

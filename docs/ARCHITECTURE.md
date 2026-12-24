@@ -19,7 +19,7 @@ Cổng chấm công `/attendance` (mã NV + PIN, không cần tài khoản Odoo)
 - Nhóm riêng: `hr_attendance_portal.group_hr_attendance_site_captain` (EN: Department Captain, VI: **Đội trưởng bộ phận**). Chỉ đọc nhân viên/chấm công trong phòng được ủy quyền, không tạo/sửa/xóa.
 - Rà soát screen replay (chỉ `base.group_system`): `hr.attendance.face.review.batch` / `.line` quét ảnh `hr.attendance.event.face_image` bằng YuNet (detect/crop) + MiniFASNetV2 (passive 2D PAD), chạy cron từng khúc, không sửa event/attendance. Không phải xác minh danh tính hay 3D; kết quả chỉ để admin xem lại.
 - Camera portal (personal_web): preview hiển thị center-crop zoom ~1.25x (không vẽ khung hướng dẫn), nhưng ảnh gửi lên luôn là full-frame từ video (rộng hơn preview, JPEG ≤ 280 KB, cạnh dài tối đa 768). Server chặn `face_too_close` nếu box mặt quá rộng/cao hoặc quá sát mép ảnh (recapture, event `rejected` vẫn lưu ảnh); ảnh punch photo trên admin dùng `object-fit: contain` để thấy đủ bối cảnh.
-- Test: 9 file trong `custom/hr_attendance_portal/tests/` (`test_attendance_api`, concurrency, geofence, public IP, security, session, timesheet, department_structure, face_pipeline).
+- Test: `custom/hr_attendance_portal/tests/`. File `test_*.py` phải được import trong `custom/<module>/tests/__init__.py`, nếu không Odoo bỏ qua; `scripts/check-test-imports.py` kiểm việc này cho mọi module.
 - README hiện có (`custom/hr_attendance_portal/README.md`) vẫn mở đầu bằng "Odoo 18"; module trên nhánh này đã port lên 19 (`cd8608e4b13` và các commit sau).
 
 ### `hr_employee_kv`

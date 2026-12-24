@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Report obvious Vietnamese i18n gaps in custom modules. Exit 0 unless --strict."""
+"""Fail on obvious Vietnamese i18n gaps in custom modules (--warn only reports them)."""
 from __future__ import annotations
 
 import argparse
@@ -9,16 +9,19 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 MSGID = re.compile(r'^msgid "(.+)"\s*$', re.M)
-EMPTY = re.compile(r'^msgid "(.+)"\s*\nmsgstr ""\s*$', re.M)
+EMPTY = re.compile(r'^msgid "(.+)"[ \t]*\nmsgstr ""[ \t]*$(?!\n")', re.M)
 
 
-# kv_locale is itself a locale module (date formats), not a translated UI.
-OPTIONAL = {"kv_locale"}
+# Modules that need no vi.po.
+OPTIONAL = {
+    "kv_locale",  # a locale module (date formats), not a translated UI
+    "hr_attendance_kpi",  # its source texts are already Vietnamese
+}
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--strict", action="store_true")
+    parser.add_argument("--warn", action="store_true", help="report gaps but exit 0")
     args = parser.parse_args()
     modules = sorted(
         p.name
@@ -42,9 +45,10 @@ def main():
     else:
         for i in issues:
             print("  -", i)
-    if args.strict and issues:
+    if not modules:
+        print("  no custom modules found")
         sys.exit(1)
-    sys.exit(0)
+    sys.exit(1 if issues and not args.warn else 0)
 
 
 if __name__ == "__main__":
