@@ -13,6 +13,14 @@ Mỗi thay đổi ghi một mục ngắn: đổi gì, test nào đã chạy và 
 
 ## Nhật ký
 
+### 2026-12-28 — Giữ nhân viên đã lưu trữ trên bảng công và phụ cấp theo kỳ có dữ liệu
+
+- Nguyên nhân: `hr.attendance.timesheet.wizard._prepare_timesheet` tìm danh sách chính thức bằng `hr.employee.search` mặc định `active_test=True`, nên nhân viên đã lưu trữ bị loại khỏi danh sách bãi; nếu còn giờ trong kỳ thì bị rơi sang mục “Đến hỗ trợ” với thông tin bãi sai, nếu không có giờ thì biến mất khỏi bảng công.
+- Sửa: tìm cả nhân viên lưu trữ (`active_test=False`) nhưng chỉ giữ người lưu trữ có chấm công hoặc phụ cấp tháng trong kỳ; nhân viên đang hoạt động vẫn giữ nguyên. Nhân viên lưu trữ thuộc bãi ở lại đúng mục Ca Ngày/Ca Đêm/Cơ động, không bị chuyển sang “Đến hỗ trợ”.
+- Phụ cấp: nhân viên lưu trữ có ca trong ngày vẫn lưu được phụ cấp ngày, nhận mặc định bãi khi áp dụng, và lưu được phụ cấp tháng nếu thuộc cây phòng ban của bãi.
+- Kiểm tra production (chỉ đọc): có 22 nhân viên đã lưu trữ có chấm công trong tháng 12/2026, xác nhận lỗi ảnh hưởng dữ liệu thật.
+- Test local: `./scripts/local-verify.sh hr_attendance_portal` (TestAttendanceTimesheet + TestDailyAllowance) 43 đạt; thêm test hồi quy cho nhân viên lưu trữ có ca, không ca, hỗ trợ bãi khác, phụ cấp ngày/tháng. Chưa deploy staging/production.
+
 ### 2026-12-26 — Sửa nhập vùng chấm công, chặn chốt công trùng ca, xử lý ca mở ẩn và timeout OCR CCCD
 
 - Nhập vùng chấm công: sửa lỗi `AttributeError: 'list' object has no attribute 'strip'` khi CSV do Excel lưu có WKT không bọc ngoặc kép; tự bọc WKT có dấu phẩy, báo lỗi dòng rõ ràng nếu thừa cột, hỗ trợ thêm tệp Excel `.xlsx` (`openpyxl`). Cập nhật nhãn/hướng dẫn và vi.po.

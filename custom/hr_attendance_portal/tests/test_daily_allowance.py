@@ -89,6 +89,22 @@ class TestDailyAllowance(AttendancePortalMixin, TransactionCase):
         self.assertEqual(wizard._allowance_given_name("Mai Official"), "Mai Official")
         self.assertEqual(wizard._allowance_given_name("Solo"), "Solo")
 
+    def test_archived_employee_keeps_daily_allowance(self):
+        self._shift(self.employee, datetime(2026, 9, 1, 1, 0, 0), 8, self.department)
+        self.employee.with_context(no_wizard=True).action_archive()
+        self.assertFalse(self.employee.active)
+        self._save(self.department, self.employee, "co", user=self.captain)
+        stored = self.env["hr.attendance.daily.allowance"].search([
+            ("employee_id", "=", self.employee.id),
+            ("department_id", "=", self.department.id),
+            ("date", "=", fields.Date.to_date("2026-09-01")),
+        ])
+        self.assertEqual(len(stored), 1)
+        self.assertEqual(stored.allowance_type, "co")
+        grid = str(self._wizard(self.department)._render_allowance_grid_html())
+        self.assertIn("Mai Official", grid)
+        self.assertNotIn("không có ca làm việc", grid)
+
     def test_summary_matrix_and_rollup(self):
         self._save(self.department, self.employee, "co", user=self.captain)
         wizard = self._wizard(self.department)

@@ -191,6 +191,62 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
                     weekday_above_first_day = True
         self.assertTrue(weekday_above_first_day)
 
+    def test_archived_employee_keeps_official_timesheet_row(self):
+        day = datetime(2026, 9, 1, 1, 0, 0)
+        self._shift(self.employee, day, 8, self.department)
+        self._shift(self.support, day, 4, self.department)
+        archived_idle = self.env["hr.employee"].create({
+            "name": "Archived Idle",
+            "emp_code": "KV-BCC-ARCH-IDLE",
+            "pin": "1357",
+            "company_id": self.company.id,
+            "department_id": self.department.id,
+        })
+        for employee in (self.employee, self.support, archived_idle):
+            employee.with_context(no_wizard=True).action_archive()
+            self.assertFalse(employee.active)
+
+        wizard = self.env["hr.attendance.timesheet.wizard"].with_user(self.captain).create({
+            "department_id": self.department.id,
+            "date_from": fields.Date.to_date("2026-09-01"),
+            "date_to": fields.Date.to_date("2026-09-02"),
+        })
+        payload = wizard._prepare_timesheet()
+        official = next(
+            (row for row in payload["official_day"] if row["employee"].id == self.employee.id),
+            None,
+        )
+        self.assertTrue(official)
+        self.assertEqual(official["name"], "Mai Official")
+        self.assertEqual(official["code"], "KV-PORTAL-001")
+        self.assertEqual(official["support_site"], "")
+        self.assertEqual(official["days"], [8, 0])
+        self.assertNotIn(
+            self.employee.id,
+            [row["employee"].id for row in payload["support_day"]],
+        )
+        self.assertNotIn(
+            archived_idle.id,
+            [row["employee"].id for section in (
+                payload["official_day"], payload["official_night"],
+                payload["mobile_day"], payload["mobile_night"],
+                payload["support_day"], payload["support_night"],
+            ) for row in section],
+        )
+        support = next(
+            (row for row in payload["support_day"] if row["employee"].id == self.support.id),
+            None,
+        )
+        self.assertTrue(support)
+        self.assertEqual(support["support_site"], "Support Team")
+
+        preview = str(wizard._render_preview_html())
+        self.assertIn("Mai Official", preview)
+        result = wizard.save_monthly_allowance(
+            self.department.id, "2026-09-01", self.employee.id, "co"
+        )
+        self.assertEqual(result["allowance_type"], "co")
+
     def test_timesheet_row_order_is_saved_per_lot(self):
         day = datetime(2026, 9, 1, 1, 0, 0)
         self._shift(self.employee, day, 8, self.department)

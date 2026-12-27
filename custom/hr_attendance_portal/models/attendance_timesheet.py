@@ -410,11 +410,22 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
 
         order_map = self._timesheet_row_order_map()
         Employees = self.sudo().env["hr.employee"]
+        # Archived employees disappear from the active roster. Keep them on
+        # historical sheets when they have attendance or a monthly allowance
+        # in this period, instead of dropping them or moving them to support.
+        department_employees = Employees.with_context(active_test=False).search(
+            [("department_id", "in", list(department_ids))],
+            order="name, id",
+        )
+        roster_candidates = department_employees.filtered(
+            lambda employee: (
+                employee.active
+                or employee.id in buckets
+                or employee.id in monthly_types
+            )
+        )
         official_employees = self._sort_employees_for_timesheet(
-            Employees.search(
-                [("department_id", "in", list(department_ids))],
-                order="name, id",
-            ),
+            roster_candidates,
             order_map,
         )
         official_ids = set(official_employees.ids)
@@ -1347,7 +1358,7 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         )
         return "".join(parts)
 
-    def _merge_default_allowance_types(self, department, day, by_employee, only_empty=True):
+    def _merge_default_allowance_types(self, department, day, by_employee, only_empty=True, worked=None):
         """Return per-employee allowance types from site defaults (in-memory only)."""
         merged = {
             employee_id: record.allowance_type
@@ -1356,9 +1367,10 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         Default = self._allowance_default_model().sudo()
         Allowance = self._allowance_model()
         eligible = set(self._allowance_eligible_employees(department).ids)
+        worked_ids = set(worked.ids if worked is not None else self._employees_with_hours_on(day).ids)
         for row in Default.search([("department_id", "=", department.id)]):
             employee_id = row.employee_id.id
-            if employee_id not in eligible:
+            if employee_id not in eligible and employee_id not in worked_ids:
                 continue
             Allowance._check_type_for_department(row.allowance_type, department)
             current = merged.get(employee_id)
@@ -1390,7 +1402,8 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         }
         if merge_defaults:
             display_types = self._merge_default_allowance_types(
-                self.department_id, day, by_employee, only_empty=only_empty
+                self.department_id, day, by_employee, only_empty=only_empty,
+                worked=worked,
             )
         employee_ids = set(display_types) if merge_defaults else set(by_employee)
         employees = self.env["hr.employee"].browse(employee_ids).sorted(
@@ -1662,7 +1675,7 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
                 if current:
                     current.unlink()
                 continue
-            if not current and employee_id not in eligible:
+            if not current and employee_id not in eligible and employee_id not in worked.ids:
                 raise UserError(self.env._("Chọn nhân viên thuộc bãi này."))
             self.env["hr.attendance.daily.allowance"]._check_type_for_department(
                 allowance_type, department
@@ -1728,7 +1741,11 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         Allowance._check_type_for_department(allowance_type, department)
         if not existing:
             eligible = set(self._allowance_eligible_employees(department).ids)
-            if employee.id not in eligible:
+            site_department_ids = self._allowance_site_department_ids(department)
+            if (
+                employee.id not in eligible
+                and employee.sudo().department_id.id not in site_department_ids
+            ):
                 raise UserError(self.env._("Chọn nhân viên thuộc bãi này."))
         if existing:
             if existing.allowance_type != allowance_type:
