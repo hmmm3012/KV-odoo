@@ -106,6 +106,36 @@ class TestHrAttendanceOffsystem(TransactionCase):
         self.assertGreater(close.regular_hours, 0.0)
         self.assertEqual(close.attendance_id.offsystem_close_id, close)
 
+    def test_create_close_rejects_overlapping_attendance(self):
+        vals = self._close_vals()
+        self.env["hr.attendance"].create({
+            "employee_id": self.employee.id,
+            "check_in": vals["check_in"] + relativedelta(hours=1),
+            "check_out": vals["check_out"] - relativedelta(hours=1),
+        })
+        with self.assertRaises(UserError):
+            self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
+                self._close_vals()
+            )
+        self.assertFalse(self.env["hr.attendance.offsystem.close"].search([
+            ("employee_id", "=", self.employee.id),
+        ]))
+
+    def test_create_close_rejects_when_employee_has_open_attendance(self):
+        self.env["hr.attendance"].create({
+            "employee_id": self.employee.id,
+            "check_in": fields.Datetime.to_datetime(
+                f"{self.month.replace(day=9)} 07:00:00"
+            ),
+        })
+        with self.assertRaises(UserError):
+            self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
+                self._close_vals()
+            )
+        self.assertFalse(self.env["hr.attendance.offsystem.close"].search([
+            ("employee_id", "=", self.employee.id),
+        ]))
+
     def test_captain_cannot_create_out_of_scope(self):
         with self.assertRaises(AccessError):
             self.env["hr.attendance.offsystem.close"].with_user(self.captain).create({

@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 
 import base64
+from datetime import timedelta
 from unittest.mock import patch
 
+from odoo import fields
 from odoo.tests.common import HttpCase, TransactionCase, tagged
 
 from .common import TINY_JPEG_B64, AttendancePortalMixin
@@ -112,6 +114,34 @@ class TestAttendancePortalAPI(AttendancePortalMixin, TransactionCase):
         missing = self.portal.attendance_sheet(year=13, month=2026, token=token)
         self.assertEqual(missing["error"], "invalid_month")
         self.assertEqual(self.portal.attendance_sheet(year=2026, month=10)["error"], "invalid_session")
+
+    def test_portal_closes_open_punch_behind_newer_closed_record(self):
+        _, token = self._issue_token()
+        now = fields.Datetime.now()
+        old_open = self.env["hr.attendance"].create({
+            "employee_id": self.employee.id,
+            "check_in": now - timedelta(days=2),
+        })
+        # Simulate the stale state left by older off-system closes: a newer
+        # closed record hides the older open punch from attendance_state.
+        self.env["hr.attendance"].create({
+            "employee_id": self.employee.id,
+            "check_in": now - timedelta(days=1, hours=8),
+            "check_out": now - timedelta(days=1),
+        })
+        self.employee.invalidate_recordset(["attendance_state", "last_attendance_id"])
+        self.assertEqual(self.employee.attendance_state, "checked_out")
+
+        check_in = self._register(token, "check_in", request_id="stale-in")
+        self.assertFalse(check_in["ok"])
+        self.assertEqual(check_in["error"], "already_checked_in")
+
+        # A later check-out request cannot close the hidden open punch safely
+        # without overlapping the newer closed record; it must stay handled.
+        check_out = self._register(token, "check_out", request_id="stale-out")
+        self.assertFalse(check_out["ok"])
+        self.assertEqual(check_out["error"], "attendance_conflict")
+        self.assertFalse(old_open.check_out)
 
     def test_client_location_issue_is_logged_once_per_window(self):
         _, token = self._issue_token()
@@ -569,7 +599,7 @@ class TestAttendancePortalHttp(AttendancePortalMixin, HttpCase):
         response = self.url_open("/attendance")
         self.assertEqual(response.status_code, 200)
         self.assertIn("Chấm công", response.text)
-        self.assertIn("attendance_portal.js?v=20261215a", response.text)
+        self.assertIn("attendance_portal.js?v=20261227a", response.text)
         self.assertIn("Đặt khuôn mặt trong khung. Ảnh chấm công ghi toàn khung để lưu bối cảnh.", response.text)
         self.assertIn("(đang lấy vị trí qua wifi)", response.text)
         self.assertIn("Bảng công", response.text)

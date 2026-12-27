@@ -1079,7 +1079,22 @@ class HrAttendance(models.Model):
         return res
 
     def _apply_session_vals(self, vals):
-        self.with_context(attendance_session_apply=True).sudo().write(vals)
+        for attendance in self:
+            changes = {}
+            for field_name, value in vals.items():
+                current = attendance[field_name]
+                if isinstance(value, float) or isinstance(current, float):
+                    if float_compare(
+                        value or 0.0, current or 0.0, precision_digits=4
+                    ) == 0:
+                        continue
+                elif current == value:
+                    continue
+                changes[field_name] = value
+            if changes:
+                attendance.with_context(attendance_session_apply=True).sudo().write(
+                    changes
+                )
 
     def _classify_session(self, force=False):
         """Set recognized hours from the original or HR-approved bounds.
@@ -1445,7 +1460,26 @@ class HrAttendance(models.Model):
             ("effective_check_out", "=", False),
             ("session_state", "in", ["active", "pending_review"]),
         ])
-        open_sessions._classify_session()
+        now = fields.Datetime.now()
+        changed = self.env["hr.attendance"].sudo()
+        for attendance in open_sessions:
+            company = attendance.employee_id.company_id or self.env.company
+            threshold = company.attendance_missing_checkout_hours or 12.0
+            check_in = attendance.effective_check_in or attendance.check_in
+            if not check_in:
+                continue
+            elapsed = attendance._session_elapsed(check_in, now)
+            missing = bool(elapsed > threshold)
+            expected_exception = "missing_checkout" if missing else "none"
+            expected_state = "pending_review" if missing else "active"
+            if (
+                attendance.exception_code == expected_exception
+                and attendance.session_state == expected_state
+            ):
+                continue
+            changed |= attendance
+        if changed:
+            changed._classify_session()
 
     def _ensure_session_open(self):
         self.ensure_one()

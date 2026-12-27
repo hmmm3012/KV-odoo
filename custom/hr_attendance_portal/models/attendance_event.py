@@ -253,6 +253,7 @@ class HrAttendanceEvent(models.Model):
             ("device_revoked", "Device revoked"),
             ("already_checked_in", "Already checked in"),
             ("not_checked_in", "Not checked in"),
+            ("attendance_conflict", "Attendance conflict"),
             ("duplicate_request", "Duplicate request"),
             ("invalid_event_type", "Invalid event type"),
         ],

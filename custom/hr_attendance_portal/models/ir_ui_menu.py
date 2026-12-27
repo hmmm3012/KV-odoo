@@ -272,7 +272,7 @@ class IrUiMenu(models.Model):
             ("hr.attendance.location", "linked_department_ids"): "Phòng ban",
             ("hr.attendance.location.zone", "vertex_ids"): "Điểm",
             ("hr.attendance.location.zone", "point_count"): "Số điểm",
-            ("hr.attendance.location.import.wizard", "data_file"): "Tệp CSV",
+            ("hr.attendance.location.import.wizard", "data_file"): "Tệp CSV hoặc Excel",
             ("hr.attendance.location.import.wizard", "filename"): "Tên tệp",
             ("hr.attendance.location.import.wizard", "result_log"): "Kết quả",
             ("hr.attendance.face.enrollment", "employee_id"): "Nhân viên",
@@ -346,6 +346,7 @@ class IrUiMenu(models.Model):
             },
             ("hr.attendance.event", "failure_reason_code"): {
                 "unknown_location": "Không xác định được nơi làm việc",
+                "attendance_conflict": "Trùng ca chấm công",
             },
             ("hr.attendance.face.enrollment", "source"): {
                 "already_enrolled": "Mặt đang lưu",
@@ -479,7 +480,7 @@ class IrUiMenu(models.Model):
             "Flag an open session after this many hours. The system does not invent a checkout.": "Đánh dấu ca còn mở sau số giờ này. Hệ thống không tự điền giờ ra.",
             "Used on the workplace form to click 4 or 5 fence points. Restrict the key to this site.": "Dùng trên form địa điểm để chấm 4 hoặc 5 điểm ranh giới. Hãy giới hạn khóa cho đúng trang này.",
             "A workplace may have several polygon zones. Check-in is valid inside any zone.\n                                Import CSV with the same name on multiple rows to load more than one zone.": "Một địa điểm có thể có nhiều vùng đa giác. Chấm công hợp lệ khi đứng trong bất kỳ vùng nào.\n                                Nhập CSV cùng tên trên nhiều dòng để tải thêm vùng.",
-            "CSV columns: WKT, name, description.\n                    WKT is POLYGON ((longitude latitude, ...)).\n                    The name matches a department; its workplace fence is replaced.\n                    Several rows with the same name become several polygon zones on that workplace.\n                    description is used as the zone name. Each polygon needs at least 4 points.": "Cột CSV: WKT, name, description.\n                    WKT có dạng POLYGON ((kinh độ vĩ độ, ...)).\n                    Tên khớp một phòng ban; vùng chấm công của địa điểm đó được thay.\n                    Nhiều dòng cùng tên thành nhiều vùng đa giác trên địa điểm đó.\n                    description là tên vùng. Mỗi đa giác cần ít nhất 4 điểm.",
+            "CSV or Excel (.xlsx) columns: WKT, name, description.\n                    WKT is POLYGON ((longitude latitude, ...)).\n                    The name matches a department; its workplace fence is replaced.\n                    Several rows with the same name become several polygon zones on that workplace.\n                    description is used as the zone name. Each polygon needs at least 4 points.": "Cột CSV hoặc Excel (.xlsx): WKT, name, description.\n                    WKT có dạng POLYGON ((kinh độ vĩ độ, ...)).\n                    Tên khớp một phòng ban; vùng chấm công của địa điểm đó được thay.\n                    Nhiều dòng cùng tên thành nhiều vùng đa giác trên địa điểm đó.\n                    description là tên vùng. Mỗi đa giác cần ít nhất 4 điểm.",
         }
         for xmlid in (
             "hr_attendance_portal.view_hr_attendance_form_portal",

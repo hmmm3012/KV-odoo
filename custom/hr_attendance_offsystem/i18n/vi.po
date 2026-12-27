@@ -38,3 +38,23 @@ msgstr "Có file đính kèm"
 #. module: hr_attendance_offsystem
 msgid "%(count)d ảnh minh chứng: %(names)s"
 msgstr "%(count)d ảnh minh chứng: %(names)s"
+
+#. module: hr_attendance_offsystem
+#. odoo-python
+#: code:addons/hr_attendance_offsystem/models/offsystem_close.py:0
+msgid ""
+"Employee %(employee)s has an open attendance since %(time)s. Confirm "
+"checkout or adjust that shift before creating an off-system close."
+msgstr ""
+"Nhân viên %(employee)s vẫn đang có ca chưa chấm ra từ %(time)s. Hãy xác nhận "
+"giờ ra hoặc điều chỉnh ca đó trước khi tạo chốt công ngoài."
+
+#. module: hr_attendance_offsystem
+#. odoo-python
+#: code:addons/hr_attendance_offsystem/models/offsystem_close.py:0
+msgid ""
+"Employee %(employee)s already has attendance from %(start)s to %(end)s. "
+"Adjust that shift instead of creating an overlapping off-system close."
+msgstr ""
+"Nhân viên %(employee)s đã có chấm công từ %(start)s đến %(end)s. Hãy điều "
+"chỉnh ca đó thay vì tạo chốt công ngoài trùng giờ."

@@ -13,6 +13,15 @@ Mỗi thay đổi ghi một mục ngắn: đổi gì, test nào đã chạy và 
 
 ## Nhật ký
 
+### 2026-12-26 — Sửa nhập vùng chấm công, chặn chốt công trùng ca, xử lý ca mở ẩn và timeout OCR CCCD
+
+- Nhập vùng chấm công: sửa lỗi `AttributeError: 'list' object has no attribute 'strip'` khi CSV do Excel lưu có WKT không bọc ngoặc kép; tự bọc WKT có dấu phẩy, báo lỗi dòng rõ ràng nếu thừa cột, hỗ trợ thêm tệp Excel `.xlsx` (`openpyxl`). Cập nhật nhãn/hướng dẫn và vi.po.
+- Chốt công ngoài: kiểm tra trước ca đang mở hoặc ca đã có trùng giờ, báo lỗi rõ bằng `UserError` thay vì để lỗi ràng buộc `hr.attendance`, tránh tạo ca đã đóng mới che ca mở cũ.
+- Cổng chấm công: xác định trạng thái vào/ra theo ca đang mở thực tế thay vì chỉ `attendance_state`; ca mở ẩn sau ca đã đóng trả về lỗi xử lý gọn (`already_checked_in` / `attendance_conflict`), không ném lỗi JSON-RPC.
+- Cron `flag missing checkout`: chỉ phân loại ca có trạng thái cần đổi; `_apply_session_vals` bỏ qua các field không đổi, giảm ghi đè tranh chấp (lỗi serialize khi chấm công đồng thời).
+- OCR CCCD: giới hạn thời gian mỗi lượt Tesseract và tổng thời gian mỗi mặt (12s/lượt, 35s/mặt), giảm ảnh 2400px và ưu tiên PSM 6 để tránh worker timeout 120s khi bấm Nhập hồ sơ bằng CCCD.
+- Test local: `./scripts/local-verify.sh hr_attendance_portal` 284 đạt (1 skip), `hr_attendance_offsystem` 21 đạt, `hr_employee_kv` 40 đạt (2 skip); `check-i18n-vi`, `check-doc-drift`, `check-module-map`, `check-test-imports` đều đạt. Chưa deploy staging/production; chưa chạy `agent-verify.sh` trên server công ty.
+
 ### 2026-12-24 — Chạy test trên máy cá nhân, sửa trạng thái và tài liệu
 
 - `scripts/local-verify.sh`: một container có Odoo 19 và PostgreSQL, DB mẫu được giữ lại, tự dọn khi xong, khi lỗi và khi bị kill.

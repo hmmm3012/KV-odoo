@@ -2,8 +2,9 @@
 
 import base64
 import json
+from io import BytesIO
 
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 from odoo.tests.common import TransactionCase, tagged
 
 from .common import AttendancePortalMixin
@@ -24,6 +25,13 @@ SAMPLE_CSV = """WKT,name,description
 MULTI_ZONE_CSV = """WKT,name,description
 "POLYGON ((110.5000 7.5000, 110.5040 7.5000, 110.5040 7.5040, 110.5000 7.5040, 110.5000 7.5000))",KV Multi Zone Site,North
 "POLYGON ((110.5100 7.5100, 110.5140 7.5100, 110.5140 7.5140, 110.5100 7.5140, 110.5100 7.5100))",KV Multi Zone Site,South
+"""
+
+# Excel "Save as CSV" often writes WKT without quotes because the column has
+# commas inside the polygon; the importer must still read it as one field.
+UNQUOTED_WKT_CSV = """WKT,name,description
+POLYGON ((110.5000 7.5000, 110.5040 7.5000, 110.5040 7.5040, 110.5000 7.5040, 110.5000 7.5000)),KV Unquoted Site,North
+POLYGON ((110.5100 7.5100, 110.5140 7.5100, 110.5140 7.5140, 110.5100 7.5140, 110.5100 7.5100)),KV Unquoted Site,South
 """
 
 
@@ -239,6 +247,59 @@ class TestAttendanceGeofence(AttendancePortalMixin, TransactionCase):
         self.assertIn("Updated", wizard.result_log)
         self.assertIn("Created", wizard.result_log)
         self.assertEqual(bau_cat.attendance_location_id, self.location)
+
+    def test_csv_import_accepts_unquoted_wkt_with_commas(self):
+        department = self.env["hr.department"].create({
+            "name": "KV Unquoted Site",
+            "company_id": self.company.id,
+            "attendance_location_id": self.location.id,
+        })
+        wizard = self.env["hr.attendance.location.import.wizard"].create({
+            "data_file": base64.b64encode(UNQUOTED_WKT_CSV.encode("utf-8")),
+            "filename": "workplaces_from_excel.csv",
+        })
+        wizard.action_import()
+        self.assertEqual(department.attendance_location_id, self.location)
+        self.assertEqual(len(self.location.zone_ids), 2)
+        self.assertEqual(set(self.location.zone_ids.mapped("name")), {"North", "South"})
+
+    def test_xlsx_import_updates_workplace(self):
+        try:
+            from openpyxl import Workbook
+        except ImportError:
+            self.skipTest("openpyxl not installed")
+        department = self.env["hr.department"].create({
+            "name": "KV Xlsx Site",
+            "company_id": self.company.id,
+        })
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.append(["WKT", "name", "description"])
+        sheet.append([
+            "POLYGON ((110.5000 7.5000, 110.5040 7.5000, 110.5040 7.5040, 110.5000 7.5040, 110.5000 7.5000))",
+            "KV Xlsx Site",
+            "Gate X",
+        ])
+        output = BytesIO()
+        workbook.save(output)
+        wizard = self.env["hr.attendance.location.import.wizard"].create({
+            "data_file": base64.b64encode(output.getvalue()),
+            "filename": "workplaces.xlsx",
+        })
+        wizard.action_import()
+        self.assertTrue(department.attendance_location_id)
+        self.assertEqual(len(department.attendance_location_id.vertex_ids), 4)
+        self.assertIn("Created", wizard.result_log)
+
+    def test_csv_import_reports_extra_columns_without_crashing(self):
+        csv_text = "WKT,name,description\nPOLYGON ((1 1, 1 2, 2 2, 1 1)),Site A,Extra,Unexpected\n"
+        wizard = self.env["hr.attendance.location.import.wizard"].create({
+            "data_file": base64.b64encode(csv_text.encode("utf-8")),
+            "filename": "bad.csv",
+        })
+        # Row with extra columns gets a clear user error, never AttributeError.
+        with self.assertRaises(UserError):
+            wizard.action_import()
 
     def test_workplace_accepts_two_polygon_zones(self):
         self.location._set_fence_zones([

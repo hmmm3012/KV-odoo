@@ -13,7 +13,7 @@ from psycopg2 import IntegrityError
 from odoo import api, fields, models
 
 from odoo.addons.kv_locale.models.tools import format_user_date
-from odoo.exceptions import ValidationError
+from odoo.exceptions import UserError, ValidationError
 from odoo.http import request
 from odoo.tools import mute_logger
 
@@ -850,9 +850,24 @@ class HrAttendancePortal(models.AbstractModel):
             event = self._create_event(event_vals)
             return self._event_payload(event)
 
-        expected_state = "checked_out" if event_type == "check_in" else "checked_in"
-        if employee.attendance_state != expected_state:
-            state_reason = "already_checked_in" if event_type == "check_in" else "not_checked_in"
+        # Decide from the actual open punch, not only the stored
+        # attendance_state: an older open punch can sit behind a newer closed
+        # record (for example an off-system close created while checked in).
+        open_attendance = self.env["hr.attendance"].sudo().search([
+            ("employee_id", "=", employee.id),
+            ("check_out", "=", False),
+        ], order="check_in desc, id desc", limit=1)
+        if event_type == "check_in":
+            state_reason = "already_checked_in" if open_attendance else False
+        elif not open_attendance:
+            state_reason = "not_checked_in"
+        elif employee.attendance_state != "checked_in":
+            # A newer closed record hides the open punch; core would create
+            # another check-in instead of closing this one.
+            state_reason = "attendance_conflict"
+        else:
+            state_reason = False
+        if state_reason:
             event_vals.update({
                 "result": "rejected",
                 "failure_reason_code": state_reason,
@@ -871,7 +886,21 @@ class HrAttendancePortal(models.AbstractModel):
             "browser": self._browser() or False,
             "mode": source,
         }
-        attendance = employee._attendance_action_change(geo_information)
+        try:
+            with self.env.cr.savepoint():
+                attendance = employee._attendance_action_change(geo_information)
+        except (UserError, ValidationError):
+            _logger.warning(
+                "Attendance portal could not %s for employee %s: conflicting shift.",
+                event_type,
+                employee.id,
+            )
+            event_vals.update({
+                "result": "rejected",
+                "failure_reason_code": "attendance_conflict",
+            })
+            event = self._create_event(event_vals)
+            return self._event_payload(event)
         extra_attendance = {}
         if event_type == "check_in":
             extra_attendance["in_location_id"] = location.id if location else False

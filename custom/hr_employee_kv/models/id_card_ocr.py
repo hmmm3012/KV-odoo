@@ -2,6 +2,7 @@
 
 import logging
 import re
+import time
 from datetime import date
 
 from .id_card_qr import _fit_long_side, _load_rgb, _unwrap_image_bytes
@@ -57,8 +58,10 @@ _NAME_JUNK = frozenset(
         "nt",
     }
 )
-_OCR_LONG_SIDE = 3000
-_OCR_PSMS = (4, 6, 11)
+_OCR_LONG_SIDE = 2400
+_OCR_PSMS = (6, 4, 11)
+_OCR_CALL_TIMEOUT = 12
+_OCR_TOTAL_TIMEOUT = 35
 _LABEL_SEX = re.compile(
     r"(?:giới\s*tính|gioi\s*tinh|sex)\s*:?\s*(nam|nữ|nu)\b",
     re.IGNORECASE,
@@ -242,14 +245,29 @@ def _read_text(raw):
     best_text = ""
     best_score = -1
     height, width = image.shape[:2]
+    deadline = time.monotonic() + _OCR_TOTAL_TIMEOUT
     try:
         for view in _ocr_views(image):
             for psm in _OCR_PSMS:
-                text = pytesseract.image_to_string(
-                    Image.fromarray(view),
-                    lang="vie+eng",
-                    config="--psm %s" % psm,
-                )
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                try:
+                    text = pytesseract.image_to_string(
+                        Image.fromarray(view),
+                        lang="vie+eng",
+                        config="--psm %s" % psm,
+                        timeout=min(_OCR_CALL_TIMEOUT, max(remaining, 1)),
+                    )
+                except RuntimeError:
+                    # One Tesseract pass timed out; keep the remaining time
+                    # budget for the next view instead of hanging the worker.
+                    continue
+                except Exception:
+                    _logger.warning(
+                        "Tesseract could not read the CCCD front.", exc_info=True
+                    )
+                    break
                 text = (text or "").strip()
                 if not text:
                     continue
@@ -259,6 +277,8 @@ def _read_text(raw):
                     best_text = text
                 if parse_cccd_text(text):
                     return text, "ok"
+            if time.monotonic() >= deadline:
+                break
     except Exception:
         _logger.warning("Tesseract could not read the CCCD front.", exc_info=True)
         return "", "unreadable"

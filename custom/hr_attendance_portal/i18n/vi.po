@@ -441,6 +441,11 @@ msgid "Not checked in"
 msgstr "Chưa chấm công vào"
 
 #. module: hr_attendance_portal
+#: model:ir.model.fields.selection,name:hr_attendance_portal.selection__hr_attendance_event__failure_reason_code__attendance_conflict
+msgid "Attendance conflict"
+msgstr "Trùng ca chấm công"
+
+#. module: hr_attendance_portal
 #: model:ir.model.fields.selection,name:hr_attendance_portal.selection__hr_attendance_event__failure_reason_code__duplicate_request
 msgid "Duplicate request"
 msgstr "Yêu cầu trùng"
@@ -1773,8 +1778,8 @@ msgstr "Số điểm"
 
 #. module: hr_attendance_portal
 #: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_location_import_wizard__data_file
-msgid "CSV file"
-msgstr "Tệp CSV"
+msgid "CSV or Excel file"
+msgstr "Tệp CSV hoặc Excel"
 
 #. module: hr_attendance_portal
 #: model:ir.model.fields,field_description:hr_attendance_portal.field_hr_attendance_location_import_wizard__filename
@@ -1939,8 +1944,8 @@ msgstr "Các điểm trong \"%(name)s\" phải tạo thành một vùng."
 #. module: hr_attendance_portal
 #. odoo-python
 #: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
-msgid "Upload a CSV file first."
-msgstr "Hãy tải tệp CSV lên trước."
+msgid "Upload a CSV or Excel file first."
+msgstr "Hãy tải tệp CSV hoặc Excel lên trước."
 
 #. module: hr_attendance_portal
 #. odoo-python
@@ -1951,8 +1956,8 @@ msgstr "Tệp tải lên không hợp lệ."
 #. module: hr_attendance_portal
 #. odoo-python
 #: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
-msgid "The CSV has no data rows."
-msgstr "Tệp CSV không có dòng dữ liệu."
+msgid "The file has no data rows."
+msgstr "Tệp không có dòng dữ liệu."
 
 #. module: hr_attendance_portal
 #. odoo-python
@@ -2011,6 +2016,30 @@ msgstr "Bỏ qua (%(count)s):"
 #. module: hr_attendance_portal
 #. odoo-python
 #: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "Old .xls files are not supported. Save the file as .xlsx or CSV."
+msgstr "Không hỗ trợ tệp .xls cũ. Hãy lưu lại thành .xlsx hoặc CSV."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "Excel import needs the openpyxl library on the server."
+msgstr "Nhập Excel cần thư viện openpyxl trên máy chủ."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "The upload is not a readable Excel file."
+msgstr "Tệp tải lên không phải tệp Excel đọc được."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
+msgid "Row %(row)s has too many columns. Put quotes around WKT or description if they contain commas."
+msgstr "Dòng %(row)s có quá nhiều cột. Hãy đặt trong dấu ngoặc kép nếu WKT hoặc mô tả có dấu phẩy."
+
+#. module: hr_attendance_portal
+#. odoo-python
+#: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
 msgid "Nothing to import."
 msgstr "Không có gì để nhập."
 
@@ -2023,20 +2052,20 @@ msgstr "Không đọc được bảng mã của tệp CSV."
 #. module: hr_attendance_portal
 #. odoo-python
 #: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
-msgid "The CSV has no header row."
-msgstr "Tệp CSV không có dòng tiêu đề."
+msgid "The file has no header row."
+msgstr "Tệp không có dòng tiêu đề."
 
 #. module: hr_attendance_portal
 #. odoo-python
 #: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
-msgid "CSV must include a \"name\" column."
-msgstr "CSV phải có cột \"name\"."
+msgid "The file must include a \"name\" column."
+msgstr "Tệp phải có cột \"name\"."
 
 #. module: hr_attendance_portal
 #. odoo-python
 #: code:addons/hr_attendance_portal/models/attendance_location_import.py:0
-msgid "CSV must include a \"WKT\" column."
-msgstr "CSV phải có cột \"WKT\"."
+msgid "The file must include a \"WKT\" column."
+msgstr "Tệp phải có cột \"WKT\"."
 
 #. module: hr_attendance_portal
 #. odoo-python

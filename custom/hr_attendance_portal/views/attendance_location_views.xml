@@ -103,7 +103,7 @@
                     <field name="filename" invisible="1"/>
                 </group>
                 <p class="text-muted">
-                    CSV columns: WKT, name, description.
+                    CSV or Excel (.xlsx) columns: WKT, name, description.
                     WKT is POLYGON ((longitude latitude, ...)).
                     The name matches a department; its workplace fence is replaced.
                     Several rows with the same name become several polygon zones on that workplace.

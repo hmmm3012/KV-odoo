@@ -19,6 +19,7 @@
         unknown_location: "Không thành công",
         already_checked_in: "Bạn đã chấm công vào.",
         not_checked_in: "Bạn chưa chấm công vào.",
+        attendance_conflict: "Không thể chấm công do ca làm việc bị trùng. Vui lòng liên hệ quản lý.",
         device_revoked: "Thiết bị kiosk không còn hiệu lực.",
         duplicate_request: "Yêu cầu đã được xử lý.",
         invalid_event_type: "Loại chấm công không hợp lệ.",

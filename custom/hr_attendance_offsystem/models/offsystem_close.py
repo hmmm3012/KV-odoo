@@ -4,6 +4,7 @@ from dateutil.relativedelta import relativedelta
 
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tools.misc import format_datetime
 
 from odoo.addons.kv_locale.models.tools import format_user_date
 
@@ -235,6 +236,55 @@ class HrAttendanceOffsystemClose(models.Model):
         self.attendance_id = attendance.id
         return attendance
 
+    def _check_attendance_conflicts(self):
+        """Refuse to create a close that overlaps an existing shift.
+
+        Core hr.attendance validates overlaps at create, but its message is a
+        raw ValidationError and an older open punch can be hidden behind a
+        newer closed record. Check both cases here and explain what to fix.
+        """
+        self.ensure_one()
+        check_in = self.check_in
+        check_out = self.check_out
+        if not check_in or not check_out or check_out <= check_in:
+            return
+        employee = self.employee_id.sudo()
+        employee_name = employee.name or str(employee.id)
+        Attendance = self.env["hr.attendance"].sudo()
+        open_attendance = Attendance.search([
+            ("employee_id", "=", employee.id),
+            ("check_out", "=", False),
+            ("check_in", "<", check_out),
+        ], order="check_in desc, id desc", limit=1)
+        if open_attendance:
+            raise UserError(self.env._(
+                "Employee %(employee)s has an open attendance since %(time)s. "
+                "Confirm checkout or adjust that shift before creating an "
+                "off-system close.",
+                employee=employee_name,
+                time=format_datetime(
+                    self.env, open_attendance.check_in, dt_format="dd/MM/yyyy HH:mm",
+                ),
+            ))
+        overlapping = Attendance.search([
+            ("employee_id", "=", employee.id),
+            ("check_in", "<", check_out),
+            ("check_out", ">", check_in),
+        ], order="check_in desc", limit=1)
+        if overlapping:
+            raise UserError(self.env._(
+                "Employee %(employee)s already has attendance from %(start)s to "
+                "%(end)s. Adjust that shift instead of creating an overlapping "
+                "off-system close.",
+                employee=employee_name,
+                start=format_datetime(
+                    self.env, overlapping.check_in, dt_format="dd/MM/yyyy HH:mm",
+                ),
+                end=format_datetime(
+                    self.env, overlapping.check_out, dt_format="dd/MM/yyyy HH:mm",
+                ),
+            ))
+
     @api.model_create_multi
     def create(self, vals_list):
         for vals in vals_list:
@@ -248,6 +298,7 @@ class HrAttendanceOffsystemClose(models.Model):
                 raise UserError(self.env._(
                     "Nhân viên không thuộc bãi xe đã chọn."
                 ))
+            close._check_attendance_conflicts()
             close._create_attendance()
             for attachment in close.attachment_ids:
                 attachment.write({
