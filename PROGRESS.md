@@ -13,6 +13,13 @@ Mỗi thay đổi ghi một mục ngắn: đổi gì, test nào đã chạy và 
 
 ## Nhật ký
 
+### 2026-12-28 — Thêm nút xóa từng dòng KPI trên lưới nhập ngày
+
+- Odoo 19 chỉ hiện nút thùng rác theo dòng cho list x2many; màn “Nhập KPI” là list độc lập nên trước đây không có nút xóa dòng (đoạn JS cũ chỉ trang trí `.o_list_record_remove` không hề tồn tại).
+- Thêm widget `kpi_row_delete` (nút Xóa ở cột cuối mỗi dòng đã lưu): gọi `unlink` qua ORM rồi reload danh sách tại chỗ, giữ hộp thoại ngày đang mở để nhập lại dòng khác. Quyền xóa và khóa kỳ vẫn do `hr.kpi.daily.line.unlink` kiểm soát.
+- Thêm trường ảo `delete_button` trên `hr.kpi.daily.line`; chỉ view nhập có nút xóa, view read-only không có.
+- Test local: `./scripts/local-verify.sh hr_attendance_kpi` 39 test đạt; `./init.sh` đạt. Chưa deploy staging/production.
+
 ### 2026-12-28 — Giữ nhân viên đã lưu trữ trên bảng công và phụ cấp theo kỳ có dữ liệu
 
 - Nguyên nhân: `hr.attendance.timesheet.wizard._prepare_timesheet` tìm danh sách chính thức bằng `hr.employee.search` mặc định `active_test=True`, nên nhân viên đã lưu trữ bị loại khỏi danh sách bãi; nếu còn giờ trong kỳ thì bị rơi sang mục “Đến hỗ trợ” với thông tin bãi sai, nếu không có giờ thì biến mất khỏi bảng công.

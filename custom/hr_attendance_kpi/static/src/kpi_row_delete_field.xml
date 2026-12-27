@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+    <t t-name="hr_attendance_kpi.KpiRowDeleteField">
+        <button
+            t-if="props.record.resId"
+            type="button"
+            class="btn btn-link btn-sm text-danger o_kpi_row_delete"
+            t-on-click.stop.prevent="onClickDelete"
+            t-att-title="deleteLabel"
+            t-att-aria-label="deleteLabel"
+        >
+            <i class="fa fa-trash-o me-1"/>
+            <span t-esc="deleteLabel"/>
+        </button>
+    </t>
+</templates>

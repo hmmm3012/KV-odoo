@@ -18,6 +18,8 @@
                 <field name="sheet_id" column_invisible="True"/>
                 <field name="department_id" column_invisible="True"/>
                 <field name="is_fail" column_invisible="True" readonly="1" force_save="1"/>
+                <field name="delete_button" string="Xóa" widget="kpi_row_delete"
+                       nolabel="1" readonly="1"/>
             </list>
         </field>
     </record>

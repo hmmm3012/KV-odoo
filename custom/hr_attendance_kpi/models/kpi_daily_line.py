@@ -47,6 +47,11 @@ class HrKpiDailyLine(models.Model):
         help="Bắt buộc khi ghi lỗi nhóm A hoặc B; cộng vào tổng hợp tháng (nhóm A/B từ KPI ngày).",
     )
     note = fields.Char(string="Ghi chú")
+    delete_button = fields.Char(
+        string="Xóa",
+        compute="_compute_delete_button",
+        help="Nút xóa dòng KPI trên lưới nhập ngày.",
+    )
 
     display_name = fields.Char(compute="_compute_display_name")
 
@@ -143,6 +148,10 @@ class HrKpiDailyLine(models.Model):
         if "is_fail" in fields_list and "is_fail" not in values:
             values["is_fail"] = True
         return values
+
+    def _compute_delete_button(self):
+        for line in self:
+            line.delete_button = ""
 
     @api.depends("date", "criterion_id", "employee_id")
     def _compute_display_name(self):

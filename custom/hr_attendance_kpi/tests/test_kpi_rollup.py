@@ -457,6 +457,18 @@ class TestHrAttendanceKpi(TransactionCase):
             self.assertNotIn('invisible="group_code', arch)
             self.assertNotIn('required="group_code', arch)
 
+    def test_day_entry_list_has_row_delete_widget(self):
+        view = self.env.ref("hr_attendance_kpi.view_hr_kpi_daily_day_entries_list")
+        self.assertIn('widget="kpi_row_delete"', view.arch)
+        self.assertIn('name="delete_button"', view.arch)
+        readonly_view = self.env.ref(
+            "hr_attendance_kpi.view_hr_kpi_daily_day_entries_list_readonly"
+        )
+        self.assertNotIn('widget="kpi_row_delete"', readonly_view.arch)
+        line = self._daily_fail(self.month, self.criterion_uniform)
+        self.assertIn("delete_button", line._fields)
+        self.assertEqual(line.delete_button, "")
+
     def test_daily_ab_requires_deduction_percent(self):
         Daily = self.env["hr.kpi.daily.line"]
         with self.assertRaises(ValidationError):

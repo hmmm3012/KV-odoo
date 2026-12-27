@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 {
     "name": "HR Attendance KPI",
-    "version": "19.0.1.0.14",
+    "version": "19.0.1.0.15",
     "category": "Human Resources/Attendances",
     "summary": "Parking-lot employee KPI: daily entry, monthly rollup, HR lock",
     "author": "Kien Viet",
@@ -28,6 +28,8 @@
     "assets": {
         "web.assets_backend": [
             "hr_attendance_kpi/static/src/kpi_day_entry_list_view.js",
+            "hr_attendance_kpi/static/src/kpi_row_delete_field.js",
+            "hr_attendance_kpi/static/src/kpi_row_delete_field.xml",
             "hr_attendance_kpi/static/src/kpi_hub_monthly_list_view.js",
             "hr_attendance_kpi/static/src/kpi_hub_monthly_list.js",
             "hr_attendance_kpi/static/src/kpi_hub_form.scss",
