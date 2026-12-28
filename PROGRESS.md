@@ -13,6 +13,12 @@ Mỗi thay đổi ghi một mục ngắn: đổi gì, test nào đã chạy và 
 
 ## Nhật ký
 
+### 2026-12-28 — Hiện avatar nhân viên bãi khác đến hỗ trợ trên danh sách chấm công của đội trưởng
+
+- Nguyên nhân: view chấm công dùng widget `many2one_avatar_employee`; với tài khoản đội trưởng (không có `hr.group_hr_user`) widget này đổi quan hệ sang `hr.employee.public`. Record rule `hr_department_access` chỉ mở `hr.employee.public` theo phòng ban của đội trưởng, nên ảnh `/web/image/hr.employee.public/<id>/avatar_128` của nhân viên bãi khác đến hỗ trợ bị trả placeholder. Trong khi đó `hr.employee` đã cho đội trưởng đọc người có chấm công tại bãi mình.
+- Sửa `view_attendance_tree_captain`, `view_hr_attendance_form_captain`, `view_attendance_tree_portal`, `view_hr_attendance_form_portal` ép `employee_id` dùng `widget="many2one_avatar_user"` (quan hệ `hr.employee`), giữ nguyên quyền xem.
+- Test local: `local-verify hr_attendance_portal --tags TestAttendancePortalSecurity` 17 đạt; thêm test đọc avatar nhân viên hỗ trợ khác phòng ban và kiểm tra view đội trưởng/portal dùng `many2one_avatar_user`; `init.sh` đạt. Chưa deploy staging/production.
+
 ### 2026-12-28 — Sửa lỗi biên dịch template OWL màn Nhập lịch OFF
 
 - Nguyên nhân: biểu thức `t-att-class` của icon trong `off_calendar.xml` dùng `or`/`not` kiểu Python nên OWL không biên dịch được template `hr_attendance_portal.OffCalendar` (Uncaught Promise > OwlError).

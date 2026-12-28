@@ -7,6 +7,11 @@
         <!-- After hr_holidays_attendance, which still anchors on the core overtime duration field. -->
         <field name="priority" eval="32"/>
         <field name="arch" type="xml">
+            <!-- Use hr.employee (not hr.employee.public) so captains keep avatars
+                 of support staff who punched at their lot from another department. -->
+            <xpath expr="//field[@name='employee_id']" position="attributes">
+                <attribute name="widget">many2one_avatar_user</attribute>
+            </xpath>
             <!-- Odoo 19: in_location_info div removed; anchor on in_location (ex in_city) -->
             <xpath expr="//group[@name='check_in_group']//field[@name='in_location']" position="after">
                 <field name="in_location_id"/>
@@ -147,6 +152,9 @@
         <field name="model">hr.attendance</field>
         <field name="inherit_id" ref="hr_attendance.view_attendance_tree"/>
         <field name="arch" type="xml">
+            <xpath expr="//field[@name='employee_id']" position="attributes">
+                <attribute name="widget">many2one_avatar_user</attribute>
+            </xpath>
             <xpath expr="//field[@name='employee_id']" position="after">
                 <field name="work_status" widget="badge" decoration-success="work_status == 'at_work'"/>
             </xpath>
@@ -186,6 +194,9 @@
                 <attribute name="decoration-danger">exception_code == 'missing_checkout' and session_state != 'validated'</attribute>
             </list>
             <xpath expr="//header" position="replace"/>
+            <xpath expr="//field[@name='employee_id']" position="attributes">
+                <attribute name="widget">many2one_avatar_user</attribute>
+            </xpath>
             <xpath expr="//field[@name='check_in']" position="attributes">
                 <attribute name="string">Time In</attribute>
             </xpath>
@@ -214,6 +225,9 @@
                 <attribute name="edit">false</attribute>
                 <attribute name="delete">false</attribute>
             </form>
+            <xpath expr="//field[@name='employee_id']" position="attributes">
+                <attribute name="widget">many2one_avatar_user</attribute>
+            </xpath>
             <xpath expr="//field[@name='check_in']" position="attributes">
                 <attribute name="string">Time In</attribute>
             </xpath>

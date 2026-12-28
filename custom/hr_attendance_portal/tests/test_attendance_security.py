@@ -178,6 +178,19 @@ class TestAttendancePortalSecurity(AttendancePortalMixin, TransactionCase):
         visible = self.env["hr.attendance"].with_user(captain).search([])
         self.assertEqual(set(visible.mapped("employee_id").ids), {self.employee.id, visitor.id})
         self.assertEqual(visitor.with_user(captain).name, "Visitor Employee")
+        visitor.sudo().write({"image_1920": TINY_JPEG_B64})
+        self.assertTrue(visitor.with_user(captain).read(["avatar_128"])[0]["avatar_128"])
+        for xmlid, view_type in (
+            ("hr_attendance_portal.view_attendance_tree_captain", "list"),
+            ("hr_attendance_portal.view_hr_attendance_form_captain", "form"),
+            ("hr_attendance_portal.view_attendance_tree_portal", "list"),
+            ("hr_attendance_portal.view_hr_attendance_form_portal", "form"),
+        ):
+            arch = self.env["hr.attendance"].with_user(captain).get_view(
+                self.env.ref(xmlid).id, view_type,
+            )["arch"]
+            self.assertIn('widget="many2one_avatar_user"', arch, xmlid)
+            self.assertNotIn('widget="many2one_avatar_employee"', arch, xmlid)
         with self.assertRaises(AccessError):
             visible.write({"in_gps_accuracy": 99})
 
