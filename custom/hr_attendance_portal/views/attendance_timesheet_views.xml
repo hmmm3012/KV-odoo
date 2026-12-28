@@ -12,7 +12,15 @@
                 </header>
                 <sheet>
                     <group>
-                        <field name="department_id"/>
+                        <group>
+                            <field name="department_id"/>
+                        </group>
+                        <group invisible="not can_export_multi_lot">
+                            <field name="can_export_multi_lot" invisible="1"/>
+                            <field name="department_ids" widget="many2many_tags"
+                                   options="{'no_create': True, 'no_open': True}"
+                                   placeholder="Chọn nhiều bãi để xuất chung 1 file, mỗi bãi 1 trang"/>
+                        </group>
                     </group>
                     <notebook>
                         <page string="Bảng công" name="timesheet">

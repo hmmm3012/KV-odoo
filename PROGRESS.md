@@ -13,6 +13,13 @@ Mỗi thay đổi ghi một mục ngắn: đổi gì, test nào đã chạy và 
 
 ## Nhật ký
 
+### 2026-12-28 — HR xuất bảng công nhiều bãi xe trong cùng một file, mỗi bãi một trang
+
+- Thêm `department_ids` (Many2many) + `can_export_multi_lot` trên wizard Bảng công, chỉ hiện với tài khoản HR/người phụ trách chấm công (`hr_attendance.group_hr_attendance_officer` hoặc `base.group_system`).
+- Chọn nhiều bãi trong `Xuất nhiều bãi xe` sẽ tải **một file Excel duy nhất**, mỗi bãi một worksheet (tên trang lấy theo tên bãi, tự chống trùng/cắt 31 ký tự). Bỏ trống vẫn xuất bãi đang xem như cũ; tên file nhiều bãi `BCC <kỳ> - Nhieu bai.xlsx`.
+- Tài khoản đội trưởng không dùng được trường này; nếu gửi RPC kèm `department_ids` sẽ bị `AccessError`. Xuất một bãi và bridge/chatbot giữ nguyên hành vi.
+- Kiểm tra: `local-verify hr_attendance_portal` 291 test đạt (1 skip), `hr_attendance_bridge` (TestAttendanceBridgeTimesheetExport) 6 đạt, `init.sh` đạt. Chưa deploy staging/production; gộp cùng bản sửa avatar đội trưởng `.71` khi deploy.
+
 ### 2026-12-28 — Hiện avatar nhân viên bãi khác đến hỗ trợ trên danh sách chấm công của đội trưởng
 
 - Nguyên nhân: view chấm công dùng widget `many2one_avatar_employee`; với tài khoản đội trưởng (không có `hr.group_hr_user`) widget này đổi quan hệ sang `hr.employee.public`. Record rule `hr_department_access` chỉ mở `hr.employee.public` theo phòng ban của đội trưởng, nên ảnh `/web/image/hr.employee.public/<id>/avatar_128` của nhân viên bãi khác đến hỗ trợ bị trả placeholder. Trong khi đó `hr.employee` đã cho đội trưởng đọc người có chấm công tại bãi mình.

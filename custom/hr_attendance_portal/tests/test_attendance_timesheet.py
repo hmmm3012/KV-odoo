@@ -401,6 +401,58 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
         with self.assertRaises(UserError):
             wizard.action_export()
 
+    def test_hr_exports_multiple_lots_one_sheet_each_in_one_file(self):
+        day = datetime(2026, 9, 1, 1, 0, 0)
+        self._shift(self.employee, day, 8, self.department)
+        self._shift(self.support, day, 8, self.support_department)
+        wizard = self.env["hr.attendance.timesheet.wizard"].with_user(self.officer).create({
+            "department_id": self.department.id,
+            "department_ids": [(6, 0, [self.department.id, self.support_department.id])],
+            "date_from": fields.Date.to_date("2026-09-01"),
+            "date_to": fields.Date.to_date("2026-09-02"),
+        })
+        self.assertTrue(wizard.can_export_multi_lot)
+        workbook = load_workbook(BytesIO(wizard._render_xlsx()))
+        self.assertEqual(workbook.sheetnames, ["Portal Site", "Support Team"])
+        portal_values = [
+            cell.value for row in workbook["Portal Site"].iter_rows() for cell in row
+        ]
+        support_values = [
+            cell.value for row in workbook["Support Team"].iter_rows() for cell in row
+        ]
+        self.assertIn("Mai Official", portal_values)
+        self.assertIn("Binh Support", support_values)
+        self.assertEqual(wizard._filename(), "BCC 01092026-02092026 - Nhieu bai.xlsx")
+        action = wizard.action_export()
+        self.assertEqual(
+            action["url"], "/hr_attendance_portal/timesheet/%s" % wizard.id,
+        )
+
+    def test_captain_cannot_export_multiple_lots(self):
+        self.captain.sudo().write({
+            "hr_authorized_department_ids": [(6, 0, [self.department.id, self.support_department.id])],
+        })
+        wizard = self.env["hr.attendance.timesheet.wizard"].with_user(self.captain).create({
+            "department_id": self.department.id,
+            "department_ids": [(6, 0, [self.department.id, self.support_department.id])],
+            "date_from": fields.Date.to_date("2026-09-01"),
+            "date_to": fields.Date.to_date("2026-09-02"),
+        })
+        self.assertFalse(wizard.can_export_multi_lot)
+        with self.assertRaises(AccessError):
+            wizard.action_export()
+        with self.assertRaises(AccessError):
+            wizard._render_xlsx()
+
+    def test_multi_lot_sheet_names_are_unique_and_valid(self):
+        Wizard = self.env["hr.attendance.timesheet.wizard"]
+        used = set()
+        first = Wizard._xlsx_sheet_name(self.department, used)
+        second = Wizard._xlsx_sheet_name(self.department, used)
+        self.assertEqual(first, "Portal Site")
+        self.assertEqual(second, "Portal Site (2)")
+        self.assertLessEqual(len(second), 31)
+
     def test_captain_cannot_export_another_lot(self):
         wizard = self.env["hr.attendance.timesheet.wizard"].with_user(self.captain).create({
             "department_id": self.other_department.id,

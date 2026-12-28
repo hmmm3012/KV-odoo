@@ -35,6 +35,16 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         required=True,
         domain=lambda self: self._department_domain(),
     )
+    department_ids = fields.Many2many(
+        "hr.department",
+        "hr_attendance_timesheet_multi_dept_rel",
+        "wizard_id",
+        "department_id",
+        string="Xuất nhiều bãi xe",
+        domain=lambda self: self._department_domain(),
+        help="Chỉ nhân sự/người phụ trách chấm công dùng được. Chọn nhiều bãi để xuất chung một file Excel, mỗi bãi một trang. Bỏ trống để xuất bãi đang xem.",
+    )
+    can_export_multi_lot = fields.Boolean(compute="_compute_can_export_multi_lot")
     date_from = fields.Date(string="Date From", required=True)
     date_to = fields.Date(string="Date To", required=True)
     allowance_month = fields.Date(
@@ -57,11 +67,25 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
     )
 
     @api.model
-    def _department_domain(self):
+    def _user_is_hr_timesheet(self):
         user = self.env.user
-        if user.has_group("hr_attendance.group_hr_attendance_officer") or user.has_group("base.group_system"):
+        return bool(
+            self.env.su
+            or user.has_group("hr_attendance.group_hr_attendance_officer")
+            or user.has_group("base.group_system")
+        )
+
+    @api.depends_context("uid", "su")
+    def _compute_can_export_multi_lot(self):
+        allowed = self._user_is_hr_timesheet()
+        for wizard in self:
+            wizard.can_export_multi_lot = allowed
+
+    @api.model
+    def _department_domain(self):
+        if self._user_is_hr_timesheet():
             return []
-        return [("id", "in", user._hr_site_captain_department_ids())]
+        return [("id", "in", self.env.user._hr_site_captain_department_ids())]
 
     @api.model
     def default_get(self, fields_list):
@@ -196,6 +220,7 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
     def action_export(self):
         self.ensure_one()
         self._check_export()
+        self._export_departments()
         return {
             "type": "ir.actions.act_url",
             "url": "/hr_attendance_portal/timesheet/%s" % self.id,
@@ -210,20 +235,43 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         self.preview_html = self._render_preview_html()
         return True
 
-    def _check_department_access(self):
-        """Ensure the current user may build a timesheet for this parking lot."""
-        self.ensure_one()
-        department = self.sudo().department_id
+    def _check_department_access_for(self, department):
+        department = department.sudo()
         if not department:
             raise UserError(self.env._("Choose the parking lot to export."))
         user = self.env.user
-        if user.has_group("hr_attendance.group_hr_attendance_officer") or user.has_group("base.group_system"):
+        if self._user_is_hr_timesheet():
             return department
         if user.has_group("hr_attendance_portal.group_hr_attendance_site_captain"):
             if department.id not in user._hr_site_captain_department_ids():
                 raise AccessError(self.env._("You cannot open this parking lot timesheet."))
             return department
         raise AccessError(self.env._("You cannot open this parking lot timesheet."))
+
+    def _check_department_access(self):
+        """Ensure the current user may build a timesheet for this parking lot."""
+        self.ensure_one()
+        return self._check_department_access_for(self.sudo().department_id)
+
+    def _export_departments(self):
+        """Parking lots to include in the export workbook.
+
+        The single-lot wizard keeps exporting ``department_id``. HR/officers may
+        also select many lots; each one becomes its own worksheet in the same
+        file instead of producing several files.
+        """
+        self.ensure_one()
+        selected = self.sudo().department_ids
+        if not selected:
+            self._check_department_access()
+            return self.sudo().department_id
+        if not self._user_is_hr_timesheet():
+            raise AccessError(self.env._(
+                "Only HR can export multiple parking lots in one file."
+            ))
+        for department in selected:
+            self._check_department_access_for(department)
+        return selected.sorted(lambda department: ((department.name or "").casefold(), department.id))
 
     def _check_export(self):
         self.ensure_one()
@@ -323,8 +371,42 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             period = "T%s.%s" % (start.month, start.year)
         else:
             period = "%s-%s" % (start.strftime("%d%m%Y"), end.strftime("%d%m%Y"))
-        label = re.sub(r"\s+", " ", re.sub(r"[^\w .\-()]+", " ", self.department_id.name or "")).strip()
+        departments = self._export_departments()
+        if len(departments) > 1:
+            return "BCC %s - Nhieu bai.xlsx" % period
+        department = departments[:1] or self.department_id
+        label = re.sub(r"\s+", " ", re.sub(r"[^\w .\-()]+", " ", department.name or "")).strip()
         return "BCC %s%s.xlsx" % (period, (" " + label) if label else "")
+
+    def _prepare_timesheet_for_department(self, department):
+        """Build the payload for one lot without changing this wizard's lot."""
+        self.ensure_one()
+        if (
+            not self.sudo().department_ids
+            and department.id == self.department_id.id
+        ):
+            return self._prepare_timesheet()
+        wizard = self.new({
+            "department_id": department.id,
+            "date_from": self.date_from,
+            "date_to": self.date_to,
+            "allowance_month": self.allowance_month,
+        })
+        return wizard._prepare_timesheet()
+
+    @api.model
+    def _xlsx_sheet_name(self, department, used=None):
+        base = re.sub(r"[:\\/?*\[\]]", " ", department.name or "Bảng công").strip() or "Bảng công"
+        candidate = base[:31]
+        if used is None:
+            return candidate
+        index = 2
+        while candidate.casefold() in used:
+            suffix = " (%d)" % index
+            candidate = (base[:31 - len(suffix)] + suffix).strip()
+            index += 1
+        used.add(candidate.casefold())
+        return candidate
 
     def _timesheet_departments(self):
         """Departments that belong to the selected parking lot.
@@ -2033,12 +2115,18 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         self.ensure_one()
         if not xlsxwriter:
             raise UserError(self.env._("Excel export is not available."))
-        payload = self._prepare_timesheet()
+        self._check_export()
+        departments = self._export_departments()
+        if not departments:
+            raise UserError(self.env._("Choose the parking lot to export."))
         output = BytesIO()
         workbook = xlsxwriter.Workbook(output, {"in_memory": True})
-        sheet_name = re.sub(r"[:\\/?*\[\]]", " ", payload["department"].name or "Bảng công").strip()[:31] or "Bảng công"
-        sheet = workbook.add_worksheet(sheet_name)
-        self._write_timesheet(workbook, sheet, payload)
+        used_sheet_names = set()
+        for department in departments:
+            payload = self._prepare_timesheet_for_department(department)
+            sheet_name = self._xlsx_sheet_name(payload["department"], used_sheet_names)
+            sheet = workbook.add_worksheet(sheet_name)
+            self._write_timesheet(workbook, sheet, payload)
         workbook.close()
         output.seek(0)
         return output.getvalue()
