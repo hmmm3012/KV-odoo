@@ -6,6 +6,10 @@ from odoo import fields, models
 class ResConfigSettings(models.TransientModel):
     _inherit = "res.config.settings"
 
+    off_schedule_lock_enabled = fields.Boolean(
+        related="company_id.off_schedule_lock_enabled",
+        readonly=False,
+    )
     off_schedule_lock_day = fields.Integer(
         related="company_id.off_schedule_lock_day",
         readonly=False,

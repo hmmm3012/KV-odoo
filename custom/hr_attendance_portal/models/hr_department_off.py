@@ -156,6 +156,8 @@ class HrDepartmentOff(models.Model):
         today = fields.Date.context_today(self)
         for off in self:
             company = off.sudo().department_id.company_id or self.env.company
+            if not company.off_schedule_lock_enabled:
+                continue
             lock_date = self._off_lock_date(off.date, company)
             if today >= lock_date:
                 raise UserError(self.env._(
@@ -210,13 +212,19 @@ class HrDepartmentOff(models.Model):
             days.setdefault(fields.Date.to_string(off.date), {"day": [], "night": []})[off.shift].append(
                 off.employee_id.id
             )
-        lock_date = self._off_lock_date(date_from, department.company_id or self.env.company)
+        company = department.company_id or self.env.company
+        lock_enabled = bool(company.off_schedule_lock_enabled)
+        lock_date = self._off_lock_date(date_from, company) if lock_enabled else False
         today = fields.Date.context_today(self)
         return {
             "lock": {
-                "date": fields.Date.to_string(lock_date),
-                "last_day": fields.Date.to_string(lock_date - relativedelta(days=1)),
-                "locked": today >= lock_date,
+                "enabled": lock_enabled,
+                "date": fields.Date.to_string(lock_date) if lock_date else False,
+                "last_day": (
+                    fields.Date.to_string(lock_date - relativedelta(days=1))
+                    if lock_date else False
+                ),
+                "locked": bool(lock_enabled and today >= lock_date),
                 "is_hr": bool(self._off_user_is_hr()),
             },
             "department": {"id": department.id, "name": department.complete_name},

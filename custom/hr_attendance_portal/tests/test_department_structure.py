@@ -233,8 +233,38 @@ class TestDepartmentStructure(TransactionCase):
         with self.assertRaises(UserError), self.cr.savepoint():
             december.write({"date": date(2026, 11, 30)})
         lock = captain_off.off_calendar_load(self.department.id, 2026, 11)["lock"]
-        self.assertEqual(lock, {"date": "2026-10-27", "last_day": "2026-10-26", "locked": True, "is_hr": False})
+        self.assertEqual(lock, {
+            "enabled": True,
+            "date": "2026-10-27",
+            "last_day": "2026-10-26",
+            "locked": True,
+            "is_hr": False,
+        })
         self.assertFalse(captain_off.off_calendar_load(self.department.id, 2026, 12)["lock"]["locked"])
+
+    @freeze_time("2026-11-06")
+    def test_disabled_lock_day_allows_captain_to_edit_every_month(self):
+        self.assertTrue(self.company.off_schedule_lock_enabled)
+        self.company.off_schedule_lock_enabled = False
+        captain_off = self.env["hr.department.off"].with_user(self.captain)
+        lock = captain_off.off_calendar_load(self.department.id, 2026, 11)["lock"]
+        self.assertEqual(lock, {
+            "enabled": False,
+            "date": False,
+            "last_day": False,
+            "locked": False,
+            "is_hr": False,
+        })
+        november = captain_off.create({
+            "employee_id": self.day_a.id,
+            "date": date(2026, 11, 20),
+        })
+        november.with_user(self.captain).write({"note": "sửa khi đã tắt chốt"})
+        data = captain_off.off_calendar_save(self.department.id, 2026, 11, {
+            "2026-11-20": {"day": [], "night": []},
+        })
+        self.assertFalse(data["lock"]["locked"])
+        self.assertEqual(self._december_offs(), set())
 
     def test_lock_starts_on_configured_day_and_spares_hr(self):
         self.company.off_schedule_lock_day = 20

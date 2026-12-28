@@ -186,6 +186,12 @@ export class OffCalendar extends Component {
         }
         const formatUserDate = (value) => formatDate(deserializeDate(value));
         const month = `${pad(this.state.month)}/${this.state.year}`;
+        if (!lock.enabled) {
+            return {
+                cls: "alert-light",
+                text: "Chốt lịch OFF đang tắt: đội trưởng được chỉnh sửa lịch OFF mọi tháng.",
+            };
+        }
         if (!lock.locked) {
             return {
                 cls: "alert-light",

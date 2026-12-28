@@ -42,7 +42,7 @@
                             </div>
                         </div>
                         <div t-if="lockNotice" class="alert py-2 px-3 mb-2 kv-off-lock" t-att-class="lockNotice.cls" role="status">
-                            <i class="fa me-2" t-att-class="readonly ? 'fa-lock' : (state.data.lock.locked ? 'fa-unlock-alt' : 'fa-clock-o')" aria-hidden="true"/>
+                            <i class="fa me-2" t-att-class="readonly ? 'fa-lock' : (state.data.lock.locked or not state.data.lock.enabled ? 'fa-unlock-alt' : 'fa-clock-o')" aria-hidden="true"/>
                             <t t-esc="lockNotice.text"/>
                         </div>
                         <div class="kv-off-body">

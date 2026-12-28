@@ -13,6 +13,12 @@ Mỗi thay đổi ghi một mục ngắn: đổi gì, test nào đã chạy và 
 
 ## Nhật ký
 
+### 2026-12-28 — Thêm công tắc bật/tắt chốt lịch OFF
+
+- Thêm `res.company.off_schedule_lock_enabled` (mặc định bật) và trường tương ứng trong Cài đặt > Chấm công > Lịch OFF; khi tắt thì ẩn ô ngày chốt.
+- Khi tắt: `hr.department.off._check_off_month_open()` bỏ chặn tháng, đội trưởng được tạo/sửa/xóa lịch OFF mọi tháng; `off_calendar_load()` trả `lock.enabled=False`, `locked=False`, giao diện không khóa và báo “Chốt lịch OFF đang tắt…”.
+- Test local: `local-verify hr_attendance_portal` (TestDepartmentStructure) 14 đạt, gồm test tắt chốt thì đội trưởng sửa được tháng đã qua; `init.sh` đạt. Chưa deploy staging/production.
+
 ### 2026-12-28 — Hiện ca bị từ chối / 0 giờ trên bảng công và hướng dẫn xử lý khi chốt công ngoài trùng ca
 
 - Nguyên nhân: bảng công loại hẳn ca `denied` khỏi `_timesheet_attendances()`; ca dưới 25 phút (làm tròn 0 giờ) hoặc ca bị từ chối vẫn có trong ô nhưng bị CSS `kv-blank` làm trong suốt. Vì vậy ca vẫn chặn `hr.attendance` và báo “đã có chấm công” khi tạo chốt công ngoài nhưng user không thấy để sửa.

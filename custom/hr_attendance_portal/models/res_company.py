@@ -14,6 +14,12 @@ from .face_pipeline import (
 class ResCompany(models.Model):
     _inherit = "res.company"
 
+    off_schedule_lock_enabled = fields.Boolean(
+        "Chốt lịch OFF",
+        default=True,
+        help="Bật: đội trưởng chỉ được sửa lịch OFF của một tháng đến hết ngày trước ngày chốt của tháng trước. "
+        "Tắt: không chặn ngày chốt, đội trưởng được sửa lịch OFF mọi tháng.",
+    )
     off_schedule_lock_day = fields.Integer(
         "Ngày chốt lịch OFF",
         default=27,

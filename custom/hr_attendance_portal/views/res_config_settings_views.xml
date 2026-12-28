@@ -98,7 +98,11 @@
                     </setting>
                 </block>
                 <block title="Lịch OFF" name="off_schedule_settings">
-                    <setting string="Ngày chốt lịch OFF"
+                    <setting string="Chốt lịch OFF"
+                             help="Bật: đội trưởng chỉ được sửa lịch OFF đến hết ngày trước ngày chốt của tháng trước, sau đó chỉ nhân sự được sửa. Tắt: không chặn ngày chốt, đội trưởng được sửa lịch OFF mọi tháng.">
+                        <field name="off_schedule_lock_enabled"/>
+                    </setting>
+                    <setting string="Ngày chốt lịch OFF" invisible="not off_schedule_lock_enabled"
                              help="Đội trưởng sửa được lịch OFF của một tháng đến hết ngày trước ngày chốt của tháng trước. Ví dụ ngày chốt 27: lịch tháng 11 phải chốt xong trước ngày 27/10. Sau đó chỉ nhân sự được sửa.">
                         <span>Ngày </span>
                         <field name="off_schedule_lock_day" class="text-center" style="width: 4ch;"/>
