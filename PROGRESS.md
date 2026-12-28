@@ -13,6 +13,12 @@ Mỗi thay đổi ghi một mục ngắn: đổi gì, test nào đã chạy và 
 
 ## Nhật ký
 
+### 2026-12-28 — Sửa lỗi biên dịch template OWL màn Nhập lịch OFF
+
+- Nguyên nhân: biểu thức `t-att-class` của icon trong `off_calendar.xml` dùng `or`/`not` kiểu Python nên OWL không biên dịch được template `hr_attendance_portal.OffCalendar` (Uncaught Promise > OwlError).
+- Chuyển sang getter JS `lockIcon` trong `off_calendar.js` và dùng `t-att-class="lockIcon"` trong template; không đổi nghiệp vụ.
+- Test local: `init.sh` đạt; kiểm tra cú pháp JS/XML đạt. Chưa deploy staging/production.
+
 ### 2026-12-28 — Thêm công tắc bật/tắt chốt lịch OFF
 
 - Thêm `res.company.off_schedule_lock_enabled` (mặc định bật) và trường tương ứng trong Cài đặt > Chấm công > Lịch OFF; khi tắt thì ẩn ô ngày chốt.

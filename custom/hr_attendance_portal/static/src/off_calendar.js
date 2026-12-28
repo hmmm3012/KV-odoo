@@ -179,6 +179,14 @@ export class OffCalendar extends Component {
         return Boolean(lock?.locked && !lock.is_hr);
     }
 
+    get lockIcon() {
+        if (this.readonly) {
+            return "fa-lock";
+        }
+        const lock = this.state.data?.lock;
+        return !lock || !lock.enabled || lock.locked ? "fa-unlock-alt" : "fa-clock-o";
+    }
+
     get lockNotice() {
         const lock = this.state.data?.lock;
         if (!lock) {
