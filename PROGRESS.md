@@ -13,6 +13,12 @@ Mỗi thay đổi ghi một mục ngắn: đổi gì, test nào đã chạy và 
 
 ## Nhật ký
 
+### 2026-12-28 — Sửa lỗi HR/admin mở trang KPI không tạo được hub do thiếu bãi mặc định
+
+- Log production 02:06–02:07 UTC: `action_open_kpi_hub` gọi `create({})` nhưng `default_get` chỉ điền `department_id` khi user có đúng 1 phòng được ủy quyền; HR/admin (và đội trưởng nhiều bãi) bị NULL `department_id`, insert lỗi `not-null` → không mở được trang KPI.
+- Thêm `hr.kpi.monthly.sheet._default_kpi_department()`: chọn bãi đầu tiên user được xem, ưu tiên phòng có `attendance_location_id`; fallback phòng đầu tiên. Dùng trong `default_get` của `hr.kpi.hub` và `hr.kpi.daily.wizard`.
+- Thêm test cho HR user và đội trưởng nhiều bãi mở hub thành công; `local-verify hr_attendance_kpi` 40 test đạt, `init.sh` đạt. Chưa deploy staging/production.
+
 ### 2026-12-28 — Thêm nút xóa từng dòng KPI trên lưới nhập ngày
 
 - Odoo 19 chỉ hiện nút thùng rác theo dòng cho list x2many; màn “Nhập KPI” là list độc lập nên trước đây không có nút xóa dòng (đoạn JS cũ chỉ trang trí `.o_list_record_remove` không hề tồn tại).

@@ -121,6 +121,21 @@ class HrKpiMonthlySheet(models.Model):
             return []
         return [("id", "in", self.env.user._hr_site_captain_department_ids())]
 
+    @api.model
+    def _default_kpi_department(self):
+        """First parking lot the current user may use for KPI.
+
+        HR/admin accounts usually have many departments, so the old
+        "single authorized department" default left department_id empty and
+        blocked opening the KPI hub.
+        """
+        domain = self._department_domain()
+        departments = self.env["hr.department"].search(domain, order="id")
+        if not departments:
+            return self.env["hr.department"]
+        lot = departments.filtered("attendance_location_id")[:1]
+        return lot or departments[:1]
+
     @api.model_create_multi
     def create(self, vals_list):
         sheets = super().create(vals_list)
