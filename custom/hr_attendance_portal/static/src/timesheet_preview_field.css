@@ -743,6 +743,11 @@
     cursor: pointer;
 }
 
+.kv-timesheet td.kv-day-turn.kv-day-zero {
+    color: #98a2b3;
+    font-weight: 600;
+}
+
 .kv-timesheet td.kv-day-turn:hover,
 .kv-timesheet td.kv-day-turn:focus {
     outline: 2px solid #1570ef;

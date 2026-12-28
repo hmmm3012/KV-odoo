@@ -13,6 +13,13 @@ Mỗi thay đổi ghi một mục ngắn: đổi gì, test nào đã chạy và 
 
 ## Nhật ký
 
+### 2026-12-28 — Hiện ca bị từ chối / 0 giờ trên bảng công và hướng dẫn xử lý khi chốt công ngoài trùng ca
+
+- Nguyên nhân: bảng công loại hẳn ca `denied` khỏi `_timesheet_attendances()`; ca dưới 25 phút (làm tròn 0 giờ) hoặc ca bị từ chối vẫn có trong ô nhưng bị CSS `kv-blank` làm trong suốt. Vì vậy ca vẫn chặn `hr.attendance` và báo “đã có chấm công” khi tạo chốt công ngoài nhưng user không thấy để sửa.
+- Sửa `hr_attendance_portal` 19.0.1.3.68: bảng công giữ liên kết mọi ca trong ngày (kể cả `denied`), giờ công vẫn chỉ cộng payroll; ô có ca nhưng 0 giờ hiển thị số `0` (class `kv-day-zero`, tooltip “Có ca 0 giờ — bấm để xem”) để mở ca và Hoàn tác từ chối / Khôi phục / Điều chỉnh giờ công. Panel nhiều ca ghi chú thêm “Từ chối”.
+- Sửa `hr_attendance_offsystem` 19.0.1.1.3: thông báo trùng giờ nêu rõ ca đang bị từ chối hay ca 0 giờ (quá ngắn / thiếu giờ ra) và chỉ cách mở bảng công bấm ô `0` để sửa; thêm nút Hoàn tác từ chối / Khôi phục ca cho bản ghi chốt công ngoài đã bị từ chối.
+- Test local: `local-verify hr_attendance_offsystem` 24 đạt; `local-verify hr_attendance_portal` 287 đạt (1 skip), trong đó có test ca bị từ chối và ca 10 phút hiện ô 0, test thông báo trùng ca và mở wizard undo/restore từ chốt công ngoài. Chưa deploy staging/production.
+
 ### 2026-12-28 — Sửa lỗi HR/admin mở trang KPI không tạo được hub do thiếu bãi mặc định
 
 - Log production 02:06–02:07 UTC: `action_open_kpi_hub` gọi `create({})` nhưng `default_get` chỉ điền `department_id` khi user có đúng 1 phòng được ủy quyền; HR/admin (và đội trưởng nhiều bãi) bị NULL `department_id`, insert lỗi `not-null` → không mở được trang KPI.

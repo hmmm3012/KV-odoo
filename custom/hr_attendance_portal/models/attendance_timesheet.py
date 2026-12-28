@@ -390,8 +390,9 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         department_ids = set(departments.ids)
         location_ids = set(departments.mapped("attendance_location_id").ids)
         buckets = {}
-        # Day cells sum payroll hours, but every non-denied turn on that day
-        # stays linked so a captain can open it even when the number is blank.
+        # Day cells sum payroll hours, but every turn on that day (including
+        # denied and 0-hour shifts) stays linked so a captain can open it and
+        # fix the hidden blocker instead of hitting an off-system conflict.
         attendances = self._timesheet_attendances(department_ids, location_ids).sorted(
             key=lambda attendance: (attendance.check_in, attendance.id)
         )
@@ -510,7 +511,6 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         domain = [
             ("check_in", ">=", start),
             ("check_in", "<", end),
-            ("session_state", "!=", "denied"),
         ]
         # Pull punches owned by this lot (validating or in/out marks), plus
         # unmarked punches of staff who belong here (legacy rows without site
@@ -969,13 +969,22 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
         date_attr = work_date.isoformat()
         if ids:
             css += " kv-day-turn"
+            cell_title = "Xem ca"
+            if not text:
+                # A denied or under-25-minute turn still exists. Show a 0
+                # marker instead of the invisible kv-blank cell so the blocker
+                # is discoverable from the timesheet.
+                css = css.replace(" kv-blank", "") + " kv-day-zero"
+                text = "0"
+                cell_title = "Có ca 0 giờ — bấm để xem"
             return (
                 '<td class="%s" data-work-date="%s" data-attendance-ids="%s" '
-                'role="button" tabindex="0" title="Xem ca">%s</td>'
+                'role="button" tabindex="0" title="%s">%s</td>'
                 % (
                     css,
                     html_escape(date_attr),
                     html_escape(",".join(str(attendance_id) for attendance_id in ids)),
+                    html_escape(cell_title),
                     html_escape(text),
                 )
             )

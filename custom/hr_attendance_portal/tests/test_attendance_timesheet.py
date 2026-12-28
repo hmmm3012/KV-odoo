@@ -315,6 +315,35 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
         self.assertEqual(support["total"], 4)
         self.assertEqual(support["worked_days"], 1)
 
+    def test_timesheet_shows_too_short_shift_as_zero_turn(self):
+        self.patch(
+            type(self.env["hr.attendance"]),
+            "_captain_edit_first_day",
+            lambda *args: fields.Date.to_date("2000-01-01"),
+        )
+        day = datetime(2026, 9, 1, 1, 0, 0)
+        short = self._shift(self.employee, day, 0.2, self.department)
+        self.assertEqual(short.payroll_regular_hours, 0)
+        self.assertEqual(short.payroll_overtime_hours, 0)
+        wizard = self.env["hr.attendance.timesheet.wizard"].with_user(self.captain).create({
+            "department_id": self.department.id,
+            "date_from": fields.Date.to_date("2026-09-01"),
+            "date_to": fields.Date.to_date("2026-09-01"),
+        })
+        payload = wizard._prepare_timesheet()
+        official = next(row for row in payload["official_day"] if row["name"] == "Mai Official")
+        self.assertEqual(official["days"], [0])
+        self.assertEqual(official["day_turns"], [(short.id,)])
+        preview = str(wizard._render_preview_html())
+        self.assertIn('data-attendance-ids="%s"' % short.id, preview)
+        self.assertIn("kv-day-zero", preview)
+        self.assertIn('title="Có ca 0 giờ — bấm để xem">0</td>', preview)
+        cell = wizard.get_hour_cell(self.employee.id, "2026-09-01")
+        self.assertEqual([turn["id"] for turn in cell["turns"]], [short.id])
+        self.assertEqual(cell["turns"][0]["cell_hours"], "")
+        actions = {item["label"]: item for item in cell["turns"][0]["actions"]}
+        self.assertEqual(actions["Điều chỉnh giờ công"]["method"], "action_open_correction_wizard")
+
     def test_timesheet_highlights_half_hour_day_cells(self):
         """Yellow cells still mark .5 values from a captain/HR reduce or legacy data."""
         day = datetime(2026, 9, 1, 1, 0, 0)
@@ -425,7 +454,7 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
         rejected = self._shift(self.employee, day + timedelta(days=4), 10, self.department)
         plain = self._shift(self.employee, day + timedelta(days=5), 8, self.department)
         denied = self._shift(self.employee, day + timedelta(days=2), 6, self.department)
-        denied.action_deny_session("absent")
+        denied.with_user(self.captain).action_deny_session("absent")
 
         wizard = self.env["hr.attendance.timesheet.wizard"].with_user(self.captain).create({
             "department_id": self.department.id,
@@ -437,15 +466,23 @@ class TestAttendanceTimesheet(AttendancePortalMixin, TransactionCase):
         self.assertEqual(official["day_turns"][0], (morning.id, afternoon.id))
         self.assertEqual(official["days"][0], 8)
         self.assertEqual(official["day_turns"][1], (overtime.id,))
-        self.assertEqual(official["day_turns"][2], ())
-        self.assertNotIn(denied.id, [attendance_id for turns in official["day_turns"] for attendance_id in turns])
+        self.assertEqual(official["day_turns"][2], (denied.id,))
+        self.assertIn(denied.id, [attendance_id for turns in official["day_turns"] for attendance_id in turns])
         self.assertNotIn(elsewhere.id, [attendance_id for turns in official["day_turns"] for attendance_id in turns])
 
         preview = str(wizard._render_preview_html())
         self.assertIn('data-attendance-ids="%s,%s"' % (morning.id, afternoon.id), preview)
         self.assertIn('data-attendance-ids="%s"' % overtime.id, preview)
         self.assertIn("kv-day-empty", preview)
-        self.assertNotIn('data-attendance-ids="%s"' % denied.id, preview)
+        self.assertIn('data-attendance-ids="%s"' % denied.id, preview)
+        self.assertIn("kv-day-zero", preview)
+        self.assertIn('title="Có ca 0 giờ — bấm để xem">0</td>', preview)
+        denied_cell = wizard.get_hour_cell(self.employee.id, "2026-09-03")
+        self.assertEqual([turn["id"] for turn in denied_cell["turns"]], [denied.id])
+        self.assertEqual(denied_cell["turns"][0]["session_state"], "denied")
+        self.assertEqual(denied_cell["turns"][0]["cell_hours"], "")
+        denied_actions = {item["label"]: item for item in denied_cell["turns"][0]["actions"]}
+        self.assertEqual(denied_actions["Hoàn tác từ chối"]["method"], "action_open_undo_deny_wizard")
 
         cell = wizard.get_hour_cell(self.employee.id, "2026-09-01")
         self.assertEqual(wizard.date_from, fields.Date.to_date("2026-09-01"))

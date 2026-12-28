@@ -87,6 +87,9 @@ class HrAttendanceOffsystemClose(models.Model):
     can_decide_session = fields.Boolean(
         related="attendance_id.can_decide_session",
     )
+    can_undo_deny = fields.Boolean(
+        related="attendance_id.can_undo_deny",
+    )
 
     # Fields a person can change on the close form. After create, write() rejects them.
     # Stored computes (hours, shift label, work date) stay writable so the linked
@@ -272,17 +275,44 @@ class HrAttendanceOffsystemClose(models.Model):
             ("check_out", ">", check_in),
         ], order="check_in desc", limit=1)
         if overlapping:
+            start = format_datetime(
+                self.env, overlapping.check_in, dt_format="dd/MM/yyyy HH:mm",
+            )
+            end = format_datetime(
+                self.env, overlapping.check_out, dt_format="dd/MM/yyyy HH:mm",
+            )
+            if overlapping.session_state == "denied":
+                raise UserError(self.env._(
+                    "Employee %(employee)s already has a denied attendance from "
+                    "%(start)s to %(end)s (0 hours). Open the timesheet for that "
+                    "day, click the 0 cell to undo the denial or restore the "
+                    "shift instead of creating an overlapping off-system close.",
+                    employee=employee_name,
+                    start=start,
+                    end=end,
+                ))
+            zero_hours = (
+                (overlapping.payroll_regular_hours or 0.0) <= 0.0
+                and (overlapping.payroll_overtime_hours or 0.0) <= 0.0
+            )
+            if zero_hours:
+                raise UserError(self.env._(
+                    "Employee %(employee)s already has a 0-hour attendance from "
+                    "%(start)s to %(end)s (too short or missing checkout). Open "
+                    "the timesheet for that day and click the 0 cell to adjust "
+                    "that shift instead of creating an overlapping off-system "
+                    "close.",
+                    employee=employee_name,
+                    start=start,
+                    end=end,
+                ))
             raise UserError(self.env._(
                 "Employee %(employee)s already has attendance from %(start)s to "
                 "%(end)s. Adjust that shift instead of creating an overlapping "
                 "off-system close.",
                 employee=employee_name,
-                start=format_datetime(
-                    self.env, overlapping.check_in, dt_format="dd/MM/yyyy HH:mm",
-                ),
-                end=format_datetime(
-                    self.env, overlapping.check_out, dt_format="dd/MM/yyyy HH:mm",
-                ),
+                start=start,
+                end=end,
             ))
 
     @api.model_create_multi
@@ -322,6 +352,16 @@ class HrAttendanceOffsystemClose(models.Model):
         """Deny the linked shift. The close record itself stays unchanged."""
         self.ensure_one()
         return self._linked_attendance().action_deny_session()
+
+    def action_undo_deny_shift(self):
+        """Open Undo Deny on the linked shift from the off-system hub."""
+        self.ensure_one()
+        return self._linked_attendance().action_open_undo_deny_wizard()
+
+    def action_restore_shift(self):
+        """Open Restore Session on the linked shift for HR."""
+        self.ensure_one()
+        return self._linked_attendance().action_open_restore_wizard()
 
     def write(self, vals):
         if self._LOCKED_AFTER_CREATE & set(vals):

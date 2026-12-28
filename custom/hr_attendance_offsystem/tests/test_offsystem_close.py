@@ -136,6 +136,63 @@ class TestHrAttendanceOffsystem(TransactionCase):
             ("employee_id", "=", self.employee.id),
         ]))
 
+    def test_create_close_rejects_denied_attendance_with_guidance(self):
+        vals = self._close_vals()
+        denied = self.env["hr.attendance"].create({
+            "employee_id": self.employee.id,
+            "check_in": vals["check_in"],
+            "check_out": vals["check_out"],
+            "in_department_id": self.department.id,
+        })
+        denied.with_user(self.attendance_manager).action_deny_session("wrong person")
+        self.assertEqual(denied.session_state, "denied")
+        with self.assertRaises(UserError) as context:
+            self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
+                self._close_vals()
+            )
+        message = str(context.exception)
+        self.assertIn("denied attendance", message)
+        self.assertIn("0 cell", message)
+        self.assertFalse(self.env["hr.attendance.offsystem.close"].search([
+            ("employee_id", "=", self.employee.id),
+        ]))
+
+    def test_create_close_rejects_zero_hour_short_attendance_with_guidance(self):
+        vals = self._close_vals()
+        short = self.env["hr.attendance"].create({
+            "employee_id": self.employee.id,
+            "check_in": vals["check_in"],
+            "check_out": vals["check_in"] + relativedelta(minutes=10),
+            "in_department_id": self.department.id,
+        })
+        self.assertEqual(short.payroll_regular_hours, 0)
+        with self.assertRaises(UserError) as context:
+            self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
+                self._close_vals()
+            )
+        message = str(context.exception)
+        self.assertIn("0-hour attendance", message)
+        self.assertIn("0 cell", message)
+
+    def test_denied_close_can_open_undo_deny_and_restore(self):
+        self.patch(
+            type(self.env["hr.attendance"]),
+            "_captain_edit_first_day",
+            lambda *args: fields.Date.to_date("2000-01-01"),
+        )
+        close = self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
+            self._close_vals()
+        )
+        close.action_deny_shift()
+        close.invalidate_recordset(["can_undo_deny"])
+        self.assertTrue(close.can_undo_deny)
+        action = close.action_undo_deny_shift()
+        self.assertEqual(action["res_model"], "hr.attendance.hour.wizard")
+        self.assertEqual(action["context"]["default_decision_type"], "undo_deny")
+        restore_action = close.with_user(self.attendance_manager).action_restore_shift()
+        self.assertEqual(restore_action["res_model"], "hr.attendance.hour.wizard")
+        self.assertEqual(restore_action["context"]["default_decision_type"], "restore_session")
+
     def test_captain_cannot_create_out_of_scope(self):
         with self.assertRaises(AccessError):
             self.env["hr.attendance.offsystem.close"].with_user(self.captain).create({
@@ -254,11 +311,15 @@ class TestHrAttendanceOffsystem(TransactionCase):
         self.assertIn("session_state", hub_arch)
         self.assertIn("action_adjust_hours", hub_arch)
         self.assertIn("action_deny_shift", hub_arch)
+        self.assertIn("action_undo_deny_shift", hub_arch)
+        self.assertIn("action_restore_shift", hub_arch)
         self.assertIn("no_open", hub_arch)
         list_arch = self.env.ref("hr_attendance_offsystem.view_hr_offsystem_close_tree").arch
         self.assertIn("session_state", list_arch)
+        self.assertIn("action_undo_deny_shift", list_arch)
         form_arch = self.env.ref("hr_attendance_offsystem.view_hr_offsystem_close_form").arch
         self.assertIn('edit="0"', form_arch)
+        self.assertIn("action_restore_shift", form_arch)
 
     def _make_attachment(self, name, description=False):
         return self.env["ir.attachment"].with_user(self.captain).create({

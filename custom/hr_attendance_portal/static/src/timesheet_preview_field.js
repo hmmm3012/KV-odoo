@@ -1185,7 +1185,8 @@ function enableHourPanel(root, deps) {
             button.className = "kv-hour-turn-pick";
             const end = turn.check_out || "chưa ra";
             const hours = turn.cell_hours ? `${turn.cell_hours} giờ` : "0 giờ";
-            button.textContent = `${turn.check_in || "—"} – ${end} · ${hours}`;
+            const denied = turn.session_state === "denied" ? " · Từ chối" : "";
+            button.textContent = `${turn.check_in || "—"} – ${end} · ${hours}${denied}`;
             button.addEventListener("click", () => openShift(turn.id));
             item.appendChild(button);
             list.appendChild(item);

@@ -58,3 +58,29 @@ msgid ""
 msgstr ""
 "Nhân viên %(employee)s đã có chấm công từ %(start)s đến %(end)s. Hãy điều "
 "chỉnh ca đó thay vì tạo chốt công ngoài trùng giờ."
+
+#. module: hr_attendance_offsystem
+#. odoo-python
+#: code:addons/hr_attendance_offsystem/models/offsystem_close.py:0
+msgid ""
+"Employee %(employee)s already has a denied attendance from %(start)s to "
+"%(end)s (0 hours). Open the timesheet for that day, click the 0 cell to undo "
+"the denial or restore the shift instead of creating an overlapping "
+"off-system close."
+msgstr ""
+"Nhân viên %(employee)s đã có ca chấm công từ %(start)s đến %(end)s đang bị "
+"từ chối (0 giờ công). Mở bảng công ngày đó, bấm vào ô 0 để hoàn tác từ chối "
+"hoặc khôi phục ca thay vì tạo chốt công ngoài trùng giờ."
+
+#. module: hr_attendance_offsystem
+#. odoo-python
+#: code:addons/hr_attendance_offsystem/models/offsystem_close.py:0
+msgid ""
+"Employee %(employee)s already has a 0-hour attendance from %(start)s to "
+"%(end)s (too short or missing checkout). Open the timesheet for that day and "
+"click the 0 cell to adjust that shift instead of creating an overlapping "
+"off-system close."
+msgstr ""
+"Nhân viên %(employee)s đã có chấm công từ %(start)s đến %(end)s nhưng 0 giờ "
+"công (ca quá ngắn hoặc chưa chốt ra). Mở bảng công ngày đó và bấm vào ô 0 để "
+"điều chỉnh ca thay vì tạo chốt công ngoài trùng giờ."
