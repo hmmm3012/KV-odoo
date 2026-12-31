@@ -371,6 +371,114 @@ class TestOvertimeGuard(OvertimeCase):
         self.assertEqual(len(set(answers)), 2, set(answers))
         self.assertEqual(self._hours(second), (0.0, 2.0))
 
+    def _hidden(self, start, end, approve=None):
+        """A shift the captain may not read: another yard, a person from there."""
+        self.employee.department_id = self.other_yard
+        self.officer.hr_authorized_department_ids |= self.other_yard
+        shift = self._worked(start, end, yard=self.other_yard)
+        if approve is not None:
+            shift.with_user(self.officer).action_captain_overtime(approve, "duyệt thử")
+        Attendance = self.env["hr.attendance"].with_user(self.captain)
+        self.assertFalse(Attendance.search([("id", "=", shift.id)]))
+        return shift
+
+    def test_answer_about_a_hidden_shift_does_not_depend_on_the_hours(self):
+        """Trying values must not show how much of its overtime was approved."""
+        first = self._worked((7, 0), (15, 0))
+        hidden = self._hidden((15, 30), (17, 30), approve=1)
+        kept = self._hours(hidden)
+        messages = set()
+        for hours in (0.5, 5, 6, 6.5, 7, 7.5, 8, 8.5, 12):
+            with self.subTest(hours=hours):
+                args = self._on(first, hours=hours)
+                item = self._preview(self.captain, SET_HOURS, args)["items"][0]
+                self.assertEqual(
+                    (item["hidden_overtime_loss"], item["lowers_overtime"],
+                     item["needs_allow_lower_overtime"]),
+                    (True, True, False),
+                )
+                messages.add(self._guard_refuses(
+                    self._create, self.captain, SET_HOURS, args).message)
+        self.assertEqual(len(messages), 1, messages)
+        self.assertEqual(self._hours(hidden), kept)
+
+    def test_hidden_shift_blocks_what_can_split_the_day_again(self):
+        first = self._worked((7, 0), (15, 0))
+        self._hidden((15, 30), (17, 30))
+        self._guard_refuses(self._create, self.captain, DENY, self._on(first))
+        for clock in ((14, 0), (15, 0), (15, 10)):
+            for action, extra in (
+                (CORRECT, {"correction_type": "check_out", "proposed": self._clock(clock)}),
+                ("attendance.confirm_checkout", {"check_out": self._clock(clock)}),
+            ):
+                with self.subTest(action=action, clock=clock):
+                    self._guard_refuses(
+                        self._create, self.captain, action, self._on(first, **extra)
+                    )
+
+    def test_correction_after_a_hidden_shift(self):
+        """A time correction also decides the overtime of earlier shifts that day."""
+        self._hidden((4, 0), (13, 0))
+        later = self._worked((14, 0), (17, 0))
+        args = self._on(later, correction_type="check_out", proposed=self._clock((17, 10)))
+        item = self._preview(self.captain, CORRECT, args)["items"][0]
+        self.assertTrue(item["hidden_overtime_loss"])
+        self._guard_refuses(self._create, self.captain, CORRECT, args)
+
+    def test_hidden_shift_that_cannot_lose_overtime(self):
+        """No overtime, hours fixed by hand, closed, or earlier in the day: work as usual."""
+        first = self._worked((7, 0), (11, 0))
+        hidden = self._hidden((11, 30), (13, 0))
+        self._write(self.captain, SET_HOURS, self._on(first, hours=3))
+        self.assertEqual(self._totals(hidden)["overtime_status"], "none")
+        hidden.with_user(self.officer).action_set_recognized_hours(9, "sửa tay")
+        self._write(self.captain, SET_HOURS, self._on(first, hours=2))
+        self.assertEqual(self._hours(hidden), (8.0, 1.0))
+        hidden.with_user(self.officer).action_close_session()
+        self._write(self.captain, DENY, self._on(first))
+        self.assertEqual(self._hours(hidden), (8.0, 1.0))
+        self._write(self.captain, "attendance.undo_deny", self._on(first, hours=4))
+
+    def test_earlier_hidden_shift_does_not_block_the_hours_of_a_later_one(self):
+        hidden = self._hidden((4, 0), (13, 0), approve=1)
+        later = self._worked((14, 0), (17, 0))
+        later.with_user(self.officer).action_captain_overtime(3, "duyệt thử")
+        kept = self._hours(hidden)
+        self._write(self.captain, CAPTAIN_OT, self._on(
+            later, hours=2, allow_lower_overtime=True
+        ))
+        self._write(self.captain, DENY, self._on(later))
+        self.assertEqual(self._hours(hidden), kept)
+
+    def test_deciding_own_overtime_beside_a_hidden_shift(self):
+        own = self._pending()
+        hidden = self._hidden((19, 0), (20, 0))
+        self._write(self.captain, CAPTAIN_OT, self._on(own, hours=3))
+        self._write(self.captain, CAPTAIN_OT, self._on(own, hours=0, rejected=True))
+        self.assertEqual(self._totals(hidden)["overtime_pending_hours"], 1.0)
+
+    def test_undo_deny_before_a_hidden_shift(self):
+        """A denied shift uses no regular hours, so giving some back lowers nothing."""
+        first = self._worked((7, 0), (11, 0))
+        first.with_user(self.captain).action_deny_session("sai ca")
+        self._hidden((11, 30), (16, 30))
+        other = self._hidden((17, 0), (21, 30), approve=1)
+        self.assertEqual(self._hours(other), (3.0, 1.0))
+        self._write(self.captain, "attendance.undo_deny", self._on(first, hours=4))
+        self.assertEqual(self._hours(other)[1], 1.0)
+
+    def test_user_who_may_read_the_other_shift_works_as_usual(self):
+        first = self._worked((7, 0), (15, 0))
+        other = self._hidden((15, 30), (17, 30), approve=1)
+        item = self._preview(self.officer, SET_HOURS, self._on(first, hours=7))["items"][0]
+        self.assertFalse(item["hidden_overtime_loss"])
+        self.assertFalse(item["lowers_overtime"])
+        self._write(self.officer, SET_HOURS, self._on(first, hours=7))
+        self._write(self.officer, SET_HOURS, self._on(
+            first, hours=5, allow_lower_overtime=True
+        ))
+        self.assertEqual(self._hours(other)[1], 0.0)
+
     def test_hidden_overtime_that_appears_after_the_card(self):
         self.employee.department_id = self.other_yard
         first = self._worked((7, 0), (15, 0))
@@ -962,6 +1070,43 @@ class TestOvertimeLocks(TransactionCase):
         )
         self.assertEqual(status, LOWERED)
         self.assertEqual(self._overtime(shift_id), 2.5)
+
+    @mute_logger("odoo.sql_db")
+    def test_captain_deciding_overtime_never_deadlocks(self):
+        """An overtime decision writes the case first and the shift after it."""
+        shift_id = self._worked(self.bot_cr, (7, 0), (18, 30))
+        self.bot_cr.commit()
+        proposal_id = self._proposal(shift_id, 12)
+        env = api.Environment(self.captain_cr, self.officer.id, {})
+        Attendance = type(self.env["hr.attendance"])
+        original = Attendance._apply_session_vals
+        holds_case, failed = threading.Event(), []
+
+        def paused(this, vals):
+            if this.env.cr is self.captain_cr and not holds_case.is_set():
+                this.env["hr.attendance.overtime.case"].flush_model()
+                holds_case.set()
+                clock_time.sleep(1.5)
+            return original(this, vals)
+
+        def save():
+            try:
+                env["hr.attendance"].browse(shift_id).action_captain_overtime(2, "duyệt tay")
+                self.captain_cr.commit()
+            except Exception as exc:  # noqa: BLE001
+                failed.append(repr(exc))
+                self.captain_cr.rollback()
+
+        with patch.object(Attendance, "_apply_session_vals", paused):
+            captain = threading.Thread(target=save)
+            captain.start()
+            self.assertTrue(holds_case.wait(30))
+            status, tries = self._confirm(proposal_id)
+            captain.join(30)
+        self.assertEqual(failed, [], "the captain's save must not be the one that fails")
+        self.assertEqual(status, "confirmed")
+        self.assertGreater(tries, 1)
+        self.assertEqual(self._overtime(shift_id), 4.0)
 
     @mute_logger("odoo.sql_db")
     def test_later_shift_created_at_the_same_moment(self):

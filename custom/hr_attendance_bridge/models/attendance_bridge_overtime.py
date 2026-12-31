@@ -27,6 +27,11 @@ from .attendance_bridge import (
 # waits 5 s for an answer.
 MAX_REHEARSED_ITEMS = 30
 
+# These decide the overtime of one shift. They do not split the day again.
+OVERTIME_DECISIONS = {"attendance.captain_overtime", "attendance.hr_overtime"}
+# These split the day again and also approve the pending overtime of every shift that day.
+TIME_CORRECTIONS = {"attendance.confirm_checkout", "attendance.correct_boundary"}
+
 
 def _overtime(totals):
     return totals["overtime_pending_hours"] + totals["overtime_approved_hours"]
@@ -131,10 +136,35 @@ class HrAttendanceBridge(models.AbstractModel):
         if action_type == "attendance.captain_overtime" and args.get("rejected") is True:
             return True
         return (
-            action_type in ("attendance.captain_overtime", "attendance.hr_overtime")
+            action_type in OVERTIME_DECISIONS
             and before["overtime_status"] == "pending"
             and (args.get("hours") or 0.0) > 0
         )
+
+    @api.model
+    def _may_lower_overtime_of(self, other, action_type, attendance):
+        """Whether this kind of write can lower the overtime of another shift that day.
+
+        Looks at the kind of write and never at the hours asked for. The answer is shown
+        to users who may not read the other shift, and trying different hours must not
+        tell them how much overtime it has.
+        """
+        # Off-system closes and denied shifts can only take more of the standard day.
+        if not attendance or action_type in OVERTIME_DECISIONS:
+            return False
+        target = attendance.sudo()
+        if target.session_state == "denied":
+            return False
+        if other.session_state == "closed" or other._session_hours_locked(other):
+            return False
+        if action_type in TIME_CORRECTIONS:
+            return True
+
+        # The standard day is shared out in this order, so earlier shifts do not change.
+        def position(shift):
+            return (shift.effective_check_in or shift.check_in, shift.id)
+
+        return position(other) > position(target)
 
     @api.model
     def _new_change(self, action_type, args, attendance):
@@ -170,21 +200,33 @@ class HrAttendanceBridge(models.AbstractModel):
         """Run the real write and fill ``change`` with the hours before and after.
 
         Returns the overtime, before the write, of the shifts that need the flag. The
-        flag cannot permit a loss the user may not see: ``hidden_overtime_loss``.
+        flag cannot permit a loss the user may not see: ``hidden_overtime_loss`` is set
+        when that is possible, whatever the hours asked for.
         """
         shifts = self._shifts_affected(action_type, args, attendance)
         if shifts:
             # Compare with what is stored now. If another user is changing one of these
             # shifts, or did so meanwhile, PostgreSQL refuses here and Odoo runs the
-            # request again. NOWAIT: waiting for one shift while holding another can
-            # deadlock with a captain who saves the same day in Odoo.
-            self.env.cr.execute(
+            # request again. NOWAIT: waiting for one row while holding another can
+            # deadlock with a captain who saves the same day in Odoo. An overtime decision
+            # writes the case before the shift, so the write below must not wait for a
+            # case either.
+            for query in (
+                "SELECT id FROM hr_attendance_overtime_case WHERE attendance_id = ANY(%s)"
+                " ORDER BY id FOR UPDATE NOWAIT",
                 "SELECT id FROM hr_attendance WHERE id = ANY(%s) ORDER BY id FOR UPDATE NOWAIT",
-                (sorted(shifts.ids),), log_exceptions=False,
-            )
+            ):
+                self.env.cr.execute(query, (sorted(shifts.ids),), log_exceptions=False)
         labels = {shift.id: self._shift_label(shift) for shift in shifts}
         before = {shift.id: self._hour_totals(shift) for shift in shifts}
         readable = set(self.env["hr.attendance"].search([("id", "in", shifts.ids)]).ids)
+        if any(
+            shift.id not in readable
+            and _overtime(before[shift.id])
+            and self._may_lower_overtime_of(shift, action_type, attendance)
+            for shift in shifts
+        ):
+            change["lowers_overtime"] = change["hidden_overtime_loss"] = True
         self._apply_stored_write(action_type, args, attendance, proposal=proposal)
         self.env.flush_all()
         unasked = {}
@@ -195,8 +237,8 @@ class HrAttendanceBridge(models.AbstractModel):
             if is_target:
                 change["before"], change["after"] = old, new
             elif shift.id not in readable:
-                # Say that there is a loss, never how much: the shift belongs to a lot
-                # the user may not read.
+                # Decided above, before the write. This is a safety net for a day whose
+                # split was not up to date.
                 if loss:
                     change["lowers_overtime"] = change["hidden_overtime_loss"] = True
                 continue
@@ -236,8 +278,8 @@ class HrAttendanceBridge(models.AbstractModel):
                     )
             if change["hidden_overtime_loss"]:
                 losses.append(
-                    "một ca khác trong ngày, thuộc bãi bạn không được xem, sẽ bị giảm tăng ca; "
-                    "cần nhân sự xử lý"
+                    "trong ngày còn một ca khác có tăng ca, thuộc bãi bạn không được xem, "
+                    "có thể bị ảnh hưởng; cần nhân sự xử lý"
                 )
             lines.append(f"{change['name'] or 'Nhân viên'}: {'; '.join(losses)}.")
         message = "Chưa ghi, vì thay đổi này làm giảm tăng ca đã có. " + " ".join(lines)
