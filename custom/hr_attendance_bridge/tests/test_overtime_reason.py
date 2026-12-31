@@ -2,6 +2,7 @@
 
 from odoo.exceptions import UserError
 from odoo.tests.common import tagged
+from odoo.tools.sql import set_not_null, table_columns
 
 from .test_proposal_writes import ProposalCase
 
@@ -36,6 +37,25 @@ class TestOvertimeReason(ProposalCase):
         self.assertTrue(decision.decided_at)
         self.assertFalse(decision.reason)
         self.assertFalse(self.case.captain_reason)
+
+    def test_going_back_to_the_old_module_is_possible(self):
+        self._write(self.captain, CAPTAIN_OT, self._args(2))
+        self.case.sudo().state = "pending_hr_review"
+        self._write(self.officer, HR_OT, self._args(2))
+        self.env.flush_all()
+        self.env.cr.execute(
+            "SELECT reason FROM hr_attendance_overtime_decision WHERE case_id = %s",
+            (self.case.id,),
+        )
+        self.assertEqual(self.env.cr.fetchall(), [("",), ("",)])
+        # The old module requires the column and sets this again when it is loaded.
+        set_not_null(self.env.cr, "hr_attendance_overtime_decision", "reason")
+        columns = table_columns(self.env.cr, "hr_attendance_overtime_decision")
+        self.assertEqual(columns["reason"]["is_nullable"], "NO")
+
+    def test_the_schema_is_unchanged(self):
+        columns = table_columns(self.env.cr, "hr_attendance_overtime_decision")
+        self.assertEqual(columns["reason"]["is_nullable"], "NO")
 
     def test_a_given_reason_is_kept(self):
         self._write(self.captain, CAPTAIN_OT, self._args(2, reason="lý do thử"))

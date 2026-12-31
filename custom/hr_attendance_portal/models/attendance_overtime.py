@@ -137,7 +137,7 @@ class HrAttendanceOvertimeCase(models.Model):
             "decision_type": decision_type,
             "hours_before": before,
             "hours_after": after,
-            "reason": reason,
+            "reason": reason or "",
             "user_id": actor_id,
         })
 
@@ -319,8 +319,9 @@ class HrAttendanceOvertimeDecision(models.Model):
     )
     hours_before = fields.Float(string="Hours Before", readonly=True, digits=(16, 4))
     hours_after = fields.Float(string="Hours After", readonly=True, digits=(16, 4))
-    # Empty when overtime was approved in full, which needs no reason.
-    reason = fields.Text(string="Reason", readonly=True)
+    # An empty text when overtime was approved in full, which needs no reason. Never
+    # NULL: the column stays required, so the module can go back to an older version.
+    reason = fields.Text(string="Reason", required=True, readonly=True)
     user_id = fields.Many2one("res.users", string="Decided By", readonly=True)
     decided_at = fields.Datetime(
         string="Decided At",
