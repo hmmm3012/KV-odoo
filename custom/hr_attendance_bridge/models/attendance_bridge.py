@@ -83,6 +83,12 @@ SESSION_ACTIONS = {
     "attendance.correct_boundary",
 }
 
+# Bot writes that can change the overtime of a shift, directly or by sharing the day's
+# standard hours. See attendance_bridge_overtime.py.
+GUARDED_ACTIONS = SESSION_ACTIONS | {"attendance.offsystem_close"}
+OVERTIME_ERROR = "overtime_would_decrease"
+ALLOW_LOWER = "allow_lower_overtime"
+
 TIMESHEET_SECTIONS = (
     ("official_day", "Ca Ngày"),
     ("official_night", "Ca Đêm"),
@@ -100,6 +106,14 @@ class BridgeHttpError(Exception):
         self.code = code
         self.message = message
         self.extra = extra or {}
+
+
+class OvertimeDecreaseError(UserError):
+    """A bot write would lower existing overtime and the request did not ask for it."""
+
+    def __init__(self, message, changes):
+        super().__init__(message)
+        self.changes = changes
 
 
 class HrAttendanceBridge(models.AbstractModel):
@@ -1924,6 +1938,44 @@ class HrAttendanceBridge(models.AbstractModel):
             )
 
     @api.model
+    def _prepare_writes(self, action_type, args, summary):
+        """Checked writes as (attendance, stored arguments, reason), and whether it is a batch."""
+        raw_items = args.get("items")
+        items = (
+            [item for item in raw_items if isinstance(item, dict)]
+            if isinstance(raw_items, list)
+            else []
+        )
+        if items and ALLOW_LOWER in args:
+            raise BridgeHttpError(
+                400, "invalid_input", f"Put {ALLOW_LOWER} inside each item that needs it."
+            )
+        is_batch = len(items) > 1
+        writes = []
+        try:
+            for item in items or [args]:
+                attendance, stored, reason = self._prepare_stored_write(
+                    action_type, item, summary
+                )
+                if self._allow_lower_flag(item):
+                    stored[ALLOW_LOWER] = True
+                if is_batch:
+                    name = (item.get("name") or "").strip()
+                    if not name and attendance:
+                        name = attendance.sudo().employee_id.name or ""
+                    stored.update({
+                        "attendance_id": attendance.id if attendance else False,
+                        "name": name,
+                        "emp_code": (item.get("emp_code") or "").strip(),
+                    })
+                writes.append((attendance, stored, reason))
+        except AccessError as exc:
+            raise BridgeHttpError(403, "forbidden", str(exc)) from exc
+        except (UserError, ValidationError, ValueError, TypeError) as exc:
+            raise BridgeHttpError(400, "invalid_input", str(exc)) from exc
+        return writes, is_batch
+
+    @api.model
     def create_proposal(self, payload):
         if not isinstance(payload, dict):
             raise BridgeHttpError(400, "invalid_input", "Body must be a JSON object.")
@@ -1970,36 +2022,14 @@ class HrAttendanceBridge(models.AbstractModel):
                 "invalid_input",
                 "evidence is only supported for a single attendance.offsystem_close proposal, not a batch.",
             )
-        try:
-            batch_items = [item for item in raw_items if isinstance(item, dict)] if isinstance(raw_items, list) else []
-            if len(batch_items) > 1:
-                stored_items = []
-                attendance = False
-                reasons = []
-                for item in batch_items:
-                    one_attendance, one_stored, one_reason = self._prepare_stored_write(action_type, item, summary)
-                    if one_attendance and not attendance:
-                        attendance = one_attendance
-                    employee_name = (item.get("name") or "").strip()
-                    if not employee_name and one_attendance:
-                        employee_name = one_attendance.sudo().employee_id.name or ""
-                    stored_items.append({
-                        **one_stored,
-                        "attendance_id": one_attendance.id if one_attendance else False,
-                        "name": employee_name,
-                        "emp_code": (item.get("emp_code") or "").strip(),
-                    })
-                    if one_reason:
-                        reasons.append(one_reason)
-                stored_args = {"items": stored_items}
-                proposal_reason = "; ".join(reasons) or summary
-            else:
-                source = batch_items[0] if len(batch_items) == 1 else args
-                attendance, stored_args, proposal_reason = self._prepare_stored_write(action_type, source, summary)
-        except AccessError as exc:
-            raise BridgeHttpError(403, "forbidden", str(exc)) from exc
-        except (UserError, ValidationError, ValueError, TypeError) as exc:
-            raise BridgeHttpError(400, "invalid_input", str(exc)) from exc
+        writes, is_batch = self._prepare_writes(action_type, args, summary)
+        self._check_overtime_kept(action_type, writes)
+        attendance, stored_args, proposal_reason = writes[0]
+        if is_batch:
+            attendance = next((target for target, _args, _reason in writes if target), False)
+            stored_args = {"items": [one_args for _target, one_args, _reason in writes]}
+            reasons = [reason for _target, _args, reason in writes if reason]
+            proposal_reason = "; ".join(reasons) or summary
 
         if evidence_items:
             stored_args["evidence_count"] = len(evidence_items)
@@ -2336,6 +2366,7 @@ class HrAttendanceBridge(models.AbstractModel):
                 batch_results = []
                 any_ok = False
                 last_error = None
+                lowered = []
                 for item in items:
                     if not isinstance(item, dict):
                         batch_results.append({
@@ -2352,9 +2383,17 @@ class HrAttendanceBridge(models.AbstractModel):
                         ).exists()
                     try:
                         with self.env.cr.savepoint():
-                            self._apply_stored_write(action_type, item, attendance)
+                            self._guarded_write(action_type, item, attendance)
                         batch_results.append({"name": name, "ok": True, "message": ""})
                         any_ok = True
+                    except OvertimeDecreaseError as exc:
+                        lowered.extend(exc.changes)
+                        batch_results.append({
+                            "name": name,
+                            "ok": False,
+                            "message": str(exc),
+                            "error": OVERTIME_ERROR,
+                        })
                     except AccessError as exc:
                         last_error = exc
                         batch_results.append({"name": name, "ok": False, "message": str(exc)})
@@ -2362,6 +2401,8 @@ class HrAttendanceBridge(models.AbstractModel):
                         last_error = exc
                         batch_results.append({"name": name, "ok": False, "message": str(exc)})
                 if not any_ok:
+                    if lowered:
+                        raise OvertimeDecreaseError(self._overtime_message(lowered), lowered)
                     if isinstance(last_error, AccessError):
                         raise last_error
                     raise UserError(
@@ -2372,7 +2413,7 @@ class HrAttendanceBridge(models.AbstractModel):
                     attendance = proposal.attendance_id if action_type in SESSION_ACTIONS else False
                     if action_type in SESSION_ACTIONS and not attendance:
                         raise UserError(self.env._("Invalid proposal target."))
-                    self._apply_stored_write(action_type, args, attendance, proposal=proposal)
+                    self._guarded_write(action_type, args, attendance, proposal=proposal)
         except AccessError as exc:
             proposal.sudo().write(
                 {
@@ -2390,6 +2431,10 @@ class HrAttendanceBridge(models.AbstractModel):
                     "error_message": str(exc),
                 }
             )
+            if isinstance(exc, OvertimeDecreaseError):
+                raise BridgeHttpError(
+                    400, OVERTIME_ERROR, str(exc), {"items": exc.changes}
+                ) from exc
             raise BridgeHttpError(400, "invalid_input", str(exc)) from exc
 
         proposal.sudo().write(

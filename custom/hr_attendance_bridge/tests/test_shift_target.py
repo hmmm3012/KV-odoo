@@ -119,7 +119,10 @@ class TestAttendanceBridgeShiftTarget(TransactionCase):
 
     def test_same_start_needs_the_end(self):
         self.assertEqual(len(self._refused("shift_ambiguous", shift_start="13:56").extra["options"]), 2)
-        result = self._propose(shift_start="13:56", shift_end="22:20")
+        # The night shift turns into regular hours when this one is denied.
+        result = self._propose(
+            shift_start="13:56", shift_end="22:20", allow_lower_overtime=True
+        )
         self.assertEqual(self._target(result), self.evening)
 
     def test_id_must_belong_to_employee_day_and_times(self):
@@ -141,7 +144,9 @@ class TestAttendanceBridgeShiftTarget(TransactionCase):
             "attendance.deny": {},
         }
         for action, extra in cases.items():
-            result = self._propose(action, shift_start="22:20", **extra)
+            result = self._propose(
+                action, shift_start="22:20", allow_lower_overtime=True, **extra
+            )
             self.assertEqual(self._target(result), self.night, action)
 
     def test_confirm_refuses_a_shift_that_changed(self):

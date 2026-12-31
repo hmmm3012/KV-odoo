@@ -325,6 +325,22 @@ class AttendanceBridgeController(http.Controller):
         return self._run(work)
 
     @http.route(
+        "/attendance/proposals/preview",
+        type="http",
+        auth="public",
+        methods=["POST"],
+        csrf=False,
+        save_session=False,
+    )
+    def preview_proposal(self, **kwargs):
+        def work():
+            env = self._auth()
+            body = self._body()
+            return self._json(env["hr.attendance.bridge"].preview_proposal(body))
+
+        return self._run(work)
+
+    @http.route(
         "/attendance/proposals/<string:proposal_id>/claim",
         type="http",
         auth="public",
