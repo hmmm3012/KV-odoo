@@ -188,13 +188,10 @@ class TestCrossSiteAttendance(AttendancePortalMixin, TransactionCase):
         })
         self.assertFalse(attendance.is_cross_site)
         self.assertEqual(attendance.validating_department_id, self.lot_a)
-        day = fields.Datetime.context_timestamp(self.officer, attendance.check_in).date()
-        cell = self.env["hr.attendance.timesheet.wizard"].with_user(self.officer).create({
-            "department_id": self.lot_a.id,
-            "date_from": day,
-            "date_to": day,
-        }).get_hour_cell(self.employee.id, day)
-        labels = [item["label"] for turn in cell["turns"] for item in turn["actions"]]
+        actions = self.env["hr.attendance.timesheet.wizard"].with_user(
+            self.officer
+        )._hour_cell_actions(attendance)
+        labels = [item["label"] for item in actions]
         self.assertIn("Chuyển quyền bãi chủ", labels)
 
         action = attendance.with_user(self.officer).action_open_transfer_validating_wizard()
