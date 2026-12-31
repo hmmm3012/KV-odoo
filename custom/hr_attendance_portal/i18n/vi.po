@@ -2745,3 +2745,12 @@ msgstr " ngày trước"
 msgid "Captain edit window must be between 0 and 365 days."
 msgstr "Cửa sổ sửa giờ của đội trưởng phải từ 0 đến 365 ngày."
 
+#. module: hr_attendance_portal
+#: code:addons/hr_attendance_portal/models/attendance_validating_transfer.py:0
+msgid "You cannot select this parking lot."
+msgstr "Bạn không thể chọn bãi xe này."
+
+#. module: hr_attendance_portal
+#: code:addons/hr_attendance_portal/models/hr_attendance.py:0
+msgid "Choose the new parking lot."
+msgstr "Chọn bãi xe mới."

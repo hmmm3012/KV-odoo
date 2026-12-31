@@ -902,7 +902,7 @@ class HrAttendanceTimesheetWizard(models.TransientModel):
             add("action_open_undo_deny_wizard", "Hoàn tác từ chối", "wizard")
         if attendance.can_hr_review:
             add("action_open_hr_overtime_wizard", "Nhân sự đối chiếu làm thêm", "wizard")
-        if is_hr and attendance.is_cross_site:
+        if is_hr:
             add("action_open_transfer_validating_wizard", "Chuyển quyền bãi chủ", "wizard")
         if is_hr and attendance.session_state == "denied":
             add("action_open_restore_wizard", "Khôi phục ca", "wizard")

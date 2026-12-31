@@ -172,6 +172,67 @@ class TestCrossSiteAttendance(AttendancePortalMixin, TransactionCase):
         captain_a_view = attendance.with_user(self.captain_a)
         self.assertFalse(captain_a_view.can_decide_session)
 
+    def test_hr_transfers_regular_shift_to_another_lot(self):
+        self.employee.attendance_manager_id = self.officer
+        end = fields.Datetime.now()
+        attendance = self.env["hr.attendance"].create({
+            "employee_id": self.employee.id,
+            "check_in": end - timedelta(hours=8),
+            "in_department_id": self.lot_a.id,
+            "in_location_id": self.lot_a.attendance_location_id.id,
+        })
+        attendance.with_context(attendance_original_punch=True).write({
+            "check_out": end,
+            "out_department_id": self.lot_a.id,
+            "out_location_id": self.lot_a.attendance_location_id.id,
+        })
+        self.assertFalse(attendance.is_cross_site)
+        self.assertEqual(attendance.validating_department_id, self.lot_a)
+        day = fields.Datetime.context_timestamp(self.officer, attendance.check_in).date()
+        cell = self.env["hr.attendance.timesheet.wizard"].with_user(self.officer).create({
+            "department_id": self.lot_a.id,
+            "date_from": day,
+            "date_to": day,
+        }).get_hour_cell(self.employee.id, day)
+        labels = [item["label"] for turn in cell["turns"] for item in turn["actions"]]
+        self.assertIn("Chuyển quyền bãi chủ", labels)
+
+        action = attendance.with_user(self.officer).action_open_transfer_validating_wizard()
+        self.assertEqual(action["res_model"], "hr.attendance.validating.transfer.wizard")
+        wizard = self.env["hr.attendance.validating.transfer.wizard"].with_user(
+            self.officer
+        ).with_context(**action["context"]).create({
+            "attendance_id": attendance.id,
+            "department_id": self.lot_b.id,
+            "reason": "HR chọn bãi khác cho ca này",
+        })
+        self.assertIn(self.lot_b, wizard.candidate_department_ids)
+        wizard.action_apply()
+        attendance.invalidate_recordset()
+        self.assertFalse(attendance.is_cross_site)
+        self.assertEqual(attendance.validating_department_id, self.lot_b)
+        self.assertEqual(attendance.validating_department_manual_id, self.lot_b)
+        decision = attendance.hour_decision_ids.filtered(
+            lambda item: item.decision_type == "transfer_validating"
+        )
+        self.assertTrue(decision)
+        self.assertEqual(decision.validating_department_before_id, self.lot_a)
+        self.assertEqual(decision.validating_department_after_id, self.lot_b)
+
+        from lxml import etree
+        arch = self.env["hr.attendance"].with_user(self.officer).get_view(
+            self.env.ref("hr_attendance_portal.view_hr_attendance_form_portal").id,
+            "form",
+        )["arch"]
+        tree = etree.fromstring(arch.encode())
+        buttons = tree.xpath("//button[@name='action_open_transfer_validating_wizard']")
+        self.assertTrue(buttons)
+        for button in buttons:
+            self.assertNotIn("is_cross_site", button.get("invisible", ""))
+
+        with self.assertRaises(AccessError):
+            attendance.with_user(self.captain_a).action_open_transfer_validating_wizard()
+
     def _queue_domain(self):
         action = self.env.ref("hr_attendance_portal.action_site_captain_session")
         return safe_eval(action.domain)

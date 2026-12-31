@@ -13,6 +13,12 @@ Mỗi thay đổi ghi một mục ngắn: đổi gì, test nào đã chạy và 
 
 ## Nhật ký
 
+### 2026-12-31 — HR được chuyển bãi duyệt của mọi ca, không cần ca vào A ra B
+
+- Trước đây nút/nghiệp vụ `Chuyển quyền bãi chủ` chỉ mở khi `is_cross_site` (bãi vào khác bãi ra) và wizard chỉ cho chọn bãi vào/bãi ra.
+- Sửa `hr_attendance_portal` 19.0.1.3.73: bỏ điều kiện `is_cross_site` ở `action_open_transfer_validating_wizard` và `action_hr_transfer_validating_department`; wizard cho chọn mọi bãi/phòng ban user HR được xem; nút hiện trên form và bảng công cho mọi ca của HR (không gồm đội trưởng). Vẫn ghi audit `transfer_validating` và kiểm tra quyền đọc bãi mới.
+- Test local: `local-verify hr_attendance_portal` 292 test đạt (1 skip), gồm test HR chuyển ca thường sang bãi khác và nút hiện trên form/bảng công; `init.sh` đạt. Chưa deploy staging/production.
+
 ### 2026-12-31 — Sửa lỗi HR mở trang Chốt công ngoài thiếu Bãi xe mặc định
 
 - Nguyên nhân: `hr.attendance.offsystem.hub.default_get` chỉ điền `department_id` khi user có đúng 1 phòng ban được ủy quyền; HR/admin nhiều hoặc không giới hạn phòng ban bị NULL `department_id` → `create({})` lỗi `not-null`.

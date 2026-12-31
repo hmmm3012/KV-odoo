@@ -189,7 +189,7 @@ class HrAttendance(models.Model):
         string="Validating Department Override",
         copy=False,
         groups="hr_attendance.group_hr_attendance_officer",
-        help="When HR reassigns validating lot ownership for a cross-site shift.",
+        help="When HR reassigns validating lot ownership for a shift.",
     )
     validating_department_id = fields.Many2one(
         "hr.department",
@@ -2248,8 +2248,6 @@ class HrAttendance(models.Model):
         self._check_session_visible()
         if self._session_actor_role() != "hr":
             raise AccessError(self.env._("Only HR can transfer validating lot ownership."))
-        if not self.is_cross_site:
-            raise UserError(self.env._("This shift is not marked as cross-site."))
         return {
             "type": "ir.actions.act_window",
             "name": self.env._("Transfer Validating Lot"),
@@ -2266,8 +2264,9 @@ class HrAttendance(models.Model):
         self.ensure_one()
         if self._session_actor_role() != "hr":
             raise AccessError(self.env._("Only HR can transfer validating lot ownership."))
-        if not self.is_cross_site:
-            raise UserError(self.env._("This shift is not marked as cross-site."))
+        if not department:
+            raise UserError(self.env._("Choose the new parking lot."))
+        department.sudo().with_user(self.env.user).check_access("read")
         reason = self._require_reason(reason)
         before = self.validating_department_id
         if before == department:
