@@ -337,6 +337,11 @@ class HrAttendanceBridge(models.AbstractModel):
             return "closed", "Ca đã đóng."
         if attendance.session_state == "denied":
             return "denied", "Ca đã bị từ chối."
+        return self._decide_block_details(attendance)
+
+    @api.model
+    def _decide_block_details(self, attendance):
+        """Why this user may not decide the shift, as (code, message)."""
         if attendance.can_decide_session:
             return "", ""
         user = self.env.user
@@ -351,7 +356,8 @@ class HrAttendanceBridge(models.AbstractModel):
             days = max(0, company.attendance_captain_edit_days or 0)
             return (
                 "outside_edit_window",
-                f"Đã quá hạn sửa (chỉ sửa được trong {days} ngày).",
+                f"Đã quá hạn sửa (chỉ sửa được trong {days} ngày). "
+                "Ca này cần nhân sự xử lý.",
             )
         return "no_permission", "Bạn không có quyền sửa ca này."
 
@@ -753,6 +759,8 @@ class HrAttendanceBridge(models.AbstractModel):
             raise BridgeHttpError(
                 400, "invalid_input", "emp_code or name is required."
             )
+        if args.get("include_former") not in (None, ""):
+            return self._lookup_employees_with_former(args)
         employees = self._employees(self.env, args)
         rows = []
         for employee in employees[:50]:
@@ -967,14 +975,17 @@ class HrAttendanceBridge(models.AbstractModel):
 
     @api.model
     def _yard_queue_domain(self, filter_name):
+        """An open shift is not a missing check-out until Odoo flags it.
+
+        Odoo flags it once it has been open longer than the company's "missing
+        check-out" hours, counted from its own check-in. The web list "Ca cần xử
+        lý" uses the same flag.
+        """
+        undecided = [("session_state", "not in", ["denied", "closed"])]
         if filter_name == "all":
             return []
         if filter_name == "missing_checkout":
-            return [
-                "|",
-                ("check_out", "=", False),
-                ("exception_code", "=", "missing_checkout"),
-            ]
+            return [("exception_code", "=", "missing_checkout")] + undecided
         if filter_name == "overtime_pending":
             return [("overtime_state", "=", "pending_captain")]
         if filter_name == "working":
@@ -987,12 +998,10 @@ class HrAttendanceBridge(models.AbstractModel):
         return [
             "|",
             "|",
-            "|",
             ("session_state", "in", ["pending_review", "modification_pending"]),
             ("exception_code", "=", "missing_checkout"),
-            ("check_out", "=", False),
             ("overtime_state", "=", "pending_captain"),
-        ]
+        ] + undecided
 
     @api.model
     def _yard_queue_base_domain(self, day, department, filter_name):
@@ -1012,7 +1021,7 @@ class HrAttendanceBridge(models.AbstractModel):
     def _serialize_yard_queue_row(self, env, attendance):
         row = self._serialize_attendance(env, attendance)
         row["exception_code"] = attendance.exception_code or ""
-        row["missing_checkout"] = not bool(attendance.check_out)
+        row["missing_checkout"] = attendance.exception_code == "missing_checkout"
         return row
 
     @api.model

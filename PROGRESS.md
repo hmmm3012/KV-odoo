@@ -13,6 +13,14 @@ Mỗi thay đổi ghi một mục ngắn: đổi gì, test nào đã chạy và 
 
 ## Nhật ký
 
+### 2026-12-31 — Bridge: ca cần xử lý, kiểm tra trước khi lập đề xuất, tra cứu cho nhân sự
+
+- `needs_action` / `missing_checkout` của `/attendance/yard-queue` không còn tính người đang làm việc: ca chưa có giờ ra chỉ tính khi Odoo đã gắn `missing_checkout` (mở quá số giờ cấu hình của công ty, tính từ giờ vào của chính ca đó), giống danh sách web. Ca đã từ chối hoặc đã đóng không còn nằm trong hai danh sách này.
+- Thêm `POST /attendance/proposals/check`: trả mã lý do nếu Odoo sẽ từ chối, không ghi gì. `hr.attendance.offsystem.close.create()` và route này dùng chung `_creation_refusal()`; quyền không đổi.
+- Thêm cho nhân sự: `include_former=1` trên `/employees`, `/employees/birthdays`, `/contracts/ending` (route cuối cần quyền quản lý hợp đồng).
+- Phiên bản: `hr_attendance_bridge` 19.0.1.14.0, `hr_attendance_offsystem` 19.0.1.1.6.
+- Test local: `local-verify hr_attendance_bridge` 143 test đạt; `hr_attendance_offsystem` + `hr_attendance_chatbot` 50 test đạt (1 skip). Chưa deploy staging/production.
+
 ### 2026-12-31 — HR được chuyển bãi duyệt của mọi ca, không cần ca vào A ra B
 
 - Trước đây nút/nghiệp vụ `Chuyển quyền bãi chủ` chỉ mở khi `is_cross_site` (bãi vào khác bãi ra) và wizard chỉ cho chọn bãi vào/bãi ra.

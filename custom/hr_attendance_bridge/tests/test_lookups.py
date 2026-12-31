@@ -11,8 +11,7 @@ from .test_platform_user_lookup import SECRET, sign
 from .test_proposal_writes import ProposalCase
 
 
-@tagged("post_install", "-at_install")
-class TestBridgeLookups(ProposalCase, HttpCase):
+class BridgeHttpCase(ProposalCase, HttpCase):
     """The read routes over HTTP, with a real token for each user."""
 
     def setUp(self):
@@ -34,8 +33,12 @@ class TestBridgeLookups(ProposalCase, HttpCase):
         self.assertEqual(response.status_code, status, response.text)
         return response.json()
 
+
+@tagged("post_install", "-at_install")
+class TestBridgeLookups(BridgeHttpCase):
     def test_token_is_required(self):
-        for route in ("/attendance/shifts", "/employees", "/kpi/sheet", "/attendance/allowances"):
+        for route in ("/attendance/shifts", "/employees", "/kpi/sheet", "/attendance/allowances",
+                      "/employees/birthdays", "/contracts/ending"):
             self.assertEqual(self.url_open(route).status_code, 401, route)
 
     def test_shifts(self):
@@ -68,6 +71,48 @@ class TestBridgeLookups(ProposalCase, HttpCase):
             )
             self.assertEqual(self._get(self.other_captain, "/employees", **query)["employees"], [])
         self._get(self.captain, "/employees", status=400)
+
+    def test_former_employees_are_for_hr_only(self):
+        former = self.env["hr.employee"].create({
+            "name": "Proposal Employee Former",
+            "emp_code": "KV-PROP-900",
+            "company_id": self.company.id,
+            "department_id": self.yard.id,
+        })
+        outside = self.env["hr.employee"].create({
+            "name": "Proposal Employee Outside",
+            "emp_code": "KV-PROP-901",
+            "company_id": self.company.id,
+            "department_id": self.other_yard.id,
+        })
+        (former | outside).action_archive()
+        query = {"name": "proposal employee"}
+        for user in (self.captain, self.officer, self.hr_only):
+            [row] = self._get(user, "/employees", **query)["employees"]
+            self.assertEqual(set(row), {"name", "emp_code", "department", "job"})
+
+        # The HR account is limited to its yard, so the other yard stays hidden.
+        found = self._get(self.hr_only, "/employees", include_former="1", **query)
+        self.assertTrue(found["former_included"])
+        self.assertFalse(found["truncated"])
+        self.assertEqual(
+            found["employees"],
+            [
+                {"name": self.employee.name, "emp_code": "KV-PROP-001",
+                 "department": self.yard.name, "job": "", "status": "working"},
+                {"name": former.name, "emp_code": "KV-PROP-900",
+                 "department": self.yard.name, "job": "", "status": "left"},
+            ],
+        )
+        [row] = self._get(
+            self.hr_only, "/employees", include_former="1", emp_code="KV-PROP-900"
+        )["employees"]
+        self.assertEqual(row["status"], "left")
+
+        refused = self._get(self.captain, "/employees", include_former="1", **query)
+        self.assertFalse(refused["former_included"])
+        self.assertEqual([row["emp_code"] for row in refused["employees"]], ["KV-PROP-001"])
+        self._get(self.hr_only, "/employees", status=400, include_former="maybe", **query)
 
     def test_kpi_sheet(self):
         month = self.today.replace(day=1)

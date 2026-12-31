@@ -93,8 +93,12 @@ class TestAttendanceBridgeYardQueue(TransactionCase):
     def _today(self, attendance):
         return fields.Date.to_string(self._bridge()._attendance_local_day(attendance))
 
+    def _codes(self, day, filter_name):
+        payload = self._bridge().lookup_yard_queue({"date": day, "filter": filter_name})
+        return {row["emp_code"] for row in payload["shifts"]}
+
     def test_missing_checkout_lists_open_shift_for_captain_yard(self):
-        shift = self._open_shift(self.employee, self.yard, self.location)
+        shift = self._open_shift(self.employee, self.yard, self.location, hours_ago=30)
         payload = self._bridge().lookup_yard_queue({
             "date": self._today(shift),
             "filter": "missing_checkout",
@@ -104,6 +108,48 @@ class TestAttendanceBridgeYardQueue(TransactionCase):
         codes = [row["emp_code"] for row in payload["shifts"]]
         self.assertIn("KV-QUEUE-001", codes)
         self.assertTrue(payload["shifts"][0]["missing_checkout"])
+
+    def test_people_at_work_need_no_action(self):
+        self.company.attendance_missing_checkout_hours = 16.0
+        shift = self._open_shift(self.employee, self.yard, self.location, hours_ago=1)
+        # A night shift that is still running the next morning.
+        night = self._open_shift(self._worker("KV-QUEUE-021"), self.yard, self.location, hours_ago=14)
+        for attendance in shift | night:
+            day = self._today(attendance)
+            for name in ("needs_action", "missing_checkout"):
+                self.assertEqual(self._codes(day, name), set(), name)
+        [row] = self._bridge().lookup_yard_queue(
+            {"date": self._today(night), "filter": "all", "limit": "1", "offset": "0"}
+        )["shifts"]
+        self.assertFalse(row["missing_checkout"])
+
+    def test_open_shift_past_the_company_limit_needs_action(self):
+        self.company.attendance_missing_checkout_hours = 16.0
+        shift = self._open_shift(self.employee, self.yard, self.location, hours_ago=17)
+        for name in ("needs_action", "missing_checkout"):
+            self.assertEqual(self._codes(self._today(shift), name), {"KV-QUEUE-001"}, name)
+
+    def test_second_part_of_a_split_shift_counts_from_its_own_start(self):
+        self.company.attendance_missing_checkout_hours = 12.0
+        now = fields.Datetime.now()
+        first = self.env["hr.attendance"].create({
+            "employee_id": self.employee.id,
+            "check_in": now - timedelta(hours=15),
+            "check_out": now - timedelta(hours=11),
+            "in_department_id": self.yard.id,
+            "in_location_id": self.location.id,
+        })
+        second = self._open_shift(self.employee, self.yard, self.location, hours_ago=5)
+        for attendance in first | second:
+            self.assertEqual(self._codes(self._today(attendance), "needs_action"), set())
+
+    def test_decided_shift_needs_no_action(self):
+        shift = self._open_shift(self.employee, self.yard, self.location, hours_ago=30)
+        self.assertEqual(shift.exception_code, "missing_checkout")
+        for state in ("denied", "closed"):
+            shift._apply_session_vals({"session_state": state})
+            for name in ("needs_action", "missing_checkout"):
+                self.assertEqual(self._codes(self._today(shift), name), set(), (state, name))
 
     def test_overtime_pending_lists_pending_captain_shift(self):
         shift = self._closed_shift(self.employee, self.yard, self.location, hours=10)
@@ -129,7 +175,7 @@ class TestAttendanceBridgeYardQueue(TransactionCase):
         self.assertEqual(caught.exception.status, 403)
 
     def test_needs_action_does_not_require_employee_name(self):
-        shift = self._open_shift(self.employee, self.yard, self.location)
+        shift = self._open_shift(self.employee, self.yard, self.location, hours_ago=30)
         payload = self._bridge().lookup_yard_queue({
             "yard": "Queue Yard",
             "date": self._today(shift),
