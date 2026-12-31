@@ -6,17 +6,18 @@ ones the write would leave. Editing by hand in Odoo does not pass through here.
 """
 
 from contextlib import contextmanager
-from copy import copy
 
 from odoo import api, fields, models
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import UserError
 from odoo.tools import float_compare
+from odoo.tools.misc import Callbacks
 
 from .attendance_bridge import (
     ALLOW_LOWER,
     GUARDED_ACTIONS,
     OVERTIME_ERROR,
     SESSION_ACTIONS,
+    WRITE_ERRORS,
     BridgeHttpError,
     OvertimeDecreaseError,
 )
@@ -46,20 +47,22 @@ def _number(value):
 
 @contextmanager
 def _rolled_back(cr):
-    """Undo everything done inside, including callbacks queued to run after the commit."""
-    queue = cr.postcommit
-    known = len(queue._funcs)
-    data = {key: copy(value) for key, value in queue.data.items()}
+    """Undo everything done inside, including callbacks queued for the end of the transaction."""
+    # Runs what was queued before, so only the work done inside is thrown away.
     savepoint = cr.savepoint()
+    names = ("postcommit", "prerollback", "postrollback")
+    queues = {name: getattr(cr, name) for name in names}
+    for name in names:
+        setattr(cr, name, Callbacks())
     try:
         yield
     finally:
-        # Clears the record caches and the precommit queue as well.
-        savepoint.close(rollback=True)
-        while len(queue._funcs) > known:
-            queue._funcs.pop()
-        queue.data.clear()
-        queue.data.update(data)
+        try:
+            # Clears the record caches and the precommit queue as well.
+            savepoint.close(rollback=True)
+        finally:
+            for name, queue in queues.items():
+                setattr(cr, name, queue)
 
 
 class HrAttendanceBridge(models.AbstractModel):
@@ -157,24 +160,27 @@ class HrAttendanceBridge(models.AbstractModel):
             "before": self._hour_totals(attendance) if attendance else None,
             "after": None,
             "other_shifts": [],
-            "hidden_overtime_loss_hours": 0.0,
+            "hidden_overtime_loss": False,
             "lowers_overtime": False,
             "needs_allow_lower_overtime": False,
         }
 
     @api.model
-    def _write_and_compare(self, action_type, args, attendance, change, proposal=None, lock=False):
+    def _write_and_compare(self, action_type, args, attendance, change, proposal=None):
         """Run the real write and fill ``change`` with the hours before and after.
 
-        Returns the overtime, before the write, of the shifts that need the flag.
+        Returns the overtime, before the write, of the shifts that need the flag. The
+        flag cannot permit a loss the user may not see: ``hidden_overtime_loss``.
         """
         shifts = self._shifts_affected(action_type, args, attendance)
-        if lock and shifts:
-            # Compare with what is stored now. If another user changed one of these
-            # shifts meanwhile, PostgreSQL refuses here and Odoo runs the request again.
+        if shifts:
+            # Compare with what is stored now. If another user is changing one of these
+            # shifts, or did so meanwhile, PostgreSQL refuses here and Odoo runs the
+            # request again. NOWAIT: waiting for one shift while holding another can
+            # deadlock with a captain who saves the same day in Odoo.
             self.env.cr.execute(
-                "SELECT id FROM hr_attendance WHERE id = ANY(%s) ORDER BY id FOR UPDATE",
-                (sorted(shifts.ids),),
+                "SELECT id FROM hr_attendance WHERE id = ANY(%s) ORDER BY id FOR UPDATE NOWAIT",
+                (sorted(shifts.ids),), log_exceptions=False,
             )
         labels = {shift.id: self._shift_label(shift) for shift in shifts}
         before = {shift.id: self._hour_totals(shift) for shift in shifts}
@@ -189,8 +195,11 @@ class HrAttendanceBridge(models.AbstractModel):
             if is_target:
                 change["before"], change["after"] = old, new
             elif shift.id not in readable:
-                # Only the hours lost: this shift belongs to a lot the user may not read.
-                change["hidden_overtime_loss_hours"] += loss
+                # Say that there is a loss, never how much: the shift belongs to a lot
+                # the user may not read.
+                if loss:
+                    change["lowers_overtime"] = change["hidden_overtime_loss"] = True
+                continue
             elif old != new:
                 change["other_shifts"].append({
                     "attendance_id": shift.id,
@@ -225,17 +234,19 @@ class HrAttendanceBridge(models.AbstractModel):
                         f"(tổng {_number(old['total_hours'])} giờ), "
                         f"sau thay đổi còn {_number(_overtime(new))} giờ tăng ca"
                     )
-            if change["hidden_overtime_loss_hours"]:
+            if change["hidden_overtime_loss"]:
                 losses.append(
-                    "một ca khác trong ngày bị giảm "
-                    f"{_number(change['hidden_overtime_loss_hours'])} giờ tăng ca"
+                    "một ca khác trong ngày, thuộc bãi bạn không được xem, sẽ bị giảm tăng ca; "
+                    "cần nhân sự xử lý"
                 )
             lines.append(f"{change['name'] or 'Nhân viên'}: {'; '.join(losses)}.")
-        return (
-            "Chưa ghi, vì thay đổi này làm giảm tăng ca đã có. "
-            + " ".join(lines)
-            + " Hãy kiểm tra lại số giờ, hoặc sửa trực tiếp trên Odoo nếu đúng là muốn giảm tăng ca."
-        )
+        message = "Chưa ghi, vì thay đổi này làm giảm tăng ca đã có. " + " ".join(lines)
+        if any(change["needs_allow_lower_overtime"] for change in changes):
+            message += (
+                " Hãy kiểm tra lại số giờ, hoặc sửa trực tiếp trên Odoo "
+                "nếu đúng là muốn giảm tăng ca."
+            )
+        return message
 
     @api.model
     def _guarded_write(self, action_type, args, attendance, proposal=None):
@@ -246,11 +257,13 @@ class HrAttendanceBridge(models.AbstractModel):
             return self._apply_stored_write(action_type, args, attendance, proposal=proposal)
         change = self._new_change(action_type, args, attendance)
         unasked = self._write_and_compare(
-            action_type, args, attendance, change, proposal=proposal, lock=True
+            action_type, args, attendance, change, proposal=proposal
         )
         # The user agreed to lose the overtime that was there when the card was made.
         seen = args.get("overtime_seen") if args.get(ALLOW_LOWER) is True else None
-        if any((seen or {}).get(key) != value for key, value in unasked.items()):
+        if change["hidden_overtime_loss"] or any(
+            (seen or {}).get(key) != value for key, value in unasked.items()
+        ):
             raise OvertimeDecreaseError(self._overtime_message([change]), [change])
 
     # -- preview --------------------------------------------------------
@@ -279,12 +292,8 @@ class HrAttendanceBridge(models.AbstractModel):
                             unasked = self._write_and_compare(
                                 action_type, args, attendance, change
                             )
-                    except BridgeHttpError as exc:
-                        change.update(ok=False, error=exc.code, message=exc.message)
-                    except AccessError as exc:
-                        change.update(ok=False, error="forbidden", message=str(exc))
-                    except (UserError, ValueError, TypeError, KeyError) as exc:
-                        change.update(ok=False, error="invalid_input", message=str(exc))
+                    except WRITE_ERRORS as exc:
+                        change.update(ok=False, error=self._error_code(exc), message=str(exc))
                     results[position] = (change, unasked)
         return results
 
@@ -326,12 +335,10 @@ class HrAttendanceBridge(models.AbstractModel):
             writes, self._rehearse_writes(action_type, writes)
         ):
             # Any other problem is reported by the write itself, as before.
-            if not unasked:
-                continue
-            if args.get(ALLOW_LOWER) is True:
-                args["overtime_seen"] = unasked
-            else:
+            if change["hidden_overtime_loss"] or (unasked and args.get(ALLOW_LOWER) is not True):
                 refused.append(change)
+            elif unasked:
+                args["overtime_seen"] = unasked
         if refused:
             raise BridgeHttpError(
                 400, OVERTIME_ERROR, self._overtime_message(refused), {"items": refused}

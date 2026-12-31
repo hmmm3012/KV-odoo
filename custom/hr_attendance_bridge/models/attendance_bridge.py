@@ -116,6 +116,10 @@ class OvertimeDecreaseError(UserError):
         self.changes = changes
 
 
+# What a write can refuse with. Database errors are not here: Odoo retries those.
+WRITE_ERRORS = (BridgeHttpError, UserError, ValueError, TypeError, KeyError)
+
+
 class HrAttendanceBridge(models.AbstractModel):
     _name = "hr.attendance.bridge"
     _description = "HTTP bridge for the external Odoo attendance agent"
@@ -2117,6 +2121,14 @@ class HrAttendanceBridge(models.AbstractModel):
         return {"status": "processing", "method": method_name}
 
     @api.model
+    def _error_code(self, exc):
+        if isinstance(exc, BridgeHttpError):
+            return exc.code
+        if isinstance(exc, OvertimeDecreaseError):
+            return OVERTIME_ERROR
+        return "forbidden" if isinstance(exc, AccessError) else "invalid_input"
+
+    @api.model
     def _apply_stored_write(self, action_type, args, attendance, proposal=None):
         if not isinstance(args, dict):
             raise UserError(self.env._("Invalid proposal arguments."))
@@ -2319,7 +2331,12 @@ class HrAttendanceBridge(models.AbstractModel):
             raise BridgeHttpError(400, "invalid_input", "Method does not match proposal.")
         if state == "confirmed":
             if execute_key == key:
-                return {"status": "confirmed", "method": method_name}
+                # A retry after a lost answer: the same answer, with nothing written.
+                answer = {"status": "confirmed", "method": method_name}
+                results = self._own_proposal(pid).get_arguments().get("results")
+                if results is not None:
+                    answer["results"] = results
+                return answer
             raise BridgeHttpError(
                 400, "invalid_input", "Proposal has already been confirmed."
             )
@@ -2373,6 +2390,7 @@ class HrAttendanceBridge(models.AbstractModel):
                             "name": "Nhân viên",
                             "ok": False,
                             "message": "Invalid proposal arguments.",
+                            "error": "invalid_input",
                         })
                         continue
                     name = (item.get("name") or item.get("emp_code") or "Nhân viên")
@@ -2386,20 +2404,16 @@ class HrAttendanceBridge(models.AbstractModel):
                             self._guarded_write(action_type, item, attendance)
                         batch_results.append({"name": name, "ok": True, "message": ""})
                         any_ok = True
-                    except OvertimeDecreaseError as exc:
-                        lowered.extend(exc.changes)
+                    except WRITE_ERRORS as exc:
+                        if isinstance(exc, OvertimeDecreaseError):
+                            lowered.extend(exc.changes)
+                        last_error = exc
                         batch_results.append({
                             "name": name,
                             "ok": False,
                             "message": str(exc),
-                            "error": OVERTIME_ERROR,
+                            "error": self._error_code(exc),
                         })
-                    except AccessError as exc:
-                        last_error = exc
-                        batch_results.append({"name": name, "ok": False, "message": str(exc)})
-                    except (UserError, ValidationError, ValueError, TypeError, KeyError) as exc:
-                        last_error = exc
-                        batch_results.append({"name": name, "ok": False, "message": str(exc)})
                 if not any_ok:
                     if lowered:
                         raise OvertimeDecreaseError(self._overtime_message(lowered), lowered)
@@ -2437,14 +2451,18 @@ class HrAttendanceBridge(models.AbstractModel):
                 ) from exc
             raise BridgeHttpError(400, "invalid_input", str(exc)) from exc
 
-        proposal.sudo().write(
-            {
-                "state": "confirmed",
-                "confirmed_at": fields.Datetime.now(),
-                "execute_key": key,
-                "error_message": False,
-            }
-        )
+        done = {
+            "state": "confirmed",
+            "confirmed_at": fields.Datetime.now(),
+            "execute_key": key,
+            "error_message": False,
+        }
+        if batch_results is not None:
+            # Kept for a retry with the same key, see above.
+            done["arguments_json"] = json.dumps(
+                {**args, "results": batch_results}, ensure_ascii=False
+            )
+        proposal.sudo().write(done)
         payload_out = {"status": "confirmed", "method": method_name}
         if batch_results is not None:
             payload_out["results"] = batch_results

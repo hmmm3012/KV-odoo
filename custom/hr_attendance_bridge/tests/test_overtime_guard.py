@@ -3,17 +3,21 @@
 import json
 import logging
 import socket
+import threading
 import time as clock_time
-from contextlib import closing
 from datetime import datetime, time, timedelta
+from functools import partial
 from unittest.mock import patch
 
 import psycopg2
 import pytz
 
 from odoo import SUPERUSER_ID, api, fields
+from odoo.service.model import retrying
 from odoo.sql_db import db_connect
 from odoo.tests.common import HttpCase, TransactionCase, tagged
+from odoo.tools import mute_logger
+from odoo.tools.misc import OrderedSet
 
 from odoo.addons.hr_attendance_bridge.models.attendance_bridge import (
     PORTAL_TZ,
@@ -339,17 +343,57 @@ class TestOvertimeGuard(OvertimeCase):
         first, second = self._day_pair(yard=self.other_yard)
         Attendance = self.env["hr.attendance"].with_user(self.captain)
         self.assertFalse(Attendance.search([("id", "=", second.id)]))
-        args = self._on(first, hours=6)
-        item = self._preview(self.captain, SET_HOURS, args)["items"][0]
-        self.assertEqual(item["other_shifts"], [])
-        self.assertEqual(item["hidden_overtime_loss_hours"], 2.0)
-        self.assertTrue(item["needs_allow_lower_overtime"])
-        exc = self._guard_refuses(self._create, self.captain, SET_HOURS, args)
-        self.assertIn("một ca khác trong ngày bị giảm 2 giờ tăng ca", exc.message)
-        shown = json.dumps(exc.extra, ensure_ascii=False) + exc.message
-        self.assertNotIn(self.other_yard.name, shown)
-        self.assertNotIn("15:30", shown)
+        answers = []
+        for hours in (7.5, 7, 6, 5):
+            with self.subTest(hours=hours):
+                args = self._on(first, hours=hours)
+                result = self._preview(self.captain, SET_HOURS, args)
+                item = result["items"][0]
+                self.assertIs(item["hidden_overtime_loss"], True)
+                self.assertTrue(item["lowers_overtime"])
+                # The flag cannot permit this, so do not ask for it.
+                self.assertFalse(item["needs_allow_lower_overtime"])
+                self.assertFalse(result["needs_allow_lower_overtime"])
+                self.assertEqual(item["other_shifts"], [])
+                del item["after"]  # the hours typed by the user
+                answers.append(json.dumps(result, ensure_ascii=False))
+                for flag in ({}, {"allow_lower_overtime": True}):
+                    exc = self._guard_refuses(
+                        self._create, self.captain, SET_HOURS, {**args, **flag}
+                    )
+                    for refused in exc.extra["items"]:
+                        del refused["after"]
+                    answers.append(exc.message + json.dumps(exc.extra, ensure_ascii=False))
+                    self.assertIn("nhân sự", exc.message)
+                    self.assertNotIn(self.other_yard.name, answers[-1])
+                    self.assertNotIn("15:30", answers[-1])
+        # Whatever is tried, the answers do not change, so there is nothing to compare.
+        self.assertEqual(len(set(answers)), 2, set(answers))
         self.assertEqual(self._hours(second), (0.0, 2.0))
+
+    def test_hidden_overtime_that_appears_after_the_card(self):
+        self.employee.department_id = self.other_yard
+        first = self._worked((7, 0), (15, 0))
+        shift_two = self._worked((7, 0), (15, 0), employee=self._second_person())
+        single = self._create(
+            self.captain, SET_HOURS, self._on(first, hours=6, allow_lower_overtime=True)
+        )
+        batch = self._create(self.captain, SET_HOURS, {"items": [
+            self._on(first, hours=6, allow_lower_overtime=True), self._on(shift_two, hours=7),
+        ]})
+        hidden = self._worked((15, 30), (17, 30), yard=self.other_yard)
+        self.assertEqual(self._totals(hidden)["overtime_pending_hours"], 2.0)
+        self._claim(self.captain, single)
+        exc = self._guard_refuses(self._execute, self.captain, single)
+        self._claim(self.captain, batch)
+        results = self._execute(self.captain, batch)["results"]
+        self.assertEqual([row["ok"] for row in results], [False, True])
+        self.assertEqual(self._totals(hidden)["overtime_pending_hours"], 2.0)
+        kept = json.dumps(
+            [exc.extra, results, single.error_message, batch.arguments_json], ensure_ascii=False
+        )
+        for text in ("2 giờ tăng ca", str(hidden.id) + '"', "overtime_seen", "15:30"):
+            self.assertNotIn(text, kept)
 
     # -- moving the start or the end ------------------------------------
     def test_time_corrections(self):
@@ -422,8 +466,35 @@ class TestOvertimeGuard(OvertimeCase):
         self.assertEqual([row["ok"] for row in results], [True, False])
         self.assertEqual(results[1]["error"], LOWERED)
         self.assertNotIn("error", results[0])
+        # The answer was lost: the same key gives it again and writes nothing.
+        first.with_user(self.officer).action_set_recognized_hours(8, "sửa tay")
+        self.assertEqual(self._execute(self.captain, proposal), {
+            "status": "confirmed", "method": "action_set_recognized_hours", "results": results,
+        })
+        self.assertEqual(self._hours(first), (8.0, 0.0))
+        first.with_user(self.officer).action_set_recognized_hours(9, "sửa tay")
         self.assertEqual(self._hours(first), (8.0, 1.0))
         self.assertEqual(self._hours(second), (8.0, 3.0))
+
+    def test_other_failures_in_a_batch_have_a_code(self):
+        people = [self._second_person(), self.employee]
+        closed, safe = [self._worked((7, 0), (15, 0), employee=person) for person in people]
+        moved = self._worked((7, 0), (15, 0), employee=self.env["hr.employee"].create({
+            "name": "Proposal Employee Three", "emp_code": "KV-PROP-003",
+            "company_id": self.company.id, "department_id": self.other_yard.id,
+        }))
+        proposal = self._create(self.captain, SET_HOURS, {"items": [
+            self._on(shift, hours=7) for shift in (closed, safe, moved)
+        ]})
+        closed.with_user(self.officer).action_close_session()
+        moved._apply_session_vals({"validating_department_manual_id": self.other_yard.id})
+        self._claim(self.captain, proposal)
+        results = self._execute(self.captain, proposal)["results"]
+        self.assertEqual(
+            [(row["ok"], row.get("error")) for row in results],
+            [(False, "invalid_input"), (True, None), (False, "forbidden")],
+        )
+        self.assertEqual(self._execute(self.captain, proposal)["results"], results)
 
     def test_batch_where_nothing_can_be_written(self):
         first = self._worked((7, 0), (15, 0))
@@ -508,7 +579,7 @@ class TestOvertimePreview(OvertimeCase):
         item = result["items"][0]
         self.assertEqual(set(item), {
             "ok", "error", "message", "attendance_id", "name", "emp_code", "work_date", "shift",
-            "before", "after", "other_shifts", "hidden_overtime_loss_hours", "lowers_overtime",
+            "before", "after", "other_shifts", "hidden_overtime_loss", "lowers_overtime",
             "needs_allow_lower_overtime",
         })
         self.assertEqual(item["work_date"], fields.Date.to_string(self.day))
@@ -600,29 +671,40 @@ class TestOvertimePreview(OvertimeCase):
         shift = self._approved()
         cr = self.env.cr
         cr.flush()
-        kept = dict(cr.postcommit.data)
+        names = ("postcommit", "prerollback", "postrollback")
         ran = []
-        cr.postcommit.data["test.kept"] = {"old"}
-        self.addCleanup(cr.postcommit.clear)
-        cr.postcommit.add(lambda: ran.append("kept"))
+        for name in names:
+            queue = getattr(cr, name)
+            self.addCleanup(queue.clear)
+            queue.clear()
+            queue.data.update({
+                "test.ordered": OrderedSet(["old"]), "test.nested": {"list": ["old"]},
+            })
+            queue.add(partial(ran.append, f"{name} kept"))
         bridge = type(self.env["hr.attendance.bridge"])
         original = bridge._apply_stored_write
 
         def noisy(this, *args, **kwargs):
-            this.env.cr.precommit.add(lambda: ran.append("precommit"))
-            this.env.cr.postcommit.add(lambda: ran.append("postcommit"))
-            this.env.cr.postcommit.data["test.kept"].add("new")
-            this.env.cr.postcommit.data["test.new"] = 1
+            for name in names:
+                queue = getattr(this.env.cr, name)
+                queue.add(partial(ran.append, f"{name} dropped"))
+                queue.data.setdefault("test.ordered", OrderedSet()).add("new")
+                queue.data.setdefault("test.nested", {"list": []})["list"].append("new")
+                queue.data["test.new"] = 1
+            this.env.cr.precommit.add(partial(ran.append, "precommit"))
             return original(this, *args, **kwargs)
 
         with patch.object(bridge, "_apply_stored_write", noisy):
             self._preview(self.captain, SET_HOURS, self._on(shift, hours=8.5))
-        self.assertEqual(cr.postcommit.data, {**kept, "test.kept": {"old"}})
         ran.clear()  # the write's own flush runs precommit callbacks inside the savepoint
         cr.precommit.run()
-        with patch("odoo.addons.bus.models.bus.odoo.sql_db.db_connect"):
-            cr.postcommit.run()
-        self.assertEqual(ran, ["kept"])
+        for name in names:
+            queue = getattr(cr, name)
+            self.assertEqual(set(queue.data), {"test.ordered", "test.nested"}, name)
+            self.assertEqual(list(queue.data["test.ordered"]), ["old"], name)
+            self.assertEqual(queue.data["test.nested"], {"list": ["old"]}, name)
+            queue.run()
+        self.assertEqual(ran, [f"{name} kept" for name in names])
 
     def test_no_stale_values_after_a_preview(self):
         shift = self._approved()
@@ -678,8 +760,94 @@ class TestOvertimePreview(OvertimeCase):
 
 
 @tagged("post_install", "-at_install")
-class TestPreviewLocks(TransactionCase):
-    """Two real connections, so that one can see the row locks of the other."""
+class TestOvertimeLocks(TransactionCase):
+    """Two real connections: the bot on one, a captain saving in Odoo on the other."""
+
+    def setUp(self):
+        super().setUp()
+        connection = db_connect(self.env.cr.dbname)
+        self.bot_cr, self.captain_cr = connection.cursor(), connection.cursor()
+        self.addCleanup(self.captain_cr.close)
+        self.addCleanup(self.bot_cr.close)
+        self.officer = self.env.ref("base.user_admin")
+        self.assertTrue(self.officer.has_group("hr_attendance.group_hr_attendance_officer"))
+        self.day = self.env["hr.attendance"]._local_day(fields.Datetime.now()) - timedelta(days=2)
+        env = api.Environment(self.bot_cr, SUPERUSER_ID, {})
+        self.employee_id = env["hr.employee"].create({
+            "name": "Lock Employee", "emp_code": "KV-LOCK-001",
+        }).id
+        self.bot_cr.commit()
+        self.addCleanup(self._delete_committed)
+
+    def _delete_committed(self):
+        for cr in (self.captain_cr, self.bot_cr):
+            cr.rollback()
+        env = api.Environment(self.bot_cr, SUPERUSER_ID, {})
+        env.transaction.reset()
+        shifts = env["hr.attendance"].search([("employee_id", "=", self.employee_id)])
+        env["hr.attendance.bridge.proposal"].search(
+            [("attendance_id", "in", shifts.ids)]
+        ).unlink()
+        shifts.unlink()
+        env["hr.employee"].browse(self.employee_id).unlink()
+        self.bot_cr.commit()
+
+    def _utc(self, clock):
+        local = PORTAL_TZ.localize(datetime.combine(self.day, time(*clock)))
+        return local.astimezone(pytz.UTC).replace(tzinfo=None)
+
+    def _worked(self, cr, start, end):
+        env = api.Environment(cr, SUPERUSER_ID, {})
+        shift = env["hr.attendance"].create(
+            {"employee_id": self.employee_id, "check_in": self._utc(start)}
+        )
+        shift.with_context(attendance_original_punch=True).write({"check_out": self._utc(end)})
+        env.flush_all()
+        return shift.id
+
+    def _args(self, shift_id, hours):
+        return {
+            "emp_code": "KV-LOCK-001", "attendance_id": shift_id, "hours": hours,
+            "date": fields.Date.to_string(self.day), "reason": "lý do thử",
+        }
+
+    def _bridge(self):
+        env = api.Environment(self.bot_cr, self.officer.id, {})
+        return env["hr.attendance.bridge"]
+
+    def _proposal(self, shift_id, hours):
+        """A claimed proposal, ready to be confirmed."""
+        bridge = self._bridge()
+        created = bridge.create_proposal({
+            "action_type": SET_HOURS, "summary": "Đề xuất thử",
+            "arguments": self._args(shift_id, hours),
+        })
+        bridge.claim_proposal(created["id"], {"idempotency_key": "lock"})
+        self.bot_cr.commit()
+        return created["id"]
+
+    def _confirm(self, proposal_id):
+        """Confirm the way the web server does, with Odoo's own retry."""
+        tries = []
+
+        def attempt():
+            tries.append(1)
+            try:
+                return self._bridge().execute_proposal(proposal_id, {"idempotency_key": "lock"})
+            except BridgeHttpError as exc:  # the controller turns it into an answer
+                return {"status": exc.code}
+
+        return retrying(attempt, env=self._bridge().env)["status"], len(tries)
+
+    def _totals(self, shift_id):
+        self.captain_cr.rollback()
+        env = api.Environment(self.captain_cr, SUPERUSER_ID, {})
+        env.transaction.reset()
+        return env["hr.attendance.bridge"]._hour_totals(env["hr.attendance"].browse(shift_id))
+
+    def _overtime(self, shift_id):
+        totals = self._totals(shift_id)
+        return totals["overtime_pending_hours"] + totals["overtime_approved_hours"]
 
     def _is_locked(self, cr, shift_id):
         try:
@@ -693,51 +861,127 @@ class TestPreviewLocks(TransactionCase):
         return False
 
     def test_locks_are_gone_when_the_preview_answers(self):
-        connection = db_connect(self.env.cr.dbname)
-        with closing(connection.cursor()) as cr, closing(connection.cursor()) as other:
-            env = api.Environment(cr, SUPERUSER_ID, {})
-            end = fields.Datetime.now().replace(microsecond=0) - timedelta(days=1)
-            employee = env["hr.employee"].create({
-                "name": "Lock Employee", "emp_code": "KV-LOCK-001",
-            })
-            shift = env["hr.attendance"].create({
-                "employee_id": employee.id, "check_in": end - timedelta(hours=8),
-            })
-            shift.with_context(attendance_original_punch=True).write({"check_out": end})
-            officer = self.env.ref("base.user_admin")
-            self.assertTrue(officer.has_group("hr_attendance.group_hr_attendance_officer"))
-            cr.commit()
+        shift_id = self._worked(self.bot_cr, (7, 0), (15, 0))
+        self.bot_cr.commit()
+        bridge = self._bridge()
+        locked_during = []
+        original = type(bridge)._apply_stored_write
+
+        def watched(this, *args, **kwargs):
+            result = original(this, *args, **kwargs)
+            this.env.flush_all()
+            locked_during.append(self._is_locked(self.captain_cr, shift_id))
+            return result
+
+        with patch.object(type(bridge), "_apply_stored_write", watched):
+            item = bridge.preview_proposal(
+                {"action_type": SET_HOURS, "arguments": self._args(shift_id, 9)}
+            )["items"][0]
+        self.assertTrue(item["ok"], item["message"])
+        self.assertEqual(locked_during, [True], "the check must be able to see a lock")
+        # The transaction of the preview is still open here.
+        self.assertFalse(self._is_locked(self.captain_cr, shift_id))
+
+    @mute_logger("odoo.sql_db")
+    def test_captain_saving_the_same_day_never_deadlocks(self):
+        # The later shift has the lower id: the bot used to lock it first, while a
+        # captain saving the morning shift locks that one first and this one second.
+        evening_id = self._worked(self.bot_cr, (15, 30), (17, 30))
+        morning_id = self._worked(self.bot_cr, (7, 0), (15, 0))
+        self.assertLess(evening_id, morning_id)
+        self.bot_cr.commit()
+        proposal_id = self._proposal(morning_id, 9)
+        Attendance = type(self.env["hr.attendance"])
+        original = Attendance._classify_days
+        holds_morning, failed = threading.Event(), []
+
+        def paused(this, *args, **kwargs):
+            if this.env.cr is self.captain_cr and not holds_morning.is_set():
+                this.env.flush_all()
+                holds_morning.set()
+                # Past PostgreSQL's deadlock check of the bot, so a deadlock would
+                # hit the captain.
+                clock_time.sleep(1.5)
+            return original(this, *args, **kwargs)
+
+        env = api.Environment(self.captain_cr, self.officer.id, {})
+
+        def save():
             try:
-                bridge = env["hr.attendance.bridge"].with_user(officer.id)
-                args = {
-                    "emp_code": "KV-LOCK-001", "attendance_id": shift.id, "hours": 9,
-                    "date": fields.Date.to_string(shift._local_day(shift.check_in)),
-                    "reason": "lý do thử",
-                }
-                locked_during = []
-                original = type(bridge)._apply_stored_write
+                env["hr.attendance"].browse(morning_id).action_set_recognized_hours(6, "sửa tay")
+                self.captain_cr.commit()
+            except Exception as exc:  # noqa: BLE001
+                failed.append(repr(exc))
+                self.captain_cr.rollback()
 
-                def watched(this, *a, **kw):
-                    result = original(this, *a, **kw)
-                    this.env.flush_all()
-                    locked_during.append(self._is_locked(other, shift.id))
-                    return result
+        with patch.object(Attendance, "_classify_days", paused):
+            captain = threading.Thread(target=save)
+            captain.start()
+            self.assertTrue(holds_morning.wait(30))
+            status, tries = self._confirm(proposal_id)
+            captain.join(30)
+        self.assertEqual(failed, [], "the captain's save must not be the one that fails")
+        self.assertEqual(status, "confirmed")
+        self.assertGreater(tries, 1)
+        totals = self._totals(morning_id)
+        self.assertEqual((totals["regular_hours"], totals["overtime_approved_hours"]), (8.0, 1.0))
 
-                with patch.object(type(bridge), "_apply_stored_write", watched):
-                    item = bridge.preview_proposal(
-                        {"action_type": SET_HOURS, "arguments": args}
-                    )["items"][0]
-                self.assertTrue(item["ok"], item["message"])
-                self.assertEqual(locked_during, [True], "the check must be able to see a lock")
-                # The transaction of the preview is still open here.
-                self.assertFalse(self._is_locked(other, shift.id))
-            finally:
-                cr.rollback()
-                other.rollback()
-                env.invalidate_all()
-                shift.sudo().unlink()
-                employee.unlink()
-                cr.commit()
+    def _race(self, proposal_id, save):
+        """The captain has saved but not committed when the bot confirms."""
+        save()
+        commit = threading.Timer(0.7, self.captain_cr.commit)
+        commit.start()
+        status, tries = self._confirm(proposal_id)
+        commit.join(30)
+        return status, tries
+
+    @mute_logger("odoo.sql_db")
+    def test_overtime_saved_at_the_same_moment_is_seen(self):
+        shift_id = self._worked(self.bot_cr, (7, 0), (15, 0))
+        self.bot_cr.commit()
+        proposal_id = self._proposal(shift_id, 9)
+        captain_env = api.Environment(self.captain_cr, self.officer.id, {})
+
+        def save():
+            captain_env["hr.attendance"].browse(shift_id).action_set_recognized_hours(
+                11.5, "sửa tay"
+            )
+            captain_env.flush_all()
+
+        self.assertEqual(self._race(proposal_id, save)[0], LOWERED)
+        self.assertEqual(self._overtime(shift_id), 3.5)
+
+    @mute_logger("odoo.sql_db")
+    def test_earlier_shift_created_at_the_same_moment(self):
+        """It takes part of the standard day, so the target gets overtime the bot must see."""
+        shift_id = self._worked(self.bot_cr, (7, 0), (15, 0))
+        self.bot_cr.commit()
+        proposal_id = self._proposal(shift_id, 9)
+        status, _tries = self._race(
+            proposal_id, lambda: self._worked(self.captain_cr, (4, 0), (6, 30))
+        )
+        self.assertEqual(status, LOWERED)
+        self.assertEqual(self._overtime(shift_id), 2.5)
+
+    @mute_logger("odoo.sql_db")
+    def test_later_shift_created_at_the_same_moment(self):
+        """The bot cannot see it yet, and does not take its overtime either."""
+        shift_id = self._worked(self.bot_cr, (7, 0), (15, 0))
+        self.bot_cr.commit()
+        proposal_id = self._proposal(shift_id, 6)
+        created = []
+        status, tries = self._race(
+            proposal_id,
+            lambda: created.append(self._worked(self.captain_cr, (15, 30), (17, 30))),
+        )
+        self.assertEqual((status, tries), ("confirmed", 1))
+        self.assertEqual(self._overtime(created[0]), 2.0)
+        # From now on the bot sees it.
+        self.bot_cr.rollback()
+        item = self._bridge().preview_proposal(
+            {"action_type": SET_HOURS, "arguments": self._args(shift_id, 5)}
+        )["items"][0]
+        self.assertTrue(item["needs_allow_lower_overtime"], item)
 
 
 @tagged("post_install", "-at_install")
