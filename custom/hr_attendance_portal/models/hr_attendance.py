@@ -1898,10 +1898,12 @@ class HrAttendance(models.Model):
         if self.session_state == "denied":
             raise UserError(self.env._("A denied session has no overtime to review."))
         self._session_actor_role()
-        reason = self._require_reason(reason)
         case = self.overtime_case_ids[:1]
         if not case:
             raise UserError(self.env._("This session has no overtime to review."))
+        reason = (reason or "").strip() or False
+        if case._approval_needs_reason(hours, rejected=rejected):
+            reason = self._require_reason(reason)
         case.sudo().action_record_captain(
             hours=hours, reason=reason, rejected=rejected, actor_id=self.env.uid
         )
@@ -1913,10 +1915,12 @@ class HrAttendance(models.Model):
         self._ensure_session_open()
         if self._session_actor_role() != "hr":
             raise AccessError(self.env._("Only HR can review overtime."))
-        note = self._require_reason(note)
         case = self.overtime_case_ids[:1]
         if not case:
             raise UserError(self.env._("This session has no overtime to review."))
+        note = (note or "").strip() or False
+        if case._hr_review_needs_reason(hours, discrepancy=discrepancy):
+            note = self._require_reason(note)
         case.sudo().action_record_hr(
             hours=hours, note=note, discrepancy=discrepancy, actor_id=self.env.uid
         )

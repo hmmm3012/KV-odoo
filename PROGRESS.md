@@ -13,6 +13,14 @@ Mỗi thay đổi ghi một mục ngắn: đổi gì, test nào đã chạy và 
 
 ## Nhật ký
 
+### 2026-12-31 — Duyệt tăng ca đủ giờ không cần lý do
+
+- Qua bridge và ở `action_captain_overtime` / `action_hr_overtime`, lý do là tùy chọn khi duyệt đủ giờ đề xuất (trong hạn mức, không thấp hơn mức đã duyệt). Từ chối hoặc duyệt thấp hơn vẫn bắt buộc lý do.
+- Lịch sử vẫn ghi người duyệt, thời điểm, số giờ; lý do lưu chuỗi rỗng, không tự điền. Cột ở DB không đổi (`migration-risk none`), nên quay lại bản cũ được.
+- Form duyệt tăng ca trên web không đổi: vẫn bắt buộc lý do.
+- Phiên bản: `hr_attendance_portal` 19.0.1.3.75, `hr_attendance_bridge` 19.0.1.15.0.
+- Test local: `local-verify hr_attendance_portal --tags /hr_attendance_bridge,/hr_attendance_portal` 417 test đạt (1 skip). Chưa deploy staging/production.
+
 ### 2026-12-31 — HR được chuyển bãi duyệt của mọi ca, không cần ca vào A ra B
 
 - Trước đây nút/nghiệp vụ `Chuyển quyền bãi chủ` chỉ mở khi `is_cross_site` (bãi vào khác bãi ra) và wizard chỉ cho chọn bãi vào/bãi ra.

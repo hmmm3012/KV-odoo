@@ -109,6 +109,27 @@ class HrAttendanceOvertimeCase(models.Model):
             cap = min(cap, policy_cap)
         return cap
 
+    def _approval_needs_reason(self, hours, rejected=False):
+        """Approving the overtime in full needs no reason; refusing or lowering it does.
+
+        In full means the hours still allowed by the proposal and the policy cap,
+        and never less than what a captain already approved.
+        """
+        self.ensure_one()
+        if rejected or float_compare(hours, 0.0, precision_digits=4) <= 0:
+            return True
+        full = max(self._cap_hours(), self.captain_hours or 0.0)
+        return float_compare(hours, full, precision_digits=4) < 0
+
+    def _hr_review_needs_reason(self, hours, discrepancy=False):
+        """Same rule for HR, measured against what the captain approved."""
+        self.ensure_one()
+        return (
+            discrepancy
+            or float_compare(hours, 0.0, precision_digits=4) <= 0
+            or float_compare(hours, self.captain_hours or 0.0, precision_digits=4) < 0
+        )
+
     def _log(self, decision_type, before, after, reason, actor_id):
         self.ensure_one()
         self.env["hr.attendance.overtime.decision"].sudo().create({
@@ -116,7 +137,7 @@ class HrAttendanceOvertimeCase(models.Model):
             "decision_type": decision_type,
             "hours_before": before,
             "hours_after": after,
-            "reason": reason,
+            "reason": reason or "",
             "user_id": actor_id,
         })
 
@@ -298,6 +319,8 @@ class HrAttendanceOvertimeDecision(models.Model):
     )
     hours_before = fields.Float(string="Hours Before", readonly=True, digits=(16, 4))
     hours_after = fields.Float(string="Hours After", readonly=True, digits=(16, 4))
+    # An empty text when overtime was approved in full, which needs no reason. Never
+    # NULL: the column stays required, so the module can go back to an older version.
     reason = fields.Text(string="Reason", required=True, readonly=True)
     user_id = fields.Many2one("res.users", string="Decided By", readonly=True)
     decided_at = fields.Datetime(

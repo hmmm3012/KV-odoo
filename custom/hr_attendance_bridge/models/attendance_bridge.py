@@ -1647,8 +1647,7 @@ class HrAttendanceBridge(models.AbstractModel):
                 stored_args = {"hours": rounded, "reason": reason}
                 proposal_reason = reason
             elif action_type == "attendance.captain_overtime":
-                reason = self._text_of(args, "reason")
-                attendance._require_reason(reason)
+                reason = self._text_of(args, "reason", required=False)
                 attendance._check_session_decidable()
                 if attendance.session_state == "denied":
                     raise UserError(self.env._("Ca đã bị từ chối, không thể sửa."))
@@ -1659,6 +1658,8 @@ class HrAttendanceBridge(models.AbstractModel):
                     raise UserError(self.env._("Ca không có tăng ca để duyệt."))
                 if case.state == "closed":
                     raise UserError(self.env._("Tăng ca đã đóng."))
+                if case._approval_needs_reason(hours, rejected=rejected):
+                    attendance._require_reason(reason)
                 if rejected:
                     stored_args = {"hours": 0.0, "reason": reason, "rejected": True}
                 else:
@@ -1670,22 +1671,24 @@ class HrAttendanceBridge(models.AbstractModel):
                             self.env._("Giờ duyệt không vượt quá giờ ứng viên hoặc hạn mức.")
                         )
                     stored_args = {"hours": hours, "reason": reason, "rejected": False}
-                proposal_reason = reason
+                proposal_reason = reason or summary
             elif action_type == "attendance.hr_overtime":
                 if role != "hr":
                     raise AccessError(self.env._("Only HR can review overtime."))
-                note = self._text_of(args, "note", "note")
-                attendance._require_reason(note)
+                note = self._text_of(args, "note", "note", required=False)
                 hours = self._coerce_hours(args.get("hours"))
                 discrepancy = self._coerce_bool(args.get("discrepancy", False))
-                if not attendance.overtime_case_ids[:1]:
+                case = attendance.overtime_case_ids[:1]
+                if not case:
                     raise UserError(self.env._("Ca không có tăng ca để duyệt."))
+                if case._hr_review_needs_reason(hours, discrepancy=discrepancy):
+                    attendance._require_reason(note)
                 stored_args = {
                     "hours": hours,
                     "note": note,
                     "discrepancy": discrepancy,
                 }
-                proposal_reason = note
+                proposal_reason = note or summary
             elif action_type == "attendance.deny":
                 reason = self._text_of(args, "reason")
                 attendance._require_reason(reason)
