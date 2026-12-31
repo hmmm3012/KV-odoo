@@ -300,6 +300,12 @@ class TestProposalWrites(ProposalCase):
             ["captain_approve", "captain_reject"],
         )
 
+    def _wait_for_hr(self, shift):
+        shift.overtime_case_ids.sudo().state = "pending_hr_review"
+        shift._apply_session_vals({
+            "overtime_state": "pending_hr_review", "payroll_overtime_hours": 0.0,
+        })
+
     def test_write_attendance_hr_overtime(self):
         shift = self._shift(hours=10)
         self._write(self.captain, "attendance.captain_overtime", self._on(shift, hours=2))
@@ -309,12 +315,12 @@ class TestProposalWrites(ProposalCase):
         self._refused_on_execute(self.officer, "attendance.hr_overtime", args, status=400)
         self.assertAlmostEqual(shift.payroll_overtime_hours, 2.0, places=4)
         # Only cases still waiting for HR from before that rule can be reviewed.
-        shift.overtime_case_ids.sudo().state = "pending_hr_review"
+        self._wait_for_hr(shift)
         self._write(self.officer, "attendance.hr_overtime", args)
         self.assertAlmostEqual(shift.payroll_overtime_hours, 1.0, places=4)
         self.assertEqual(shift.overtime_state, "captain_reviewed")
         self.assertEqual(shift.overtime_case_ids.hr_user_id, self.officer)
-        shift.overtime_case_ids.sudo().state = "pending_hr_review"
+        self._wait_for_hr(shift)
         self._write(
             self.officer, "attendance.hr_overtime",
             self._on(shift, hours=1, note="lệch", discrepancy=True),
@@ -509,7 +515,8 @@ class TestProposalWrites(ProposalCase):
         proposals = [
             self._create(self.captain, action, args)
             for action, args in (
-                ("attendance.set_recognized_hours", self._on(shift, hours=6)),
+                ("attendance.set_recognized_hours", self._on(
+                    shift, hours=6, allow_lower_overtime=True)),
                 ("attendance.captain_overtime", self._on(shift, hours=1)),
                 ("attendance.deny", self._on(shift)),
                 ("attendance.confirm_checkout", self._on(

@@ -119,7 +119,10 @@ class TestAttendanceBridgeShiftTarget(TransactionCase):
 
     def test_same_start_needs_the_end(self):
         self.assertEqual(len(self._refused("shift_ambiguous", shift_start="13:56").extra["options"]), 2)
-        result = self._propose(shift_start="13:56", shift_end="22:20")
+        # The night shift turns into regular hours when this one is denied.
+        result = self._propose(
+            shift_start="13:56", shift_end="22:20", allow_lower_overtime=True
+        )
         self.assertEqual(self._target(result), self.evening)
 
     def test_id_must_belong_to_employee_day_and_times(self):
@@ -141,8 +144,41 @@ class TestAttendanceBridgeShiftTarget(TransactionCase):
             "attendance.deny": {},
         }
         for action, extra in cases.items():
-            result = self._propose(action, shift_start="22:20", **extra)
+            result = self._propose(
+                action, shift_start="22:20", allow_lower_overtime=True, **extra
+            )
             self.assertEqual(self._target(result), self.night, action)
+
+    def test_ordinary_actions_need_no_flag(self):
+        """No overtime is lost here: the night shift keeps its hours."""
+        # Correcting one shift also approves the pending overtime of that day, up to the cap.
+        self.env.company.attendance_overtime_cap_hours = 12.0
+        night_hours = self._night_overtime()
+        checkout = fields.Datetime.to_string(self._utc((22, 20)))
+        cases = (
+            ("attendance.confirm_checkout", self.evening, {"check_out": checkout}),
+            ("attendance.correct_boundary", self.evening, {
+                "correction_type": "check_out", "proposed": checkout,
+            }),
+            ("attendance.set_recognized_hours", self.evening, {"hours": 8.5}),
+            ("attendance.deny", self.zero, {}),
+        )
+        for action, shift, extra in cases:
+            with self.subTest(action=action):
+                result = self._propose(action, attendance_id=shift.id, **extra)
+                self.assertEqual(self._target(result), shift)
+                self.assertEqual(self._confirm(result)["status"], "confirmed")
+                self.assertEqual(self._night_overtime(), night_hours)
+
+    def test_deny_with_its_own_overtime_needs_no_flag(self):
+        self.assertGreater(self._night_overtime(), 0.0)
+        self._confirm(self._propose(shift_start="22:20"))
+        self.assertEqual(self.night.session_state, "denied")
+
+    def _night_overtime(self):
+        self.env.invalidate_all()
+        totals = self._bridge()._hour_totals(self.night)
+        return totals["overtime_pending_hours"] + totals["overtime_approved_hours"]
 
     def test_confirm_refuses_a_shift_that_changed(self):
         result = self._propose(shift_start="22:20")

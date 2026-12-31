@@ -13,6 +13,13 @@ Mỗi thay đổi ghi một mục ngắn: đổi gì, test nào đã chạy và 
 
 ## Nhật ký
 
+### 2026-12-31 — Bot không còn làm mất tăng ca (`hr_attendance_bridge` 19.0.1.13.0)
+
+- Nguyên nhân: `recognized_hours` chỉ là giờ thường, bot cộng thêm rồi gửi như tổng giờ; `action_set_recognized_hours` tính lại tăng ca từ tổng đó nên tăng ca đã duyệt hoặc chờ duyệt bị mất.
+- Thêm `hour_totals` trên mỗi dòng ca, `POST /attendance/proposals/preview` (chạy lệnh ghi thật rồi hoàn tác) và chặn `overtime_would_decrease` cho mọi lệnh ghi của bot, trừ khi có `allow_lower_overtime: true`. Tính cả ca khác cùng ngày. Chi tiết: `docs/ARCHITECTURE.md`. Chỉ sửa bridge; sửa tay trên Odoo giữ nguyên. Không đổi schema.
+- Bản này deploy trước odoo-agent được: bot đang chạy sẽ nhận câu từ chối thay vì ghi mất tăng ca.
+- Test local: `local-verify hr_attendance_bridge` 169 test đạt; `init.sh` đạt trừ `xpath_check` (checkout này không có mã nguồn Odoo; không sửa view nào). Chưa deploy; bắt buộc chạy `agent-verify.sh hr_attendance_bridge` trên server công ty trước khi deploy.
+
 ### 2026-12-31 — HR được chuyển bãi duyệt của mọi ca, không cần ca vào A ra B
 
 - Trước đây nút/nghiệp vụ `Chuyển quyền bãi chủ` chỉ mở khi `is_cross_site` (bãi vào khác bãi ra) và wizard chỉ cho chọn bãi vào/bãi ra.
