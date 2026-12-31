@@ -125,6 +125,31 @@ class TestHrLists(BridgeHttpCase):
             [("L6", "working"), ("L1", "working"), ("L4", "left")],
         )
 
+    # -- yard filter ----------------------------------------------------
+    def test_yard_filter_for_an_ordinary_hr_user(self):
+        self._person("L1", birthday=date(1990, 3, 20))
+        self._person("L2", self.other_yard, birthday=date(1990, 3, 21))
+        office = self.env["hr.department"].create(
+            {"name": "List Office", "company_id": self.company.id}
+        )
+        self._person("L3", office, birthday=date(1990, 3, 22))
+        everywhere = self._user("hr_all", "hr.group_hr_user", self.env["hr.department"])
+        self.assertFalse(everywhere.has_group("hr_attendance.group_hr_attendance_officer"))
+        for unit, code in ((self.yard, "L1"), (self.other_yard, "L2"), (office, "L3")):
+            data = self._get(everywhere, "/employees/birthdays", month="3", yard=unit.name)
+            self.assertEqual(self._codes(data["birthdays"]), [code])
+        data = self._get(self.hr_only, "/employees/birthdays", month="3", yard=self.yard.name)
+        self.assertEqual(self._codes(data["birthdays"]), ["L1"])
+        refused = self._get(
+            self.hr_only, "/employees/birthdays", status=403, month="3", yard=self.other_yard.name
+        )
+        self.assertEqual(refused["error"], "forbidden")
+        self._get(
+            self.captain, "/employees/birthdays", status=403, month="3", yard=self.yard.name
+        )
+        # Attendance routes keep their own right.
+        self._get(self.hr_only, "/attendance/units", status=403)
+
     # -- rights ---------------------------------------------------------
     def test_only_hr_reads_the_lists(self):
         for user in (self.captain, self._user("plain", "base.group_user", self.yard)):

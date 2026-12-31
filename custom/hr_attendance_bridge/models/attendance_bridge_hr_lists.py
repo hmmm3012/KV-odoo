@@ -51,7 +51,11 @@ class HrAttendanceBridgeHrLists(models.AbstractModel):
         """(employees in scope, whether former ones are included)."""
         former = self._flag(args, "include_former")
         domain = []
-        department = self._department(self.env, args.get("yard"))
+        # An HR user needs no attendance role here. for_write: a name shared by two
+        # units is asked back instead of dropping the one without shifts.
+        department = self.with_context(bridge_hr_units=True)._department(
+            self.env, args.get("yard"), for_write=True
+        )
         if department:
             domain.append(("department_id", "child_of", department.id))
         Employee = self.env["hr.employee"].with_context(active_test=not former)
@@ -93,7 +97,7 @@ class HrAttendanceBridgeHrLists(models.AbstractModel):
     # -- former employees -----------------------------------------------
     @api.model
     def _lookup_employees_with_former(self, args):
-        allowed = self._flag(args, "include_former") and self._is_hr_user()
+        allowed = self._is_hr_user()
         found = self._employees(self.env, args)
         if allowed:
             everyone = self.env["hr.employee"].with_context(active_test=False)

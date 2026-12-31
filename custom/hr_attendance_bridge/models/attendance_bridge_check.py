@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
 
+from contextlib import contextmanager
+
 from odoo import api, models
-from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.exceptions import AccessError, UserError
+from odoo.tools.misc import Callbacks
 
 from odoo.addons.hr_attendance_bridge.models.attendance_bridge import (
     ACTION_METHODS,
@@ -19,11 +22,33 @@ HR_CAN_DO = {
 }
 
 
+# A try costs as much as the write, and the agent waits only a few seconds.
+MAX_CHECKED_ITEMS = 30
+
+
+@contextmanager
+def _undone(cr):
+    """Undo everything done inside, including work queued for after the commit."""
+    savepoint = cr.savepoint()
+    names = ("postcommit", "prerollback", "postrollback")
+    queues = {name: getattr(cr, name) for name in names}
+    for name in names:
+        setattr(cr, name, Callbacks())
+    try:
+        yield
+    finally:
+        try:
+            savepoint.close(rollback=True)
+        finally:
+            for name, queue in queues.items():
+                setattr(cr, name, queue)
+
+
 class HrAttendanceBridgeCheck(models.AbstractModel):
     """Tell the agent whether Odoo would refuse a change, before it makes a card.
 
-    Nothing is written and no right is changed: each answer comes from the
-    checks the real write runs.
+    Each change is really written and then undone, so the answer is the one the
+    write would give. The rules below only name the common refusals.
     """
 
     _inherit = "hr.attendance.bridge"
@@ -37,15 +62,23 @@ class HrAttendanceBridgeCheck(models.AbstractModel):
         args = payload.get("arguments")
         if not isinstance(args, dict):
             raise BridgeHttpError(400, "invalid_input", "arguments must be an object.")
+        if "evidence" in payload:
+            raise BridgeHttpError(
+                400, "invalid_input", "evidence is not checked here; send it with the proposal."
+            )
         raw_items = args.get("items")
         batch = (
             [item for item in raw_items if isinstance(item, dict)]
             if isinstance(raw_items, list)
             else []
-        )
-        # The refusals come from the same methods as in the web client.
-        bridge = self.with_context(lang=self.env.user.lang, tz="Asia/Ho_Chi_Minh")
-        items = [bridge._check_one(action_type, item) for item in batch or [args]]
+        ) or [args]
+        if len(batch) > MAX_CHECKED_ITEMS:
+            message = f"Chưa kiểm tra: mỗi lần chỉ kiểm tra được tối đa {MAX_CHECKED_ITEMS} mục."
+            items = [self._check_result(item, "not_checked", message) for item in batch]
+        else:
+            # The refusals come from the same methods as in the web client.
+            bridge = self.with_context(lang=self.env.user.lang, tz="Asia/Ho_Chi_Minh")
+            items = bridge._check_items(action_type, batch)
         return {
             "action_type": action_type,
             "ok": all(item["ok"] for item in items),
@@ -53,31 +86,59 @@ class HrAttendanceBridgeCheck(models.AbstractModel):
         }
 
     @api.model
-    def _check_one(self, action_type, args):
-        extra = {}
-        try:
-            code, message = self._write_refusal(action_type, args)
-        except BridgeHttpError as exc:
-            code, message, extra = exc.code, exc.message, exc.extra
-        except AccessError as exc:
-            code, message = "forbidden", str(exc)
-        except (UserError, ValidationError, ValueError, TypeError) as exc:
-            code, message = "invalid_input", str(exc)
+    def _check_result(self, args, code="", message="", extra=None, reason_required=False):
         return {
-            **extra,
+            **(extra or {}),
             "name": str(args.get("name") or "").strip(),
             "emp_code": str(args.get("emp_code") or "").strip(),
             "ok": not code,
             "code": code,
             "message": message,
             "hr_can_do": code in HR_CAN_DO,
+            "reason_required": reason_required,
         }
 
     @api.model
-    def _write_refusal(self, action_type, args):
-        """(code, message), empty when the write would be accepted."""
+    def _check_items(self, action_type, batch):
+        """All items are prepared first, then written in order, as a real batch is."""
+        prepared = [
+            self._refusal_of(self._prepare_check, action_type, item) for item in batch
+        ]
+        results = []
+        with _undone(self.env.cr):
+            for item, (write, code, message, extra) in zip(batch, prepared):
+                reason_required = False
+                if not code:
+                    attendance, stored, reason_required = write
+                    _none, code, message, extra = self._refusal_of(
+                        self._try_write, action_type, item, stored, attendance
+                    )
+                results.append(
+                    self._check_result(
+                        item, code, message, extra, reason_required and not code
+                    )
+                )
+        return results
+
+    @api.model
+    def _refusal_of(self, step, *args):
+        """(result, code, message, extra) of a step that raises or returns a refusal."""
+        try:
+            with self.env.cr.savepoint():
+                result, code, message = step(*args)
+                self.env.flush_all()
+            return result, code, message, {}
+        except BridgeHttpError as exc:
+            return None, exc.code, exc.message, exc.extra
+        except AccessError as exc:
+            return None, "forbidden", str(exc), {}
+        except (UserError, ValueError, TypeError, KeyError) as exc:
+            return None, "invalid_input", str(exc), {}
+
+    @api.model
+    def _prepare_check(self, action_type, args):
         # The agent checks before it asks the user for a reason.
-        args = {
+        filled = {
             **args,
             "reason": args.get("reason") or "-",
             "note": args.get("note") or "-",
@@ -85,17 +146,50 @@ class HrAttendanceBridgeCheck(models.AbstractModel):
         names_someone = args.get("emp_code") or args.get("name")
         if names_someone and not self._employees(self.env, args):
             return (
+                None,
                 "employee_not_found",
                 "Không tìm thấy nhân viên trong phạm vi bạn được xem.",
             )
         if action_type in SESSION_ACTIONS:
-            refusal = self._shift_refusal(action_type, args)
-            if refusal[0]:
-                return refusal
-        _attendance, stored, _reason = self._prepare_stored_write(action_type, args, "-")
+            code, message = self._shift_refusal(action_type, filled)
+            if code:
+                return None, code, message
+        attendance, stored, _reason = self._prepare_stored_write(action_type, filled, "-")
+        # The only difference between the two is the reason or note.
+        reason_required = bool(
+            self._refusal_of(self._prepare_as_given, action_type, args)[1]
+        )
+        return (attendance, stored, reason_required), "", ""
+
+    @api.model
+    def _prepare_as_given(self, action_type, args):
+        self._prepare_stored_write(action_type, args, "-")
+        return None, "", ""
+
+    @api.model
+    def _try_write(self, action_type, args, stored, attendance):
         if action_type == "attendance.offsystem_close":
-            return self._offsystem_refusal(stored)
-        return "", ""
+            code, message = self._offsystem_refusal(stored)
+            if code:
+                return None, code, message
+        # Present once the overtime protection is installed (attendance_bridge_overtime).
+        guarded_write = getattr(self, "_guarded_write", None)
+        if not guarded_write:
+            self._apply_stored_write(action_type, stored, attendance)
+            return None, "", ""
+        try:
+            with self.env.cr.savepoint():
+                guarded_write(action_type, stored, attendance)
+        except UserError as exc:
+            changes = getattr(exc, "changes", None)
+            if changes is None:
+                raise
+            if args.get("allow_lower_overtime") is not True or any(
+                change.get("hidden_overtime_loss") for change in changes
+            ):
+                return None, "overtime_would_decrease", str(exc)
+            self._apply_stored_write(action_type, stored, attendance)
+        return None, "", ""
 
     @api.model
     def _shift_refusal(self, action_type, args):

@@ -15,11 +15,11 @@ Mỗi thay đổi ghi một mục ngắn: đổi gì, test nào đã chạy và 
 
 ### 2026-12-31 — Bridge: ca cần xử lý, kiểm tra trước khi lập đề xuất, tra cứu cho nhân sự
 
-- `needs_action` / `missing_checkout` của `/attendance/yard-queue` không còn tính người đang làm việc: ca chưa có giờ ra chỉ tính khi Odoo đã gắn `missing_checkout` (mở quá số giờ cấu hình của công ty, tính từ giờ vào của chính ca đó), giống danh sách web. Ca đã từ chối hoặc đã đóng không còn nằm trong hai danh sách này.
-- Thêm `POST /attendance/proposals/check`: trả mã lý do nếu Odoo sẽ từ chối, không ghi gì. `hr.attendance.offsystem.close.create()` và route này dùng chung `_creation_refusal()`; quyền không đổi.
+- `needs_action` / `missing_checkout` của `/attendance/yard-queue` không còn tính người đang làm việc: ca chưa có giờ ra chỉ tính khi đã mở quá số giờ cấu hình của công ty. Giới hạn tính lúc hỏi, chung hàm `_checkout_overdue()` với job hằng giờ. `include_previous_day=1` lấy thêm ca bắt đầu hôm trước.
+- Thêm `POST /attendance/proposals/check`: ghi thử bằng hàm ghi thật rồi hoàn tác, trả mã lý do nếu Odoo sẽ từ chối; không kiểm được thì trả `not_checked`. Quyền không đổi.
 - Thêm cho nhân sự: `include_former=1` trên `/employees`, `/employees/birthdays`, `/contracts/ending` (route cuối cần quyền quản lý hợp đồng).
-- Phiên bản: `hr_attendance_bridge` 19.0.1.14.0, `hr_attendance_offsystem` 19.0.1.1.6.
-- Test local: `local-verify hr_attendance_bridge` 143 test đạt; `hr_attendance_offsystem` + `hr_attendance_chatbot` 50 test đạt (1 skip). Chưa deploy staging/production.
+- Phiên bản: `hr_attendance_portal` 19.0.1.3.74, `hr_attendance_bridge` 19.0.1.14.0, `hr_attendance_offsystem` 19.0.1.1.6.
+- Test local: `local-verify` bridge 157 đạt; bridge, portal, offsystem, chatbot chạy chung: 498 trên 499 đạt, còn `test_cron_processes_one_chunk` trượt vì chạy trong giờ nghỉ 15:45–17:15 của job soát ảnh, không liên quan thay đổi này. Chưa deploy staging/production.
 
 ### 2026-12-31 — HR được chuyển bãi duyệt của mọi ca, không cần ca vào A ra B
 

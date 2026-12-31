@@ -759,7 +759,7 @@ class HrAttendanceBridge(models.AbstractModel):
             raise BridgeHttpError(
                 400, "invalid_input", "emp_code or name is required."
             )
-        if args.get("include_former") not in (None, ""):
+        if self._flag(args, "include_former"):
             return self._lookup_employees_with_former(args)
         employees = self._employees(self.env, args)
         rows = []
@@ -974,18 +974,15 @@ class HrAttendanceBridge(models.AbstractModel):
         )
 
     @api.model
-    def _yard_queue_domain(self, filter_name):
-        """An open shift is not a missing check-out until Odoo flags it.
+    def _yard_queue_domain(self, filter_name, base_domain):
+        """An open shift is a missing check-out once it passes the company's limit.
 
-        Odoo flags it once it has been open longer than the company's "missing
-        check-out" hours, counted from its own check-in. The web list "Ca cần xử
-        lý" uses the same flag.
+        The hourly job stores that as exception_code, and the web list "Ca cần xử
+        lý" reads it. Here the same rule is applied at the time of the question,
+        so a shift does not wait for the next run of the job.
         """
-        undecided = [("session_state", "not in", ["denied", "closed"])]
         if filter_name == "all":
             return []
-        if filter_name == "missing_checkout":
-            return [("exception_code", "=", "missing_checkout")] + undecided
         if filter_name == "overtime_pending":
             return [("overtime_state", "=", "pending_captain")]
         if filter_name == "working":
@@ -995,13 +992,55 @@ class HrAttendanceBridge(models.AbstractModel):
                 ("effective_check_out", "=", False),
                 ("session_state", "!=", "denied"),
             ]
-        return [
-            "|",
-            "|",
-            ("session_state", "in", ["pending_review", "modification_pending"]),
-            ("exception_code", "=", "missing_checkout"),
-            ("overtime_state", "=", "pending_captain"),
-        ] + undecided
+        Attendance = self.env["hr.attendance"].sudo()
+        now = fields.Datetime.now()
+        # sudo only to read each shift's company; the queue is searched as the user.
+        watched = Attendance.search(
+            expression.AND([base_domain, Attendance._checkout_watch_domain()])
+        )
+        overdue = watched.filtered(lambda shift: shift._checkout_overdue(now))
+        stored = [("exception_code", "=", "missing_checkout")]
+        if filter_name == "needs_action":
+            stored = [
+                "|",
+                "|",
+                ("session_state", "in", ["pending_review", "modification_pending"]),
+                ("overtime_state", "=", "pending_captain"),
+            ] + stored
+        return expression.OR(
+            [
+                [("id", "in", overdue.ids)],
+                expression.AND(
+                    [
+                        [
+                            ("id", "not in", watched.ids),
+                            ("session_state", "not in", ["denied", "closed"]),
+                        ],
+                        stored,
+                    ]
+                ),
+            ]
+        )
+
+    @api.model
+    def _yard_queue_previous_day(self, args, filter_name):
+        value = str(args.get("include_previous_day") or "0").strip()
+        if value not in ("0", "1"):
+            raise BridgeHttpError(
+                400, "invalid_input", "include_previous_day must be 1 or 0."
+            )
+        if value == "1" and filter_name not in (
+            "needs_action",
+            "missing_checkout",
+            "overtime_pending",
+        ):
+            raise BridgeHttpError(
+                400,
+                "invalid_input",
+                "include_previous_day needs filter needs_action, missing_checkout "
+                "or overtime_pending.",
+            )
+        return value == "1"
 
     @api.model
     def _yard_queue_base_domain(self, day, department, filter_name):
@@ -1020,8 +1059,15 @@ class HrAttendanceBridge(models.AbstractModel):
     @api.model
     def _serialize_yard_queue_row(self, env, attendance):
         row = self._serialize_attendance(env, attendance)
-        row["exception_code"] = attendance.exception_code or ""
-        row["missing_checkout"] = attendance.exception_code == "missing_checkout"
+        shift = attendance.sudo()
+        code = shift.exception_code or ""
+        if shift.filtered_domain(shift._checkout_watch_domain()):
+            code = "missing_checkout" if shift._checkout_overdue(fields.Datetime.now()) else "none"
+        row["exception_code"] = code
+        row["missing_checkout"] = code == "missing_checkout" and shift.session_state not in (
+            "denied",
+            "closed",
+        )
         return row
 
     @api.model
@@ -1034,11 +1080,15 @@ class HrAttendanceBridge(models.AbstractModel):
         filter_name = self._yard_queue_filter(args.get("filter"))
         limit = self._yard_queue_limit(args.get("limit"))
         offset = self._yard_queue_offset(args.get("offset"))
+        previous_day = self._yard_queue_previous_day(args, filter_name)
+        base_domain = self._yard_queue_base_domain(day, department, filter_name)
+        if previous_day:
+            before = self._attendance_domain(
+                self.env, day - timedelta(days=1), None, department, None
+            )
+            base_domain = expression.OR([before, base_domain])
         domain = expression.AND(
-            [
-                self._yard_queue_base_domain(day, department, filter_name),
-                self._yard_queue_domain(filter_name),
-            ]
+            [base_domain, self._yard_queue_domain(filter_name, base_domain)]
         )
         records = self.env["hr.attendance"].search(
             domain, limit=limit + 1, offset=offset, order="check_in desc, id desc"
@@ -1050,6 +1100,7 @@ class HrAttendanceBridge(models.AbstractModel):
             "unit": self._unit_payload(self.env, department, yard),
             "date": fields.Date.to_string(day),
             "filter": filter_name,
+            "include_previous_day": previous_day,
             "truncated": truncated,
             "offset": offset,
             "next_offset": offset + limit if truncated else None,

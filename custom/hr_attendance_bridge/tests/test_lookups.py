@@ -109,6 +109,11 @@ class TestBridgeLookups(BridgeHttpCase):
         )["employees"]
         self.assertEqual(row["status"], "left")
 
+        for user in (self.captain, self.hr_only):
+            self.assertEqual(
+                self._get(user, "/employees", include_former="0", **query),
+                self._get(user, "/employees", **query),
+            )
         refused = self._get(self.captain, "/employees", include_former="1", **query)
         self.assertFalse(refused["former_included"])
         self.assertEqual([row["emp_code"] for row in refused["employees"]], ["KV-PROP-001"])

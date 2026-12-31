@@ -1454,22 +1454,33 @@ class HrAttendance(models.Model):
         return True
 
     @api.model
-    def _cron_flag_missing_checkout(self):
-        open_sessions = self.sudo().search([
+    def _checkout_watch_domain(self):
+        """Open shifts whose missing check-out flag follows the clock."""
+        return [
             ("check_out", "=", False),
             ("effective_check_out", "=", False),
             ("session_state", "in", ["active", "pending_review"]),
-        ])
+        ]
+
+    def _checkout_overdue(self, now):
+        """True when this open shift is past its company's missing check-out hours."""
+        self.ensure_one()
+        company = self.employee_id.company_id or self.env.company
+        threshold = company.attendance_missing_checkout_hours or 12.0
+        # _classify_session counts from check_in, so a corrected earlier start
+        # alone does not flag the shift.
+        start = max(self.check_in, self.effective_check_in or self.check_in)
+        return self._session_elapsed(start, now) > threshold
+
+    @api.model
+    def _cron_flag_missing_checkout(self):
+        open_sessions = self.sudo().search(self._checkout_watch_domain())
         now = fields.Datetime.now()
         changed = self.env["hr.attendance"].sudo()
         for attendance in open_sessions:
-            company = attendance.employee_id.company_id or self.env.company
-            threshold = company.attendance_missing_checkout_hours or 12.0
-            check_in = attendance.effective_check_in or attendance.check_in
-            if not check_in:
+            if not attendance.check_in:
                 continue
-            elapsed = attendance._session_elapsed(check_in, now)
-            missing = bool(elapsed > threshold)
+            missing = attendance._checkout_overdue(now)
             expected_exception = "missing_checkout" if missing else "none"
             expected_state = "pending_review" if missing else "active"
             if (

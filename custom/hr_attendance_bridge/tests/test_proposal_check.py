@@ -8,6 +8,8 @@ from unittest.mock import patch
 from odoo import fields
 from odoo.tests.common import HttpCase, tagged
 
+from odoo.addons.hr_attendance_bridge.models.attendance_bridge import BridgeHttpError
+
 from .test_platform_user_lookup import SECRET, sign
 from .test_proposal_writes import ProposalCase
 
@@ -133,6 +135,120 @@ class TestCheckOffsystemClose(CheckCase):
         })
         self.assertEqual([item["code"] for item in items], ["", "employee_not_in_yard"])
         self.assertEqual([item["emp_code"] for item in items], ["KV-PROP-001", "KV-PROP-050"])
+
+
+@tagged("post_install", "-at_install")
+class TestCheckLikeTheWrite(CheckCase):
+    """What the real write refuses, the check refuses."""
+
+    def _both_refuse(self, user, action, args):
+        [item] = self._check(user, action, args)
+        self.assertFalse(item["ok"], item)
+        self.assertTrue(item["message"])
+        try:
+            proposal = self._create(user, action, args)
+        except BridgeHttpError as exc:
+            self.assertEqual(exc.message, item["message"])
+            return item
+        self._claim(user, proposal)
+        refused = self._refused(self._execute, user, proposal)
+        self.assertEqual(refused.code, item["code"])
+        return item
+
+    def test_checkout_in_the_future(self):
+        shift = self._shift(open_shift=True)
+        later = fields.Datetime.now() + timedelta(hours=2)
+        args = self._on(shift, check_out=fields.Datetime.to_string(later) + "Z")
+        self._both_refuse(self.captain, "attendance.confirm_checkout", args)
+        self.assertFalse(shift.check_out)
+
+    def test_restore_with_impossible_hours(self):
+        shift = self._shift()
+        shift.with_user(self.captain).action_deny_session("lý do thử")
+        self._both_refuse(self.officer, "attendance.restore", self._on(shift, hours=20))
+        self._assert_code("", self.officer, "attendance.restore", self._on(shift, hours=7))
+        self.assertEqual(shift.session_state, "denied")
+
+    def test_hr_overtime_before_the_captain(self):
+        shift = self._shift(hours=10)
+        self.assertEqual(shift.overtime_case_ids.state, "pending_captain")
+        self._both_refuse(
+            self.officer, "attendance.hr_overtime", self._on(shift, hours=1, note="lý do thử")
+        )
+
+    def test_allowance_of_another_lot(self):
+        args = {
+            "emp_code": self.employee.emp_code,
+            "yard": self.yard.name,
+            "date": fields.Date.to_string(self.today),
+            "allowance_type": "gate_both",
+        }
+        self._both_refuse(self.captain, "attendance.allowance_set", args)
+        self._assert_code(
+            "", self.captain, "attendance.allowance_set", {**args, "allowance_type": "gate_in"}
+        )
+        self.assertFalse(
+            self.env["hr.attendance.daily.allowance"].search([("employee_id", "=", self.employee.id)])
+        )
+
+    def test_remove_a_contract_that_does_not_exist(self):
+        args = {"emp_code": self.employee.emp_code}
+        self._both_refuse(self.contract_manager, "contract.remove", args)
+        version = self.employee.version_id
+        version.contract_date_start = self.today
+        self._assert_code("", self.contract_manager, "contract.remove", args)
+        self.env.invalidate_all()
+        self.assertEqual(version.contract_date_start, self.today)
+
+    def test_reason_required(self):
+        shift = self._shift()
+        args = self._on(shift, hours=7)
+        [item] = self._check(self.captain, HOURS, args)
+        self.assertEqual((item["ok"], item["reason_required"]), (True, False))
+        args.pop("reason")
+        [item] = self._check(self.captain, HOURS, args)
+        self.assertEqual((item["ok"], item["reason_required"]), (True, True))
+
+    def test_items_of_a_batch_are_tried_in_order(self):
+        now = fields.Datetime.now().replace(microsecond=0)
+        close = {
+            "emp_code": self.employee.emp_code,
+            "yard": self.yard.name,
+            "check_in": fields.Datetime.to_string(now - timedelta(days=2, hours=8)) + "Z",
+            "check_out": fields.Datetime.to_string(now - timedelta(days=2)) + "Z",
+        }
+        items = self._check(self.captain, CLOSE, {"items": [close, close]})
+        self.assertEqual([item["code"] for item in items], ["", "overlapping_shift"])
+
+    def test_what_cannot_be_checked_is_not_ok(self):
+        shift = self._shift()
+        items = self._check(self.captain, HOURS, {"items": [self._on(shift, hours=7)] * 31})
+        self.assertEqual({(item["ok"], item["code"]) for item in items}, {(False, "not_checked")})
+        self._refused(
+            self._bridge(self.captain).check_proposal,
+            {"action_type": CLOSE, "arguments": {}, "evidence": []}, status=400,
+        )
+
+    def test_nothing_is_left_behind(self):
+        shift = self._shift(hours=10)
+        queued = len(self.env.cr.postcommit)
+        before = shift.read(["recognized_regular_hours", "overtime_state", "write_date"])
+        self._assert_code("", self.captain, "attendance.captain_overtime", self._on(shift, hours=1))
+        self._assert_code("", self.captain, "attendance.deny", self._on(shift))
+        self.env.invalidate_all()
+        self.assertEqual(
+            shift.read(["recognized_regular_hours", "overtime_state", "write_date"]), before
+        )
+        self.assertFalse(shift.hour_decision_ids)
+        self.assertEqual(len(self.env.cr.postcommit), queued)
+
+    def test_overtime_guard(self):
+        if not hasattr(type(self.env["hr.attendance.bridge"]), "_guarded_write"):
+            self.skipTest("the overtime protection is not in this version")
+        shift = self._shift(hours=10)
+        args = self._on(shift, hours=7)
+        self._assert_code("overtime_would_decrease", self.captain, HOURS, args)
+        self._assert_code("", self.captain, HOURS, {**args, "allow_lower_overtime": True})
 
 
 @tagged("post_install", "-at_install")
