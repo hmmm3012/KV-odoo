@@ -41,8 +41,14 @@ class HrAttendanceBridgeUnits(models.AbstractModel):
         user = env.user
         Department = env["hr.department"]
         domain = [("company_id", "in", list(env.companies.ids) + [False])]
-        if user.has_group("hr_attendance.group_hr_attendance_officer") or user.has_group(
-            "base.group_system"
+        if (
+            user.has_group("hr_attendance.group_hr_attendance_officer")
+            or user.has_group("base.group_system")
+            # Set by the HR lists only, after they checked the HR right.
+            or (
+                self.env.context.get("bridge_hr_units")
+                and (self._is_hr_user() or self._can_read_contracts())
+            )
         ):
             # The user's record rules still apply: an HR account can be limited
             # to some departments. Not a plain search as the user, because the

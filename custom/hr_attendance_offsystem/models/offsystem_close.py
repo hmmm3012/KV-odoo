@@ -264,8 +264,8 @@ class HrAttendanceOffsystemClose(models.Model):
         self.attendance_id = attendance.id
         return attendance
 
-    def _check_attendance_conflicts(self):
-        """Refuse to create a close that overlaps an existing shift.
+    def _attendance_conflict(self):
+        """Existing shift a new close would overlap, as (code, error) or (False, None).
 
         Core hr.attendance validates overlaps at create, but its message is a
         raw ValidationError and an older open punch can be hidden behind a
@@ -275,7 +275,7 @@ class HrAttendanceOffsystemClose(models.Model):
         check_in = self.check_in
         check_out = self.check_out
         if not check_in or not check_out or check_out <= check_in:
-            return
+            return False, None
         employee = self.employee_id.sudo()
         employee_name = employee.name or str(employee.id)
         Attendance = self.env["hr.attendance"].sudo()
@@ -285,7 +285,7 @@ class HrAttendanceOffsystemClose(models.Model):
             ("check_in", "<", check_out),
         ], order="check_in desc, id desc", limit=1)
         if open_attendance:
-            raise UserError(self.env._(
+            return "open_shift", UserError(self.env._(
                 "Employee %(employee)s has an open attendance since %(time)s. "
                 "Confirm checkout or adjust that shift before creating an "
                 "off-system close.",
@@ -307,7 +307,7 @@ class HrAttendanceOffsystemClose(models.Model):
                 self.env, overlapping.check_out, dt_format="dd/MM/yyyy HH:mm",
             )
             if overlapping.session_state == "denied":
-                raise UserError(self.env._(
+                return "overlapping_denied_shift", UserError(self.env._(
                     "Employee %(employee)s already has a denied attendance from "
                     "%(start)s to %(end)s (0 hours). Open the timesheet for that "
                     "day, click the 0 cell to undo the denial or restore the "
@@ -321,7 +321,7 @@ class HrAttendanceOffsystemClose(models.Model):
                 and (overlapping.payroll_overtime_hours or 0.0) <= 0.0
             )
             if zero_hours:
-                raise UserError(self.env._(
+                return "overlapping_zero_hour_shift", UserError(self.env._(
                     "Employee %(employee)s already has a 0-hour attendance from "
                     "%(start)s to %(end)s (too short or missing checkout). Open "
                     "the timesheet for that day and click the 0 cell to adjust "
@@ -331,7 +331,7 @@ class HrAttendanceOffsystemClose(models.Model):
                     start=start,
                     end=end,
                 ))
-            raise UserError(self.env._(
+            return "overlapping_shift", UserError(self.env._(
                 "Employee %(employee)s already has attendance from %(start)s to "
                 "%(end)s. Adjust that shift instead of creating an overlapping "
                 "off-system close.",
@@ -339,6 +339,23 @@ class HrAttendanceOffsystemClose(models.Model):
                 start=start,
                 end=end,
             ))
+        return False, None
+
+    def _creation_refusal(self):
+        """Why this user may not create this close, as (code, error) or (False, None).
+
+        create() raises the error. The attendance bridge asks before it offers
+        the close to the user.
+        """
+        self.ensure_one()
+        self._check_department_access()
+        if not self._user_is_hr() and not self._employee_in_department(
+            self.employee_id, self.department_id
+        ):
+            return "employee_not_in_yard", UserError(self.env._(
+                "Nhân viên không thuộc bãi xe đã chọn."
+            ))
+        return self._attendance_conflict()
 
     @api.model_create_multi
     def create(self, vals_list):
@@ -347,17 +364,10 @@ class HrAttendanceOffsystemClose(models.Model):
                 employee = self.env["hr.employee"].browse(vals["employee_id"])
                 vals["department_id"] = employee.sudo().department_id.id
         records = super().create(vals_list)
-        allow_foreign_employee = self._user_is_hr()
         for close in records:
-            close._check_department_access()
-            if (
-                not allow_foreign_employee
-                and not close._employee_in_department(close.employee_id, close.department_id)
-            ):
-                raise UserError(self.env._(
-                    "Nhân viên không thuộc bãi xe đã chọn."
-                ))
-            close._check_attendance_conflicts()
+            _code, error = close._creation_refusal()
+            if error:
+                raise error
             close._create_attendance()
             for attachment in close.attachment_ids:
                 attachment.write({

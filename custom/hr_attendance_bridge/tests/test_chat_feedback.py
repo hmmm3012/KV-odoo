@@ -83,7 +83,7 @@ class TestAttendanceBridgeEditReason(TransactionCase):
         self.assertEqual(old_row["edit_block_code"], "outside_edit_window")
         self.assertEqual(
             old_row["edit_block_reason"],
-            "Đã quá hạn sửa (chỉ sửa được trong 3 ngày).",
+            "Đã quá hạn sửa (chỉ sửa được trong 3 ngày). Ca này cần nhân sự xử lý.",
         )
         self.assertNotIn("cửa sổ sửa", old_row["edit_block_reason"])
 
