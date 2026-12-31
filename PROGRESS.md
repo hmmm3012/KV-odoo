@@ -13,6 +13,12 @@ Mỗi thay đổi ghi một mục ngắn: đổi gì, test nào đã chạy và 
 
 ## Nhật ký
 
+### 2026-12-31 — Sửa lỗi HR mở trang Chốt công ngoài thiếu Bãi xe mặc định
+
+- Nguyên nhân: `hr.attendance.offsystem.hub.default_get` chỉ điền `department_id` khi user có đúng 1 phòng ban được ủy quyền; HR/admin nhiều hoặc không giới hạn phòng ban bị NULL `department_id` → `create({})` lỗi `not-null`.
+- Thêm `hr.attendance.offsystem.close._default_offsystem_department()`: chọn bãi đầu tiên user được xem, ưu tiên phòng có `attendance_location_id`; dùng trong `default_get` của hub.
+- Test local: `local-verify hr_attendance_offsystem` 28 test đạt (thêm test HR và đội trưởng nhiều bãi mở hub); `init.sh` đạt. Chưa deploy staging/production.
+
 ### 2026-12-31 — HR được tạo chốt công ngoài cho nhân viên bãi xe khác
 
 - Trước đây mọi tài khoản đều bị chặn `Nhân viên không thuộc bãi xe đã chọn`; form cũng lọc `employee_id` theo `department_id`.

@@ -181,6 +181,21 @@ class HrAttendanceOffsystemClose(models.Model):
         return [("id", "in", self.env.user._hr_site_captain_department_ids())]
 
     @api.model
+    def _default_offsystem_department(self):
+        """First parking lot the current user can open the hub for.
+
+        HR/admin accounts may have zero, one, or many authorized departments;
+        requiring exactly one left department_id empty and blocked opening the
+        hub with a not-null error. Prefer a real parking lot when available.
+        """
+        domain = self._department_domain()
+        departments = self.env["hr.department"].search(domain, order="id")
+        if not departments:
+            return self.env["hr.department"]
+        lot = departments.filtered("attendance_location_id")[:1]
+        return lot or departments[:1]
+
+    @api.model
     def _employee_domain(self):
         if self._user_is_hr():
             return []

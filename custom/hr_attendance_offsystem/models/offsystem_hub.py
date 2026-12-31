@@ -49,10 +49,11 @@ class HrAttendanceOffsystemHub(models.TransientModel):
         today = fields.Date.context_today(self)
         values.setdefault("month_date", today.replace(day=1))
         if "department_id" in fields_list and not values.get("department_id"):
-            department_ids = self.env.user._hr_site_captain_department_ids()
-            departments = self.env["hr.department"].browse(department_ids).exists()
-            if len(departments) == 1:
-                values["department_id"] = departments.id
+            department = self.env[
+                "hr.attendance.offsystem.close"
+            ]._default_offsystem_department()
+            if department:
+                values["department_id"] = department.id
         return values
 
     @api.depends("department_id", "month_date")

@@ -288,6 +288,27 @@ class TestHrAttendanceOffsystem(TransactionCase):
         menu = self.env.ref("hr_attendance_offsystem.menu_hr_offsystem_hub")
         self.assertEqual(menu.name, "Chốt công ngoài")
 
+    def test_hr_and_multi_lot_captain_can_open_offsystem_hub(self):
+        action = self.env["hr.attendance.offsystem.hub"].with_user(
+            self.hr_user
+        ).action_open_offsystem_hub()
+        hub = self.env["hr.attendance.offsystem.hub"].browse(action["res_id"])
+        self.assertTrue(hub.exists())
+        self.assertTrue(hub.department_id)
+        self.assertTrue(hub.month_date)
+
+        self.captain.sudo().write({
+            "hr_authorized_department_ids": [
+                (6, 0, [self.department.id, self.other_department.id])
+            ],
+        })
+        action = self.env["hr.attendance.offsystem.hub"].with_user(
+            self.captain
+        ).action_open_offsystem_hub()
+        hub = self.env["hr.attendance.offsystem.hub"].browse(action["res_id"])
+        self.assertTrue(hub.exists())
+        self.assertIn(hub.department_id, self.department | self.other_department)
+
     def test_captain_sees_offsystem_menu(self):
         Menu = self.env["ir.ui.menu"].with_user(self.captain)
         offsystem_menu = self.env.ref("hr_attendance_offsystem.menu_hr_offsystem_hub")
