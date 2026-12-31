@@ -13,6 +13,12 @@ Mỗi thay đổi ghi một mục ngắn: đổi gì, test nào đã chạy và 
 
 ## Nhật ký
 
+### 2026-12-31 — HR được tạo chốt công ngoài cho nhân viên bãi xe khác
+
+- Trước đây mọi tài khoản đều bị chặn `Nhân viên không thuộc bãi xe đã chọn`; form cũng lọc `employee_id` theo `department_id`.
+- Sửa `hr.attendance.offsystem.close` (19.0.1.1.4): chỉ tài khoản HR (`hr.group_hr_user` / người phụ trách chấm công / admin, không gồm đội trưởng) được bỏ kiểm tra nhân viên thuộc bãi đã chọn; thêm computed `allow_foreign_employee` để form HR cho chọn mọi nhân viên, đội trưởng vẫn lọc theo bãi xe của mình. Ca tạo ra vẫn ghi nhận công tại bãi đã chọn (ví dụ nhân sự TDP chốt công qua DIL hỗ trợ).
+- Test local: `local-verify hr_attendance_offsystem` 27 test đạt, gồm test HR tạo ca khác bãi, đội trưởng vẫn bị chặn và domain theo cờ HR; `init.sh` đạt. Chưa deploy staging/production.
+
 ### 2026-12-28 — HR xuất bảng công nhiều bãi xe trong cùng một file, mỗi bãi một trang
 
 - Thêm `department_ids` (Many2many) + `can_export_multi_lot` trên wizard Bảng công, chỉ hiện với tài khoản HR/người phụ trách chấm công (`hr_attendance.group_hr_attendance_officer` hoặc `base.group_system`).

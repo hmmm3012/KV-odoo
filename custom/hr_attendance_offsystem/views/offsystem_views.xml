@@ -42,8 +42,9 @@
                     <group>
                         <group>
                             <field name="department_id" options="{'no_create': True}"/>
+                            <field name="allow_foreign_employee" invisible="1"/>
                             <field name="employee_id"
-                                   domain="[('department_id', 'child_of', department_id)]"
+                                   domain="[] if allow_foreign_employee else [('department_id', 'child_of', department_id)]"
                                    options="{'no_create': True}"/>
                             <field name="work_date" readonly="1"/>
                             <field name="shift_label" readonly="1"/>

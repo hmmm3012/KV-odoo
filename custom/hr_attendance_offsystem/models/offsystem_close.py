@@ -90,6 +90,10 @@ class HrAttendanceOffsystemClose(models.Model):
     can_undo_deny = fields.Boolean(
         related="attendance_id.can_undo_deny",
     )
+    allow_foreign_employee = fields.Boolean(
+        string="Cho phép nhân sự bãi khác",
+        compute="_compute_allow_foreign_employee",
+    )
 
     # Fields a person can change on the close form. After create, write() rejects them.
     # Stored computes (hours, shift label, work date) stay writable so the linked
@@ -163,6 +167,12 @@ class HrAttendanceOffsystemClose(models.Model):
             or user.has_group("hr_attendance.group_hr_attendance_officer")
             or user.has_group("base.group_system")
         )
+
+    @api.depends_context("uid", "su")
+    def _compute_allow_foreign_employee(self):
+        allowed = self.env["hr.attendance.offsystem.close"]._user_is_hr()
+        for close in self:
+            close.allow_foreign_employee = allowed
 
     @api.model
     def _department_domain(self):
@@ -322,9 +332,13 @@ class HrAttendanceOffsystemClose(models.Model):
                 employee = self.env["hr.employee"].browse(vals["employee_id"])
                 vals["department_id"] = employee.sudo().department_id.id
         records = super().create(vals_list)
+        allow_foreign_employee = self._user_is_hr()
         for close in records:
             close._check_department_access()
-            if not close._employee_in_department(close.employee_id, close.department_id):
+            if (
+                not allow_foreign_employee
+                and not close._employee_in_department(close.employee_id, close.department_id)
+            ):
                 raise UserError(self.env._(
                     "Nhân viên không thuộc bãi xe đã chọn."
                 ))

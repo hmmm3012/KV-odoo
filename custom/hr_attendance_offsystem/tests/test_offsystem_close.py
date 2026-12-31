@@ -193,6 +193,47 @@ class TestHrAttendanceOffsystem(TransactionCase):
         self.assertEqual(restore_action["res_model"], "hr.attendance.hour.wizard")
         self.assertEqual(restore_action["context"]["default_decision_type"], "restore_session")
 
+    def test_hr_can_create_close_for_other_lot_employee(self):
+        close = self.env["hr.attendance.offsystem.close"].with_user(self.hr_user).create(
+            self._close_vals(
+                employee_id=self.other_employee.id,
+                department_id=self.department.id,
+            )
+        )
+        self.assertTrue(close.attendance_id)
+        self.assertEqual(close.employee_id, self.other_employee)
+        self.assertEqual(close.department_id, self.department)
+        self.assertEqual(close.attendance_id.in_department_id, self.department)
+        self.assertEqual(close.attendance_id.out_department_id, self.department)
+        self.assertGreater(close.regular_hours, 0.0)
+        self.assertTrue(close.allow_foreign_employee)
+
+    def test_captain_cannot_create_close_for_other_lot_employee(self):
+        self.captain.sudo().write({
+            "hr_authorized_department_ids": [(6, 0, [self.department.id, self.other_department.id])],
+        })
+        with self.assertRaisesRegex(UserError, "không thuộc bãi xe"):
+            self.env["hr.attendance.offsystem.close"].with_user(self.captain).create(
+                self._close_vals(
+                    employee_id=self.other_employee.id,
+                    department_id=self.department.id,
+                )
+            )
+        self.assertFalse(self.env["hr.attendance"].search([
+            ("employee_id", "=", self.other_employee.id),
+        ]))
+
+    def test_cross_lot_employee_domain_follows_hr_flag(self):
+        form_arch = self.env.ref("hr_attendance_offsystem.view_hr_offsystem_close_form").arch
+        self.assertIn("allow_foreign_employee", form_arch)
+        self.assertIn(
+            "domain=\"[] if allow_foreign_employee else [('department_id', 'child_of', department_id)]\"",
+            form_arch,
+        )
+        Close = self.env["hr.attendance.offsystem.close"]
+        self.assertTrue(Close.with_user(self.hr_user).new({}).allow_foreign_employee)
+        self.assertFalse(Close.with_user(self.captain).new({}).allow_foreign_employee)
+
     def test_captain_cannot_create_out_of_scope(self):
         with self.assertRaises(AccessError):
             self.env["hr.attendance.offsystem.close"].with_user(self.captain).create({
